@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app will be written in **C# / .NET**, developed in **JetBrains Rider**. No solution exists yet; so far the repo only holds course material in `Infos/` (PDFs in German, extract with `pdftotext -layout <file> -`). Once the solution is created, fill in its real project layout and the exact commands here.
+The app will be written in **C# / .NET**, developed in **JetBrains Rider**. `EG-TTM.sln` exists at the repo root but has no projects yet; otherwise the repo only holds course material in `Infos/` (PDFs in German, extract with `pdftotext -layout <file> -`). When projects are added, fill in the real project layout and the exact commands here.
 
 Changes must build and test with the plain .NET CLI (Rider uses the same SDK), not only inside the IDE:
 
