@@ -1,0 +1,4 @@
+# Initialpasswoerter - nur ueber einen sicheren Kanal weitergeben, danach loeschen.
+# Beim ersten Anmelden das Passwort aendern (Spalte anmeldung).
+# tenant	benutzer	e-mail	initialpasswort	angelegt	anmeldung
+eg-lehrende	lesezugang	lesezugang@machasing.com	-XBUuNL8tqGd-6F2	2026-10-16T05:36:41+02:00	https://connect.machasing.com/eg-lehrende/manage/password
