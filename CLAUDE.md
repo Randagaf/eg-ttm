@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app will be written in **C# / .NET**, developed in **JetBrains Rider**. `EG-TTM.sln` exists at the repo root but has no projects yet; otherwise the repo only holds course material in `Infos/` (PDFs in German, extract with `pdftotext -layout <file> -`). When projects are added, fill in the real project layout and the exact commands here.
+The app will be written in **C# / .NET**, developed in **JetBrains Rider**. `EG-TTM.sln` exists at the repo root but has no projects yet; otherwise the repo only holds course material in `Infos/` (PDFs in German, extract with `pdftotext -layout <file> -`, plus the course repo as a submodule, see Documentation). When projects are added, fill in the real project layout and the exact commands here.
 
 Changes must build and test with the plain .NET CLI (Rider uses the same SDK), not only inside the IDE:
 
@@ -14,7 +14,7 @@ dotnet test
 dotnet test --filter "FullyQualifiedName~<TestClassOrMethod>"   # single test
 ```
 
-Keep Rider/IDE-specific files (`.idea/`, `*.DotSettings.user`) out of commits.
+The shared Rider config under `.idea/.idea.EG-TTM/.idea/` is committed on purpose; Rider's own `.gitignore` in that folder keeps per-user files (`workspace.xml` etc.) out. Don't commit `*.DotSettings.user` or other per-user IDE files.
 
 ## Documentation
 
@@ -23,7 +23,7 @@ Keep Rider/IDE-specific files (`.idea/`, `*.DotSettings.user`) out of commits.
 - **Keep docs up to date in the same change as the code.** When a change affects behaviour, interfaces, the data contract, the data model, deployment or commands, update the matching file in `docu/` (and the README or this file if they are affected). Remove documentation that no longer applies instead of leaving it stale.
 - `Infos/` is read-only course material. Don't edit it or add to it.
 
-Course materials, team pages and the shared data contract live in the course repo: github.com/fhgerald/vsct-lab-studierende. Setting up a new community there: `docs/03-neue-energiegemeinschaft.md`.
+The course repo (github.com/fhgerald/vsct-lab-studierende) is checked out as a git submodule at `Infos/ExampleProject` (after cloning: `git submodule update --init`; to get the latest course material: `git submodule update --remote Infos/ExampleProject`). It's German Markdown and can be read directly. Most relevant for us: `docs/08-team-energiegemeinschaft.md` (our assignment and milestones), `docs/10-team-handelsplattform.md` § "Datenvertrag Handel" (shared trade data contract), `docs/05-eigene-zaehler.md` (adapter routes), `docs/06-stammdaten-import.md` with `scripts/import-stammdaten.py` and `templates/stammdaten/*.csv` (master data import), `docs/11-fallen-und-hilfe.md` (known pitfalls). Read-only like the rest of `Infos/`. Its pages are drafts, so check for updates before relying on details.
 
 ## Credentials — important
 

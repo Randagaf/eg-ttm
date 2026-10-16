@@ -1,0 +1,3 @@
+[submodule "Infos/ExampleProject"]
+	path = Infos/ExampleProject
+	url = https://github.com/fhgerald/vsct-lab-studierende.git
