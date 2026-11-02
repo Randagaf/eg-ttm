@@ -4,7 +4,7 @@ Semester project for the course *Verteilte Systeme und Cloud-Technologien* (FH, 
 
 We build and run our own **energy community**. It manages its metering points and meter readings, works out how much energy it will have spare or need the next day, uses a forecast service, and reports that amount to a trading platform.
 
-> **Status:** early setup. There is no application code yet.
+> **Status:** early setup. Only shared messaging code exists, no runnable service yet.
 
 ## What the application does
 
@@ -48,9 +48,9 @@ There is at most one position per day. It can be changed until the market closes
 
 ## Getting started
 
-You need the [.NET SDK](https://dotnet.microsoft.com/download) and, ideally, JetBrains Rider.
+You need the [.NET 9 SDK](https://dotnet.microsoft.com/download) and, ideally, JetBrains Rider.
 
-Once the solution exists:
+Build and test from the repo root (there are no tests yet):
 
 ```
 dotnet build

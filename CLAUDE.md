@@ -4,15 +4,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app will be written in **C# / .NET**, developed in **JetBrains Rider**. `EG-TTM.sln` exists at the repo root but has no projects yet; otherwise the repo only holds course material in `Infos/` (PDFs in German, extract with `pdftotext -layout <file> -`, plus the course repo as a submodule, see Documentation). When projects are added, fill in the real project layout and the exact commands here.
+The app is written in **C# / .NET 9** (`net9.0`, nullable and implicit usings enabled), developed in **JetBrains Rider**. Early stage: shared building blocks only, no runnable service, no tests yet.
 
-Changes must build and test with the plain .NET CLI (Rider uses the same SDK), not only inside the IDE:
+| Path | What it is |
+|---|---|
+| `EG-TTM.sln` | Solution at the repo root |
+| `EnergyManagementGeneral/` | Class library (in the solution): RabbitMQ messaging (`IRabbitMqService`, `RabbitMqService`, `RabbitMqServiceFactory`, exchange topology), config classes (`ClockConfiguration`, `RabbitMqConfiguration`), `TimeInterval` (15-minute value) |
+| `EnergyGeneral/` | Only a `.csproj` with no sources and **not** in the solution, a leftover. Delete it or add it to the solution before building on it |
+| `docu/` | Project documentation, see Documentation |
+| `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule |
+| `.claude/settings.json` | Shared Claude Code settings; denies access to the credential files (see Credentials) |
+
+Changes must build and test with the plain .NET CLI (Rider uses the same SDK), not only inside the IDE. This needs the **.NET 9 SDK** (`dotnet --list-sdks`). If the `dotnet` on PATH only has an older SDK (Rider may install SDK 9 into `~/.dotnet` instead), call `~/.dotnet/dotnet` or fix PATH.
 
 ```
 dotnet build
-dotnet test
+dotnet test                                                     # no test project yet
 dotnet test --filter "FullyQualifiedName~<TestClassOrMethod>"   # single test
 ```
+
+When projects are added or removed, update the table above in the same change.
 
 The shared Rider config under `.idea/.idea.EG-TTM/.idea/` is committed on purpose; Rider's own `.gitignore` in that folder keeps per-user files (`workspace.xml` etc.) out. Don't commit `*.DotSettings.user` or other per-user IDE files.
 

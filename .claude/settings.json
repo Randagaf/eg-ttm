@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/lese-*.txt)",
+      "Edit(**/lese-*.txt)",
+      "Bash(*lese-*.txt*)",
+      "PowerShell(*lese-*.txt*)"
+    ]
+  }
+}
