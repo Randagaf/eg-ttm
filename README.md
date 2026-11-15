@@ -201,16 +201,17 @@ kubectl apply -f kind/namespace.yaml
 kubectl config set-context --current --namespace=grp-eg-ttm
 ```
 
-Then create the secret by hand (never as a file in the repo). Type the client secret at the prompt; the commands differ per shell:
+Then create the secret by hand (never as a file in the repo). Type the client secret at the hidden prompt; the commands differ per shell. Running them again replaces an existing secret:
 
 ```
-# PowerShell (note $env: — a plain $OctoMesh__ClientSecret is an empty PowerShell variable)
-$env:OctoMesh__ClientSecret = Read-Host -MaskInput "client secret"
-kubectl create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret"
+# PowerShell (5.1 and 7; note $env: — a plain $OctoMesh__ClientSecret is an empty PowerShell variable)
+$s = Read-Host -AsSecureString "client secret"
+$env:OctoMesh__ClientSecret = [System.Net.NetworkCredential]::new('', $s).Password
+kubectl create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret" --dry-run=client -o yaml | kubectl apply -f -
 
 # Git Bash
 read -rs -p "client secret: " OctoMesh__ClientSecret && export OctoMesh__ClientSecret
-kubectl create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret"
+kubectl create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret" --dry-run=client -o yaml | kubectl apply -f -
 ```
 
 ```
@@ -222,7 +223,7 @@ kubectl rollout status deploy/eg-ttm-dashboard
 kubectl port-forward svc/eg-ttm-dashboard 8080:80
 ```
 
-If the pod crashes with `The ClientSecret field is required`, the secret is empty: `kubectl delete secret eg-ttm-dashboard`, create it again as above, then `kubectl rollout restart deploy/eg-ttm-dashboard`. After rebuilding the image, repeat `kind load …` and run `kubectl rollout restart deploy/eg-ttm-dashboard`. If the pod does not get ready: `kubectl describe pod -l app=eg-ttm-dashboard` and `kubectl logs deploy/eg-ttm-dashboard`. Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
+If the pod crashes with `The ClientSecret field is required`, the secret is empty: create it again as above, then `kubectl rollout restart deploy/eg-ttm-dashboard`. After rebuilding the image, repeat `kind load …` and run `kubectl rollout restart deploy/eg-ttm-dashboard`. If the pod does not get ready: `kubectl describe pod -l app=eg-ttm-dashboard` and `kubectl logs deploy/eg-ttm-dashboard`. Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
 
 ## Documentation
 

@@ -31,8 +31,9 @@ docker build -f src/EgDashboard.Web/Dockerfile -t eg-ttm-dashboard:local .
 The secret is never in the image. Set it in your own shell (it stays out of the command line and the shell history if you type it at a prompt), then pass the variable by name:
 
 ```
-# PowerShell
-$env:OctoMesh__ClientSecret = Read-Host -MaskInput "client secret"
+# PowerShell (5.1 and 7; -MaskInput exists only in 7 and 5.1 would echo the secret)
+$s = Read-Host -AsSecureString "client secret"
+$env:OctoMesh__ClientSecret = [System.Net.NetworkCredential]::new('', $s).Password
 # Git Bash
 read -rs -p "client secret: " OctoMesh__ClientSecret && export OctoMesh__ClientSecret
 
@@ -69,7 +70,9 @@ A rehearsal of the later deployment in a Kubernetes cluster running in Docker on
 | Symptom | Cause / fix |
 |---|---|
 | `CreateContainerConfigError`, `secret "eg-ttm-dashboard" not found` | create the secret (in namespace `grp-eg-ttm`) |
-| `CrashLoopBackOff`, log `The ClientSecret field is required` | the secret exists but is empty. Typical in PowerShell: `"$OctoMesh__ClientSecret"` is an unset PowerShell variable, the environment variable is `"$env:OctoMesh__ClientSecret"`. Delete and recreate the secret, then `kubectl rollout restart deploy/eg-ttm-dashboard` |
+| `CrashLoopBackOff`, log `The ClientSecret field is required` | the secret exists but is empty. Typical in PowerShell: `"$OctoMesh__ClientSecret"` is an unset PowerShell variable, the environment variable is `"$env:OctoMesh__ClientSecret"`. Create the secret again (the README's command replaces it), then `kubectl rollout restart deploy/eg-ttm-dashboard` |
+| `secrets "eg-ttm-dashboard" already exists` | plain `kubectl create secret` does not overwrite; use the README's form with `--dry-run=client -o yaml \| kubectl apply -f -` |
+| PowerShell prompt shows `-MaskInput client secret:` and the typed secret is visible | Windows PowerShell 5.1 has no `-MaskInput`; use `Read-Host -AsSecureString` as shown above |
 | `ErrImagePull` / `ImagePullBackOff` for `eg-ttm-dashboard:local` | image not loaded into this cluster: `kind load docker-image …` (with `--name eg-ttm`) |
 | `exceeded quota` / `must specify limits` | every container needs `resources.limits`, as in the lab cluster |
 | `kind` not found right after installing it | open a new terminal (winget changes `PATH` only for new shells) |
