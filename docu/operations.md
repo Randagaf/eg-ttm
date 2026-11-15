@@ -106,7 +106,7 @@ OpenTelemetry, resource `service.name = eg-ttm-dashboard`: ASP.NET Core, HttpCli
 | `Token request rejected: HTTP 400 (invalid_client)` | wrong client id or secret, or tenant |
 | `Identity service connect.machasing.com unavailable: HTTP 503` | outage of the identity service (seen on 15.11.2026); cached days still show, retry later |
 | `OctoMesh refused …: HTTP 401/403` | client lacks a role (`StreamDataReader`) or tenant mismatch |
-| `GraphQL error … ASSET1004` | query does not match the archive; see `docu/data-contract.md` § 5 |
+| `GraphQL error … ASSET1004` | query does not match the archive; see [data-contract.md § 4](data-contract.md#4-octomesh-graphql-read-our-own-tenant) |
 | days without G.03/P.01T, quality "gaps" | D+1 allocation not (yet) written in OctoMesh; those days stay live and are not cached |
 | page loads but no button, filter or chart hover reacts | `_framework/blazor.web.js` is not served (HTTP 404), so the interactive connection never starts. Happened with an image built with `publish --no-restore` (fixed in the Dockerfile); `scripts/container-smoke-test.sh` checks it |
 | old numbers after a simulation reset | status page → Clear cache (or delete the SQLite file while the app is stopped) |

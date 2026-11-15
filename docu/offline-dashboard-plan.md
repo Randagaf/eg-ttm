@@ -105,7 +105,7 @@ sequenceDiagram
 
 ### OctoMesh queries
 
-All read-only. Type and field names follow the OctoMesh tutorials ([Accessing data](https://docs.meshmakers.cloud/docs/tutorials/accessingData), [Understanding energy data](https://docs.meshmakers.cloud/docs/tutorials/energyData)). They were **checked against tenant `eg-ttm` in step 4** (details in [data-contract.md](data-contract.md#5-octomesh-graphql-read-our-own-tenant)).
+All read-only. Type and field names follow the OctoMesh tutorials ([Accessing data](https://docs.meshmakers.cloud/docs/tutorials/accessingData), [Understanding energy data](https://docs.meshmakers.cloud/docs/tutorials/energyData)). They were **checked against tenant `eg-ttm` in step 4** (details in [data-contract.md](data-contract.md#4-octomesh-graphql-read-our-own-tenant)).
 
 | Need | Query |
 |---|---|

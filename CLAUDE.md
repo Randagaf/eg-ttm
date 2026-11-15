@@ -47,7 +47,7 @@ The client secret lives in .NET user-secrets (`UserSecretsId` `eg-ttm-dashboard`
 
 Test conventions: one test project per `src` project (`tests/<Project>.Tests`) plus `tests/EgDashboard.IntegrationTests`. Create a test project only together with its first tests: under Microsoft.Testing.Platform a test project without tests fails `dotnet test` (exit code 8). Use `TestContext.Current.CancellationToken` for async calls in tests (xUnit v3 analyzers require it).
 
-OctoMesh pitfalls we hit (details in `docu/data-contract.md` § 5): query fields are singular (`energyCommunityConsumer`), associations need `ckTypeIds`, row paging needs a `sortOrder` on `window_start` + `rtId`, the rollup archives are unreliable (use `ec…a01`), validation errors come as HTTP 400 with `errors`.
+OctoMesh pitfalls we hit (details in `docu/data-contract.md` § 4): query fields are singular (`energyCommunityConsumer`), associations need `ckTypeIds`, row paging needs a `sortOrder` on `window_start` + `rtId`, the rollup archives are unreliable (use `ec…a01`), validation errors come as HTTP 400 with `errors`.
 
 Blazor/UI pitfalls: inside Razor code blocks `<text>` is a Razor keyword, so wrap SVG `<text>` in a `<g>`; string component parameters need `@` (`Message="@_message"`); bUnit 2 uses `BunitContext` and `Render<T>()` (`Xunit.TestContext` must be qualified there). Charts follow the dataviz skill (palette validated with `node .../validate_palette.js`); check the rendered pages with headless Edge screenshots (`msedge --headless=new --screenshot=...`).
 
