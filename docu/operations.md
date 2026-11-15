@@ -32,7 +32,9 @@ Then open http://localhost:8080. `-p 127.0.0.1:8080:8080` publishes the port on 
 
 The image (`src/EgDashboard.Web/Dockerfile`): multi-stage build with the .NET 11 SDK; runtime `mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra` (Ubuntu chiseled: no shell, no package manager; "extra" brings ICU and tzdata for Europe/Vienna); runs as non-root UID 1654; port 8080; JSON logs on stdout; cache at `/data` (volume). It also works with a read-only root filesystem (`--read-only --tmpfs /tmp`), as Kubernetes will run it. `.dockerignore` keeps `Infos/` (course material and credential files), tests, docs and local caches out of the build context.
 
-**Smoke test** of the image (no real credentials, OctoMesh not needed): `scripts/container-smoke-test.sh` builds the image, starts it read-only as non-root and checks `/healthz`, `/readyz`, the status page (incl. the Europe/Vienna calendar), JSON-only logs on stdout, nothing on stderr and no secret in the logs.
+**Smoke test** of the image (no real credentials, OctoMesh not needed): `scripts/container-smoke-test.sh` builds the image, starts it read-only as non-root and checks `/healthz`, `/readyz`, the status page (incl. the Europe/Vienna calendar), that every script and stylesheet of the page loads (incl. `blazor.web.js`, without which nothing on the page is clickable), JSON-only logs on stdout, nothing on stderr and no secret in the logs.
+
+**Browser tests** (opt-in, need Microsoft Edge): `EG_E2E_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Category=E2E"` starts the app on Kestrel against the fake OctoMesh and clicks through it with Playwright in headless Edge (date presets, previous day, type filter, chart tooltip).
 
 ## Configuration
 
@@ -106,4 +108,5 @@ OpenTelemetry, resource `service.name = eg-ttm-dashboard`: ASP.NET Core, HttpCli
 | `OctoMesh refused …: HTTP 401/403` | client lacks a role (`StreamDataReader`) or tenant mismatch |
 | `GraphQL error … ASSET1004` | query does not match the archive; see `docu/data-contract.md` § 5 |
 | days without G.03/P.01T, quality "gaps" | D+1 allocation not (yet) written in OctoMesh; those days stay live and are not cached |
+| page loads but no button, filter or chart hover reacts | `_framework/blazor.web.js` is not served (HTTP 404), so the interactive connection never starts. Happened with an image built with `publish --no-restore` (fixed in the Dockerfile); `scripts/container-smoke-test.sh` checks it |
 | old numbers after a simulation reset | status page → Clear cache (or delete the SQLite file while the app is stopped) |

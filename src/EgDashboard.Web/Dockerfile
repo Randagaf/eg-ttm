@@ -13,8 +13,11 @@ COPY src/EgDashboard.OctoMesh/EgDashboard.OctoMesh.csproj src/EgDashboard.OctoMe
 COPY src/EgDashboard.Web/EgDashboard.Web.csproj src/EgDashboard.Web/
 RUN dotnet restore src/EgDashboard.Web/EgDashboard.Web.csproj
 
+# No --no-restore here: the SDK adds the package with blazor.web.js
+# (Microsoft.AspNetCore.App.Internal.Assets) only when it sees the .razor files, which the
+# cached restore above cannot. Without it the page loads but nothing is interactive.
 COPY src/ src/
-RUN dotnet publish src/EgDashboard.Web/EgDashboard.Web.csproj -c Release -o /out/app --no-restore -p:UseAppHost=false \
+RUN dotnet publish src/EgDashboard.Web/EgDashboard.Web.csproj -c Release -o /out/app -p:UseAppHost=false \
     && mkdir -p /out/data
 
 # Runtime: Ubuntu chiseled (no shell, no package manager), non-root user "app" (UID 1654),

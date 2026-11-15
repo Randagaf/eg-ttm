@@ -130,7 +130,7 @@ public sealed class FakeOctoMesh : IDisposable
 }
 
 /// <summary>The app wired to a <see cref="FakeOctoMesh"/>.</summary>
-public sealed class FakeOctoMeshFactory : DashboardFactory
+public class FakeOctoMeshFactory : DashboardFactory
 {
     public FakeOctoMesh OctoMesh { get; } = new();
 

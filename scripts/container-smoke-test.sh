@@ -47,6 +47,15 @@ echo "$status" | grep -q 'eg-ttm-api' || fail "/status page without settings"
 echo "$status" | grep -q 'latest frozen day ... 20[0-9][0-9]-' || fail "community calendar (Europe/Vienna time zone) not working in the image"
 echo "ok   /status page, Europe/Vienna calendar works"
 
+# Every script and stylesheet the page references must load (blazor.web.js makes the page interactive).
+assets="$(echo "$status" | grep -o -E '(src|href)="[^"]+\.(js|css)"' | sed -E 's/^(src|href)="//; s/"$//')"
+echo "$assets" | grep -q 'blazor.web' || fail "page does not reference blazor.web.js"
+for asset in $assets; do
+  code="$(curl -s -w '%{http_code}' "http://127.0.0.1:${PORT}/${asset#/}" | tail -c 3)"  # no -o /dev/null: breaks under Git Bash
+  [ "$code" = "200" ] || fail "asset $asset answers HTTP $code"
+done
+echo "ok   all $(echo "$assets" | wc -l) scripts/stylesheets of the page load (incl. blazor.web.js)"
+
 sleep 1
 out="$(docker logs "$NAME" 2>/dev/null)"
 err="$(docker logs "$NAME" 2>&1 >/dev/null)"

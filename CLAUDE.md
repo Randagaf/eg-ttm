@@ -36,6 +36,7 @@ dotnet test                                          # all tests (Microsoft.Test
 dotnet test --filter-class "*<TestClass>"            # one test class
 dotnet test --filter-method "*<TestMethod>"          # one test
 EG_LIVE_TESTS=1 dotnet test --filter-trait "Category=Live"   # read-only tests against eg-ttm (opt-in)
+EG_E2E_TESTS=1 dotnet test --filter-trait "Category=E2E"     # browser tests with headless Edge (opt-in)
 dotnet run --project src/EgDashboard.Web             # dashboard on http://localhost:8080
 bash scripts/container-smoke-test.sh                 # build + check the container image (needs Docker)
 ```
@@ -49,6 +50,8 @@ Test conventions: one test project per `src` project (`tests/<Project>.Tests`) p
 OctoMesh pitfalls we hit (details in `docu/data-contract.md` § 5): query fields are singular (`energyCommunityConsumer`), associations need `ckTypeIds`, row paging needs a `sortOrder` on `window_start` + `rtId`, the rollup archives are unreliable (use `ec…a01`), validation errors come as HTTP 400 with `errors`.
 
 Blazor/UI pitfalls: inside Razor code blocks `<text>` is a Razor keyword, so wrap SVG `<text>` in a `<g>`; string component parameters need `@` (`Message="@_message"`); bUnit 2 uses `BunitContext` and `Render<T>()` (`Xunit.TestContext` must be qualified there). Charts follow the dataviz skill (palette validated with `node .../validate_palette.js`); check the rendered pages with headless Edge screenshots (`msedge --headless=new --screenshot=...`).
+
+Docker pitfall: don't `dotnet publish --no-restore` after a restore that only saw the `.csproj` files. The SDK adds `Microsoft.AspNetCore.App.Internal.Assets` (which carries `blazor.web.js`) only when it sees `.razor` files; without it the published page renders but is not interactive. bUnit and HTTP tests don't notice this; the smoke test's asset check and the E2E browser tests do.
 
 Package pitfalls on .NET 11: use `Microsoft.*` packages in version 11.x, and don't reference packages the SDK already provides (`NU1510` fails the build because warnings are errors). `dotnet sln add` also adds referenced projects since SDK 10: use `--include-references false` when they are already in the solution.
 
