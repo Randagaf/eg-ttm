@@ -147,6 +147,15 @@ dotnet test                                  # unit and integration tests, no ac
 dotnet run --project src/EgDashboard.Web     # dashboard on http://localhost:8080
 ```
 
+As a container (local only; details in [docu/operations.md](docu/operations.md)):
+
+```
+docker build -f src/EgDashboard.Web/Dockerfile -t eg-ttm-dashboard:local .
+docker run --rm -p 127.0.0.1:8080:8080 -e OctoMesh__ClientSecret -v eg-ttm-dashboard-data:/data eg-ttm-dashboard:local
+```
+
+(`OctoMesh__ClientSecret` must be set in your shell first; `scripts/container-smoke-test.sh` checks the image without real credentials.)
+
 Read-only live tests against the real tenant run only on request (they use the secret from user-secrets):
 
 ```

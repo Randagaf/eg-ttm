@@ -20,6 +20,10 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `tests/EgDashboard.OctoMesh.Tests/` | Unit tests for the OctoMesh client; reference responses in `Fixtures/` |
 | `tests/EgDashboard.Web.Tests/` | Unit tests for the Web project (cache, read-through service; bUnit later) |
 | `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` |
+| `src/EgDashboard.Web/Dockerfile` | Container image of the dashboard (build context = repo root) |
+| `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |
+| `scripts/container-smoke-test.sh` | Builds the image and checks it (non-root, read-only, health, JSON logs, no secret) |
+| `.gitattributes` | `*.sh` keep LF line endings |
 | `docu/` | Project documentation, see Documentation |
 | `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule |
 | `.claude/settings.json` | Shared Claude Code settings; denies access to the credential files (see Credentials) |
@@ -33,6 +37,7 @@ dotnet test --filter-class "*<TestClass>"            # one test class
 dotnet test --filter-method "*<TestMethod>"          # one test
 EG_LIVE_TESTS=1 dotnet test --filter-trait "Category=Live"   # read-only tests against eg-ttm (opt-in)
 dotnet run --project src/EgDashboard.Web             # dashboard on http://localhost:8080
+bash scripts/container-smoke-test.sh                 # build + check the container image (needs Docker)
 ```
 
 The client secret lives in .NET user-secrets (`UserSecretsId` `eg-ttm-dashboard`). **Never run `dotnet user-secrets list`** or print the configuration: that would show the secret. Integration tests use the environment `Testing` (`DashboardFactory`), which loads no user-secrets; only the opt-in live tests use the real configuration.

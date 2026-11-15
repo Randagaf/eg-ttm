@@ -174,7 +174,7 @@ Each step ends with `dotnet build` and `dotnet test` green and is committed on `
 | 6 ✅ | `EnergyDataService` with read-through and SQLite cache | unit + integration tests (fake OctoMesh with WireMock.Net) |
 | 7 ✅ | Web host: configuration validation, stdout logging, health/readiness, metrics | integration tests, process test of the real app (stdout JSON, exit code) |
 | 8 ✅ | Dashboard pages and charts | bUnit component and page tests, HTTP page tests against the fake OctoMesh |
-| 9 | Dockerfile, `.dockerignore`, container smoke test, "run locally" doc | image runs locally on `127.0.0.1:8080` |
+| 9 ✅ | Dockerfile, `.dockerignore`, container smoke test, "run locally" doc | image runs locally on `127.0.0.1:8080`; `scripts/container-smoke-test.sh` passes |
 | 10 | Merge request into `master` | review |
 
 Deferred until authentication is decided (then planned again in detail):

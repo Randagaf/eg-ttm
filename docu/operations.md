@@ -11,6 +11,29 @@ dotnet run --project src/EgDashboard.Web                                        
 
 `dotnet run` uses the launch profile: environment `Development` (loads user-secrets, readable log lines), address `http://localhost:8080`. The app listens on localhost only and has **no login**: don't expose it.
 
+## Run as a container (local)
+
+```
+docker build -f src/EgDashboard.Web/Dockerfile -t eg-ttm-dashboard:local .
+```
+
+The secret is never in the image. Set it in your own shell (it stays out of the command line and the shell history if you type it at a prompt), then pass the variable by name:
+
+```
+# PowerShell
+$env:OctoMesh__ClientSecret = Read-Host -MaskInput "client secret"
+# Git Bash
+read -rs -p "client secret: " OctoMesh__ClientSecret && export OctoMesh__ClientSecret
+
+docker run --rm -p 127.0.0.1:8080:8080 -e OctoMesh__ClientSecret -v eg-ttm-dashboard-data:/data eg-ttm-dashboard:local
+```
+
+Then open http://localhost:8080. `-p 127.0.0.1:8080:8080` publishes the port on the local machine only (the dashboard has no login). The named volume `eg-ttm-dashboard-data` keeps the day cache between runs; leave `-v …` out for a throw-away cache.
+
+The image (`src/EgDashboard.Web/Dockerfile`): multi-stage build with the .NET 11 SDK; runtime `mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra` (Ubuntu chiseled: no shell, no package manager; "extra" brings ICU and tzdata for Europe/Vienna); runs as non-root UID 1654; port 8080; JSON logs on stdout; cache at `/data` (volume). It also works with a read-only root filesystem (`--read-only --tmpfs /tmp`), as Kubernetes will run it. `.dockerignore` keeps `Infos/` (course material and credential files), tests, docs and local caches out of the build context.
+
+**Smoke test** of the image (no real credentials, OctoMesh not needed): `scripts/container-smoke-test.sh` builds the image, starts it read-only as non-root and checks `/healthz`, `/readyz`, the status page (incl. the Europe/Vienna calendar), JSON-only logs on stdout, nothing on stderr and no secret in the logs.
+
 ## Configuration
 
 `appsettings.json`, overridable by environment variables (`Section__Key`, e.g. `OctoMesh__ClientSecret`). Invalid or missing settings stop the app at start-up with one critical log line and exit code 1.

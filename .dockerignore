@@ -1,0 +1,21 @@
+# Only what the image build needs. Keep course material (incl. credential files), tests,
+# IDE folders, build output and local caches out of the build context.
+**/bin/
+**/obj/
+**/data/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.user
+**/.vs/
+**/.idea/
+.git/
+.gitmodules
+.claude/
+Infos/
+Backup/
+tests/
+docu/
+*.md
+*.exe
+UpgradeLog.htm
