@@ -223,7 +223,7 @@ The dashboard reads our tenant `eg-ttm` with the service client `eg-ttm-api` (bo
 dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web
 ```
 
-Without it the app stops at start-up with `The ClientSecret field is required`. Days that can no longer change are kept in a local SQLite file (`src/EgDashboard.Web/data/`, not in git); delete it or use the status page to start fresh. Instead of user-secrets you can set the environment variable `OctoMesh__ClientSecret`.
+Without it the app stops at start-up with `The ClientSecret field is required`. Days that can no longer change are kept in a local SQLite file (`src/EgDashboard.Web/cache/`, not in git); delete it or use the status page to start fresh. Instead of user-secrets you can set the environment variable `OctoMesh__ClientSecret`.
 
 Build, test and run from the repo root:
 

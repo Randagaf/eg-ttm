@@ -76,7 +76,7 @@ Charts (`Components/Charts/LineChart.razor`) are server-rendered SVG without a J
 | Type | Role |
 |---|---|
 | `EnergyDataService` | the only entry point for pages; every result says where it came from (`Live`, `Memory`, `Cache`). Date ranges: one query per day, at most `MaxParallelQueries` at a time; a failed day becomes an error entry, the other days still load |
-| `SqliteDayCache` | SQLite file (`Data:CachePath`, default `data/eg-dashboard-cache.db` under the content root); one row per kind and day with the value as JSON and a schema version |
+| `SqliteDayCache` | SQLite file (`Data:CachePath`, default `cache/eg-dashboard-cache.db` under the content root); one row per kind and day with the value as JSON and a schema version |
 | `ShortTermCache` | in-memory, `Data:ShortCacheDuration` (60 s) for open days, `Data:MasterDataCacheDuration` (5 min) for metering points; concurrent requests share one fetch |
 | `OctoMeshStatus`, `DashboardMetrics` | last success/failure of OctoMesh calls; counters `eg_dashboard.cache.hits`, `eg_dashboard.cache.misses`, `eg_dashboard.octomesh.calls` (meter `EgDashboard`) |
 
