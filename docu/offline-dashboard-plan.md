@@ -15,9 +15,12 @@ A small, read-only web app that reads the data of our energy community (tenant `
 - visualise in a Blazor Server dashboard
 - logs to stdout, health/readiness endpoints, metrics
 - unit and integration tests for all code
-- container image and Kubernetes deployment to our namespace
+- container image, **run locally** (`docker run`)
 
-**Out of scope** (later steps of the full EG service): forecast, day-ahead position, trading, writing readings or master data, member billing. Setting up the simulated community itself ("Aufsetzen einer simulierten Energiegemeinschaft") happens in the Studio (`EnergyCommunity/SimulationSettings`, master data import script), not in this app. The dashboard shows the effect.
+**Out of scope for now**
+- **Dashboard login.** How authentication works in the whole system is not decided yet. Until then the app only runs locally and is not reachable from other machines.
+- **Kubernetes deployment.** It comes as the last step, once authentication is decided: the app must not be reachable through a public Ingress without a login.
+- Later steps of the full EG service: forecast, day-ahead position, trading, writing readings or master data, member billing. Setting up the simulated community itself ("Aufsetzen einer simulierten Energiegemeinschaft") happens in the Studio (`EnergyCommunity/SimulationSettings`, master data import script), not in this app. The dashboard shows the effect.
 
 ## Decisions (2026-11-15)
 
@@ -25,10 +28,13 @@ A small, read-only web app that reads the data of our energy community (tenant `
 |---|---|---|
 | Data access | **Live read-through**: every page asks OctoMesh. Days that can no longer change are kept in a local cache (see below) | sync job into a local DB; static report export |
 | UI | **Blazor Server** (C# only, one project) | ASP.NET API + static JS page; Razor Pages |
-| Process and storage layout | **one pod**: web UI + OctoMesh client + **SQLite cache on a PVC** (1 GiB) | separate PostgreSQL; CronJob sync + web |
+| Process and storage layout | **one process / container**: web UI + OctoMesh client + **SQLite cache file** (local volume now, 1 GiB PVC later in Kubernetes) | separate PostgreSQL; CronJob sync + web |
 | OctoMesh access | own tenant `eg-ttm`, client `eg-ttm-api` (`client_credentials`) | — |
 | Existing code | `EnergyManagementGeneral` (RabbitMQ) was copied from another project and is not needed for a read-only app. **Removed** in step 2 | keep and build on it |
 | Tests | xUnit; WireMock.Net as a fake OctoMesh; `WebApplicationFactory` for the app; bUnit for Razor components | — |
+| Where it runs | **locally only**: `dotnet run` or `docker run`, bound to `localhost` | Kubernetes now (deferred) |
+| Dashboard login | **none for now**, out of scope until the system-wide authentication is decided | shared password; OIDC with OctoMesh users; Ingress basic auth |
+| Container registry | **none for now**, the image is built and run locally | infra CI/CD template; GitLab registry; GHCR |
 
 ### How "live read-through" and the SQLite cache fit together
 
@@ -38,24 +44,27 @@ The OctoMesh docs state that a day becomes final after its cut-off: the allocati
 - **Open days** (today, and yesterday before 06:00): always read live, with a short in-memory cache (default 60 s) only so that one page view doesn't fetch the same data twice.
 - The cache can be **cleared** from the status page and via configuration. This is needed after a simulation reset (`SimulationResetRequest`), which recomputes history. If the cache is disabled, the app is purely live.
 
-If you meant "no storage at all", set `Cache:Enabled=false` and drop the PVC. The rest of the design stays the same.
+With `Cache:Enabled=false` the app keeps no data at all and needs no volume. The rest of the design stays the same.
 
 ## Architecture
 
+Now: the app runs on a team member's machine, either with `dotnet run` or as a local container.
+
 ```mermaid
 flowchart LR
-    B["Browser<br/>(EG team, login)"] -->|"HTTPS"| I["Ingress<br/>eg-ttm-dashboard.machasing.com"]
-    subgraph P["Pod eg-dashboard (namespace grp-eg-ttm)"]
+    B["Browser<br/>(same machine)"] -->|"http://localhost:8080"| UI
+    subgraph P["Local process or container eg-dashboard"]
         UI["Blazor pages"] --> S["EnergyDataService<br/>(analysis, read-through)"]
-        S --> C[("SQLite cache<br/>frozen days, PVC")]
+        S --> C[("SQLite cache<br/>frozen days, local volume")]
         S --> O["OctoMesh client<br/>token + GraphQL"]
         H["/healthz /readyz /metrics"]
     end
-    I --> UI
     O -->|"client_credentials<br/>scope octo_api, tenant:eg-ttm"| ID["Identity<br/>connect.machasing.com"]
     O -->|"GraphQL, queries only"| G["assets.machasing.com/<br/>tenants/eg-ttm/GraphQL"]
-    P -->|"JSON logs on stdout"| L["kubectl logs / dash0"]
+    P -->|"JSON logs on stdout"| L["terminal / docker logs"]
 ```
+
+Later (last step, after authentication is decided): the same image as a pod in `grp-eg-ttm`, with a login in front, an Ingress, the cache on a PVC, the secret from a Kubernetes Secret and logs collected by dash0.
 
 ### Projects
 
@@ -122,7 +131,7 @@ Each page shows whether its data is **live or from the cache**, and shows a read
 
 ## Cross-cutting concerns
 
-- **Configuration:** `appsettings.json` plus environment variables (`OctoMesh__Tenant`, `OctoMesh__ClientId`, `OctoMesh__ClientSecret`, URLs, archive IDs, time zone, cache settings), validated at start-up. The client secret only comes from a Kubernetes Secret, or locally from `dotnet user-secrets`. Never from a file in the repo.
+- **Configuration:** `appsettings.json` plus environment variables (`OctoMesh__Tenant`, `OctoMesh__ClientId`, `OctoMesh__ClientSecret`, URLs, archive IDs, time zone, cache settings), validated at start-up. Locally, the client secret comes from `dotnet user-secrets` (for `dotnet run`) or from an environment variable of your shell, passed to `docker run -e OctoMesh__ClientSecret`. Later in Kubernetes it comes from a Secret. Never from a file in the repo or in the image.
 - **Logging:** only to **stdout**: JSON console formatter in the container, simple console locally. No log files. Never log tokens or secrets. Every OctoMesh error is logged with operation, HTTP status, GraphQL error code and trace ID.
 - **Health:** `/healthz` (process is alive), `/readyz` (configuration complete, SQLite usable). OctoMesh reachability is **not** part of readiness, so an identity outage does not take the pod out of the Service and cached days stay visible. OctoMesh status is shown on the status page and as a metric.
 - **Metrics:** OpenTelemetry (ASP.NET Core, HttpClient, runtime) and custom counters (OctoMesh requests/errors, cache hits/misses). OTLP export is switched on via `OTEL_EXPORTER_OTLP_ENDPOINT` once the infra team provides dash0. A `/metrics` endpoint is included for local checks.
@@ -131,7 +140,7 @@ Each page shows whether its data is **live or from the cache**, and shows a read
 
 ## Security
 
-- 15-minute values per metering point are **personal data**, and an Ingress is reachable **from the internet**. So the dashboard needs a login (see open question 1).
+- 15-minute values per metering point are **personal data**. The dashboard has no login yet, so it **must only be reachable from the local machine**. It listens on `localhost` with `dotnet run`, and the container port is published only on `127.0.0.1` (`docker run -p 127.0.0.1:8080:8080`). No Ingress and no deployment until a login exists.
 - **Least privilege:** the client `eg-ttm-api` also has `EnergyCommunityManagement` (write). The dashboard only needs `StreamDataReader` (plus `EnergyCommunityReporting` for `communityBalance`). We ask the course staff for a read-only client. Until then the GraphQL client also refuses any document that is not a query.
 - The tenant is fixed by configuration and bound into the token (`acr_values=tenant:eg-ttm`). Requests for another tenant are not possible from the UI.
 - Container: non-root, read-only root filesystem, no privileges (namespace enforces PodSecurity `baseline`).
@@ -164,18 +173,21 @@ Each step ends with `dotnet build` and `dotnet test` green and is committed on `
 | 6 | `EnergyDataService` with read-through and SQLite cache | unit + integration tests |
 | 7 | Web host: configuration validation, stdout logging, health/readiness, metrics | integration tests |
 | 8 | Dashboard pages and charts | bUnit + integration tests |
-| 9 | Dashboard login (per open question 1) | integration tests |
-| 10 | Dockerfile, `.dockerignore`, container smoke test | image runs locally |
-| 11 | Kubernetes manifests (ConfigMap, PVC, Deployment with limits and probes, Service, Ingress) and operations doc | deployed in `grp-eg-ttm` |
-| 12 | Merge request into `master` | review |
+| 9 | Dockerfile, `.dockerignore`, container smoke test, "run locally" doc | image runs locally on `127.0.0.1:8080` |
+| 10 | Merge request into `master` | review |
 
-Tasks that need you (because they involve your credentials or personal kubeconfig):
-- step 4: store the client secret locally with `dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web` (stored outside the repo), so the live test can run
-- step 11: create the Kubernetes Secret yourself (`kubectl create secret generic eg-dashboard --from-literal=OctoMesh__ClientSecret=...`) and push the image / apply the manifests with your kubeconfig
+Deferred until authentication is decided (then planned again in detail):
+
+| # | Step | Result |
+|---|---|---|
+| 11 | Dashboard login, as decided for the whole system | integration tests |
+| 12 | Push the image to a registry; Kubernetes manifests (ConfigMap, PVC, Deployment with limits and probes, Service, Ingress) and operations doc | deployed in `grp-eg-ttm` |
+
+Tasks that need you (because they involve your credentials):
+- step 4: store the client secret locally with `dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web` (stored outside the repo), so the live test and `dotnet run` work
+- step 9: to run the container against the real tenant, set `OctoMesh__ClientSecret` in your own shell and pass it with `docker run -e OctoMesh__ClientSecret …` (no value on the command line)
 
 ## Open questions
 
-1. **Dashboard login.** (a) OIDC login with our personal OctoMesh users (needs an OIDC client from the course staff, best long-term), (b) app login with a shared password from a Kubernetes Secret (quick), (c) basic auth on the Ingress (if the infra team allows the annotation). Proposal: (b) first, built so that (a) can replace it.
-2. **Container registry.** Where should the image go: the infra team's CI/CD template, the GitLab registry of our repo (`its-git.fh-salzburg.ac.at`), or GHCR?
-3. **Namespace and host name.** Is our namespace `grp-eg-ttm`? Proposed host: `eg-ttm-dashboard.machasing.com`.
-4. **Read-only client.** Do we ask the course staff for a second client with only `StreamDataReader` + `EnergyCommunityReporting`?
+1. **Read-only client.** Do we ask the course staff for a second client with only `StreamDataReader` + `EnergyCommunityReporting`? Not blocking for local use.
+2. **Before deployment (deferred):** how authentication works in the system; which registry the image goes to; is our namespace `grp-eg-ttm` and the host `eg-ttm-dashboard.machasing.com`?

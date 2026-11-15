@@ -46,32 +46,29 @@ Our community is the tenant **`eg-ttm`** on the lab platform OctoMesh. Our own s
 
 ### Planned now: offline dashboard
 
-A read-only web app. It reads the data of our community from OctoMesh GraphQL, works out daily balances, key figures and data quality, and shows them. "Offline" means it is not connected to the forecast service or the trading platforms yet. Days that can no longer change are cached. Details: [docu/offline-dashboard-plan.md](docu/offline-dashboard-plan.md).
+A read-only web app. It reads the data of our community from OctoMesh GraphQL, works out daily balances, key figures and data quality, and shows them. "Offline" means it is not connected to the forecast service or the trading platforms yet. Days that can no longer change are cached. For now it runs **only locally** (`dotnet run` or `docker run`) and has no login. It goes to Kubernetes once the system's authentication is decided. Details: [docu/offline-dashboard-plan.md](docu/offline-dashboard-plan.md).
 
 ```mermaid
 flowchart LR
-    U["Browser<br/>(our team, login)"] -->|"HTTPS"| ING["Ingress<br/>eg-ttm-dashboard.machasing.com"]
-    subgraph NS["Kubernetes namespace grp-eg-ttm"]
-        subgraph POD["Pod eg-dashboard (C# / .NET 9)"]
-            UI["Blazor Server dashboard<br/>overview, day profile,<br/>metering points, data quality"]
-            SVC["Analysis<br/>daily balance, coverage,<br/>surplus, gaps"]
-            OC["OctoMesh client<br/>token + GraphQL (read-only)"]
-            CACHE[("SQLite cache<br/>frozen days")]
-        end
+    U["Browser<br/>(same machine)"] -->|"http://localhost:8080"| UI
+    subgraph POD["Local process or container eg-dashboard (C# / .NET 9)"]
+        UI["Blazor Server dashboard<br/>overview, day profile,<br/>metering points, data quality"]
+        SVC["Analysis<br/>daily balance, coverage,<br/>surplus, gaps"]
+        OC["OctoMesh client<br/>token + GraphQL (read-only)"]
+        CACHE[("SQLite cache<br/>frozen days")]
     end
     subgraph OM["OctoMesh lab platform, tenant eg-ttm"]
         ID["Identity<br/>connect.machasing.com"]
         GQL["GraphQL API<br/>master data + 15-min archives"]
         SIM["Simulation and<br/>allocation D+1"]
     end
-    ING --> UI
     UI --> SVC
     SVC --> CACHE
     SVC --> OC
     OC -->|"client_credentials"| ID
     OC -->|"queries"| GQL
     SIM --> GQL
-    POD -->|"logs on stdout"| LOG["kubectl logs / dash0"]
+    POD -->|"logs on stdout"| LOG["terminal / docker logs"]
 ```
 
 ### Final application: energy community service
