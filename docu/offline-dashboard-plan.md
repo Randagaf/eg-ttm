@@ -141,7 +141,7 @@ Each page shows whether its data is **live or from the cache**, and shows a read
 ## Security
 
 - 15-minute values per metering point are **personal data**. The dashboard has no login yet, so it **must only be reachable from the local machine**. It listens on `localhost` with `dotnet run`, and the container port is published only on `127.0.0.1` (`docker run -p 127.0.0.1:8080:8080`). No Ingress and no deployment until a login exists.
-- **Least privilege:** the client `eg-ttm-api` also has `EnergyCommunityManagement` (write). The dashboard only needs `StreamDataReader` (plus `EnergyCommunityReporting` for `communityBalance`). We ask the course staff for a read-only client. Until then the GraphQL client also refuses any document that is not a query.
+- **Read-only by design:** the client `eg-ttm-api` also has `EnergyCommunityManagement` (write), which later parts of the EG service will need. The dashboard itself only reads, so its GraphQL client refuses any document that is not a query.
 - The tenant is fixed by configuration and bound into the token (`acr_values=tenant:eg-ttm`). Requests for another tenant are not possible from the UI.
 - Container: non-root, read-only root filesystem, no privileges (namespace enforces PodSecurity `baseline`).
 
@@ -189,5 +189,4 @@ Tasks that need you (because they involve your credentials):
 
 ## Open questions
 
-1. **Read-only client.** Do we ask the course staff for a second client with only `StreamDataReader` + `EnergyCommunityReporting`? Not blocking for local use.
-2. **Before deployment (deferred):** how authentication works in the system; which registry the image goes to; is our namespace `grp-eg-ttm` and the host `eg-ttm-dashboard.machasing.com`?
+1. **Before deployment (deferred):** how authentication works in the system; which registry the image goes to; is our namespace `grp-eg-ttm` and the host `eg-ttm-dashboard.machasing.com`?
