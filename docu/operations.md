@@ -13,6 +13,8 @@ How to run, configure and observe the dashboard (`src/EgDashboard.Web`). For now
 | Node.js (optional) | only to re-validate the chart palette with the dataviz validator | `node --version` |
 | Client secret of `eg-ttm-api` | reading real data | handed out by the course staff; store it with user-secrets (below) |
 
+Install commands, kind/kubectl and the list of NuGet packages: [README § Prerequisites](../README.md#prerequisites).
+
 ## Run locally
 
 ```

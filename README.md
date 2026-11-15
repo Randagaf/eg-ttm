@@ -14,6 +14,9 @@ We build and run our own **energy community**. It manages its metering points an
   - [Now: offline dashboard (built)](#now-offline-dashboard-built)
   - [Final application: energy community service](#final-application-energy-community-service)
 - [Technology](#technology)
+- [Prerequisites](#prerequisites)
+  - [Tools](#tools)
+  - [NuGet packages](#nuget-packages)
 - [Getting started](#getting-started)
   - [Run in local Kubernetes (kind)](#run-in-local-kubernetes-kind)
 - [Documentation](#documentation)
@@ -143,9 +146,76 @@ flowchart LR
 - shipped as a container (Ubuntu chiseled, non-root); deployment to **Kubernetes** (FH cluster "cloud-lab") follows once authentication is decided
 - lab platform: **OctoMesh**. Using it in our app is optional, but the shared data contract is mandatory.
 
-## Getting started
+## Prerequisites
 
-You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) (x64) and, ideally, JetBrains Rider.
+### Tools
+
+Only Git and the .NET 11 SDK are needed to build, test and run the dashboard. Everything else is for a specific task. The install commands are for Windows (`winget`); on other systems use the linked download pages.
+
+| Tool | Needed for | Install | Check |
+|---|---|---|---|
+| Git | cloning the repo | `winget install Git.Git` (includes Git Bash) | `git --version` |
+| [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), **x64** | build, test, run | `winget install Microsoft.DotNet.SDK.11` | `dotnet --list-sdks` shows `11.0.1xx` under `C:\Program Files\dotnet` (an x86 SDK under `Program Files (x86)` is the wrong one) |
+| Internet access to nuget.org | first build (package download) | — | `dotnet restore` succeeds |
+| Client secret of `eg-ttm-api` | reading real data from OctoMesh (not needed for `dotnet test`) | handed out by the course staff; store it with user-secrets, see [Getting started](#getting-started) | — |
+| [JetBrains Rider](https://www.jetbrains.com/rider/) (current version) | IDE (optional; everything also works with the CLI) | JetBrains Toolbox | opens `EG-TTM.slnx` |
+| Microsoft Edge | browser tests (`Category=E2E`) only | preinstalled on Windows | — |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | container image, smoke test, kind | `winget install Docker.DockerDesktop` | `docker version` |
+| Git Bash | `scripts/container-smoke-test.sh` | comes with Git | `bash --version` |
+| [kind](https://kind.sigs.k8s.io/) and kubectl | local Kubernetes only | `winget install Kubernetes.kind`; kubectl comes with Docker Desktop | `kind version`, `kubectl version --client` |
+| Node.js | optional, only to re-validate the chart palette | `winget install OpenJS.NodeJS.LTS` | `node --version` |
+
+Clone with the course repository (submodule `Infos/ExampleProject`, read-only reference material):
+
+```
+git clone --recurse-submodules https://its-git.fh-salzburg.ac.at/fhs49991/eg-ttm.git
+```
+
+The SDK version is pinned in [`global.json`](global.json) (11.0.100, later 11.0.x feature bands are accepted). ASP.NET Core and Blazor come with the SDK as shared frameworks, not as NuGet packages.
+
+### NuGet packages
+
+You don't install the packages by hand. `dotnet restore` downloads them from nuget.org, and `dotnet build`, `dotnet test`, `dotnet run` and Rider run the restore automatically:
+
+```
+dotnet restore          # download all packages of the solution
+dotnet list package     # show the packages per project (add --outdated for newer versions)
+```
+
+The versions are managed centrally in [`Directory.Packages.props`](Directory.Packages.props); the `.csproj` files reference packages **without** a version. To add a package, add a `<PackageVersion Include="…" Version="…" />` line there and a `<PackageReference Include="…" />` in the project (or use Rider's NuGet window). Use `Microsoft.*` packages in version 11.x, and don't add packages the SDK already provides: warnings are errors, so `NU1510` fails the build.
+
+**App**
+
+| Package | Version | Project | Purpose |
+|---|---|---|---|
+| Microsoft.Extensions.Http | 11.0.0 | EgDashboard.OctoMesh | `HttpClient` factory for token and GraphQL calls |
+| Microsoft.Extensions.Http.Resilience | 11.0.0 | EgDashboard.OctoMesh | retries and timeouts (Polly) |
+| Microsoft.Extensions.Options.DataAnnotations | 11.0.0 | EgDashboard.OctoMesh | validates the configuration at start-up |
+| Microsoft.Data.Sqlite | 11.0.0 | EgDashboard.Web | SQLite cache of frozen days |
+| OpenTelemetry.Extensions.Hosting | 1.21.0 | EgDashboard.Web | OpenTelemetry setup |
+| OpenTelemetry.Instrumentation.AspNetCore | 1.21.0 | EgDashboard.Web | request metrics |
+| OpenTelemetry.Instrumentation.Http | 1.21.0 | EgDashboard.Web | outgoing HTTP metrics |
+| OpenTelemetry.Instrumentation.Runtime | 1.21.0 | EgDashboard.Web | .NET runtime metrics |
+| OpenTelemetry.Exporter.Prometheus.AspNetCore | 1.21.0-beta.1 | EgDashboard.Web | `/metrics` endpoint |
+| OpenTelemetry.Exporter.OpenTelemetryProtocol | 1.21.0 | EgDashboard.Web | optional OTLP export |
+
+`EgDashboard.Core` has no package dependencies.
+
+**Tests**
+
+| Package | Version | Project | Purpose |
+|---|---|---|---|
+| xunit.v3 | 4.0.3 | all test projects | test framework |
+| xunit.runner.visualstudio | 4.0.1 | all test projects | test discovery in Rider / Visual Studio |
+| Microsoft.Testing.Extensions.CodeCoverage | 18.12.0 | all test projects | code coverage |
+| Microsoft.Extensions.Diagnostics.Testing | 11.0.0 | OctoMesh, Web, Integration tests | fake logger and metric collector |
+| Microsoft.Extensions.TimeProvider.Testing | 11.0.0 | OctoMesh, Web, Integration tests | fake clock |
+| bunit | 2.15.2 | EgDashboard.Web.Tests | Blazor component and page tests |
+| Microsoft.AspNetCore.Mvc.Testing | 11.0.0 | EgDashboard.IntegrationTests | whole app in memory (`WebApplicationFactory`) |
+| WireMock.Net | 2.31.0 | EgDashboard.IntegrationTests | fake OctoMesh (identity and GraphQL) |
+| Microsoft.Playwright | 1.64.1 | EgDashboard.IntegrationTests | browser tests; uses the installed Edge, so no `playwright install` is needed |
+
+## Getting started
 
 The dashboard reads our tenant `eg-ttm` with the service client `eg-ttm-api` (both in `appsettings.json`). It needs the client's **secret**, which never goes into the repo. Store it once on your machine with .NET user-secrets (kept in your user profile, outside the repo):
 
