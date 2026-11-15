@@ -45,6 +45,14 @@ public sealed class OctoMeshOptions
     [Range(typeof(TimeSpan), "00:00:01", "00:10:00")]
     public TimeSpan TotalTimeout { get; set; } = TimeSpan.FromSeconds(90);
 
+    /// <summary>Retries of a failed HTTP attempt (network errors, 5xx, 408, 429).</summary>
+    [Range(1, 10)]
+    public int RetryAttempts { get; set; } = 3;
+
+    /// <summary>Base delay between retries (exponential with jitter).</summary>
+    [Range(typeof(TimeSpan), "00:00:00", "00:01:00")]
+    public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(2);
+
     /// <summary>A token is renewed this long before it expires.</summary>
     [Range(typeof(TimeSpan), "00:00:00", "00:10:00")]
     public TimeSpan TokenRefreshMargin { get; set; } = TimeSpan.FromSeconds(60);

@@ -45,6 +45,8 @@ public static class ServiceCollectionExtensions
         var options = services.GetRequiredService<IOptions<OctoMeshOptions>>().Value;
         resilience.AttemptTimeout.Timeout = options.AttemptTimeout;
         resilience.TotalRequestTimeout.Timeout = options.TotalTimeout;
+        resilience.Retry.MaxRetryAttempts = options.RetryAttempts;
+        resilience.Retry.Delay = options.RetryDelay;
         resilience.CircuitBreaker.SamplingDuration = options.AttemptTimeout * 2;
     }
 }

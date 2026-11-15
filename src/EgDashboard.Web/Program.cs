@@ -1,4 +1,5 @@
 using EgDashboard.OctoMesh;
+using EgDashboard.Web.Data;
 using EgDashboard.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,6 +11,9 @@ builder.Services.AddRazorComponents()
 // user-secrets (Development) or the environment variable OctoMesh__ClientSecret; without it the
 // app does not start (options are validated on start-up).
 builder.Services.AddOctoMesh(builder.Configuration);
+
+// Read-through layer: frozen, complete days are kept in a local SQLite file (section "Data").
+builder.Services.AddDashboardData(builder.Configuration);
 
 var app = builder.Build();
 

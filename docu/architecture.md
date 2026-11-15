@@ -41,7 +41,7 @@ The offline dashboard is being built step by step (see the plan). Solution `EG-T
 |---|---|
 | `src/EgDashboard.Core` | domain model and analysis, done (see below) |
 | `src/EgDashboard.OctoMesh` | token client (`client_credentials`, cached, one request at a time) and read-only GraphQL client (errors despite HTTP 200, one retry with a new token on 401, `mutation`/`subscription` refused); `AddOctoMesh` binds the `OctoMesh` section and validates it at start-up. `OctoMeshEnergyDataSource` implements `IEnergyDataSource` with the queries in `Queries.cs` (master data, daily sums, day profile, quality counts, values of one metering point), paging with a guard against cursors that do not advance |
-| `src/EgDashboard.Web` | Blazor Server skeleton, starts and serves an empty page; OctoMesh client registered (no start without client secret) |
+| `src/EgDashboard.Web` | Blazor Server skeleton (empty page so far); OctoMesh client registered (no start without client secret); read-through layer in `Data/` (see below) |
 
 ### Domain model (`EgDashboard.Core`)
 
@@ -55,6 +55,19 @@ The offline dashboard is being built step by step (see the plan). Solution `EG-T
 | `DataQuality`, `RegisterQuality`, `DayQuality`, `GapFinder` | L1/L2/L3 counts against expected values (slots × anchors of active metering points), level complete / estimated / gaps / no data, missing slots merged into gaps |
 | `MeteringPointDay`, `RegisterSeries` | the values of one metering point on one day per register, one value per slot (duplicates count once), with gaps |
 | `IEnergyDataSource` | read access the app needs; implemented by `EgDashboard.OctoMesh` | The RabbitMQ library `EnergyManagementGeneral`, copied from an earlier project, was removed: the dashboard reads OctoMesh directly and needs no message broker.
+
+### Read-through layer (`EgDashboard.Web/Data`)
+
+| Type | Role |
+|---|---|
+| `EnergyDataService` | the only entry point for pages; every result says where it came from (`Live`, `Memory`, `Cache`). Date ranges: one query per day, at most `MaxParallelQueries` at a time; a failed day becomes an error entry, the other days still load |
+| `SqliteDayCache` | SQLite file (`Data:CachePath`, default `data/eg-dashboard-cache.db` under the content root); one row per kind and day with the value as JSON and a schema version |
+| `ShortTermCache` | in-memory, `Data:ShortCacheDuration` (60 s) for open days, `Data:MasterDataCacheDuration` (5 min) for metering points; concurrent requests share one fetch |
+| `OctoMeshStatus`, `DashboardMetrics` | last success/failure of OctoMesh calls; counters `eg_dashboard.cache.hits`, `eg_dashboard.cache.misses`, `eg_dashboard.octomesh.calls` (meter `EgDashboard`) |
+
+**What is cached in SQLite:** a day only once it is frozen (from d+1 at `Data:CutOff`, default 06:00 Vienna) **and** complete: daily balance, day profile and quality counts need the D+1 allocation registers, the values of one metering point must have no gaps. Everything else is read live. The cache can be cleared (`EnergyDataService.ClearCacheAsync`, status page in step 8); this is needed after a simulation reset. With `Data:CacheEnabled=false` nothing is stored.
+
+The app's date logic uses its own clock registration (keyed `TimeProvider` `dashboard-clock`), which tests replace; HTTP retries and timeouts use the global `TimeProvider`.
 
 ## Deployment (planned)
 
