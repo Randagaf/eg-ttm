@@ -4,7 +4,7 @@ Semester project for the course *Verteilte Systeme und Cloud-Technologien* (FH, 
 
 We build and run our own **energy community**. It manages its metering points and meter readings, works out how much energy it will have spare or need the next day, uses a forecast service, and reports that amount to a trading platform.
 
-> **Status:** early setup. Only shared messaging code exists, no runnable service yet.
+> **Status:** early setup, no runnable service yet. Next step: an offline dashboard for our community, see [Application diagrams](#application-diagrams) and the [plan](docu/offline-dashboard-plan.md).
 
 ## What the application does
 
@@ -39,6 +39,90 @@ For the next delivery day: `net = forecast production − forecast consumption`
 | zero     | report nothing (status is kept) |
 
 There is at most one position per day. It can be changed until the market closes. After that the trade is final. If meter readings are corrected later, the history updates, but the closed trade stays as it is.
+
+## Application diagrams
+
+Our community is the tenant **`eg-ttm`** on the lab platform OctoMesh. Our own services run in the Kubernetes namespace `grp-eg-ttm`.
+
+### Planned now: offline dashboard
+
+A read-only web app. It reads the data of our community from OctoMesh GraphQL, works out daily balances, key figures and data quality, and shows them. "Offline" means it is not connected to the forecast service or the trading platforms yet. Days that can no longer change are cached. Details: [docu/offline-dashboard-plan.md](docu/offline-dashboard-plan.md).
+
+```mermaid
+flowchart LR
+    U["Browser<br/>(our team, login)"] -->|"HTTPS"| ING["Ingress<br/>eg-ttm-dashboard.machasing.com"]
+    subgraph NS["Kubernetes namespace grp-eg-ttm"]
+        subgraph POD["Pod eg-dashboard (C# / .NET 9)"]
+            UI["Blazor Server dashboard<br/>overview, day profile,<br/>metering points, data quality"]
+            SVC["Analysis<br/>daily balance, coverage,<br/>surplus, gaps"]
+            OC["OctoMesh client<br/>token + GraphQL (read-only)"]
+            CACHE[("SQLite cache<br/>frozen days")]
+        end
+    end
+    subgraph OM["OctoMesh lab platform, tenant eg-ttm"]
+        ID["Identity<br/>connect.machasing.com"]
+        GQL["GraphQL API<br/>master data + 15-min archives"]
+        SIM["Simulation and<br/>allocation D+1"]
+    end
+    ING --> UI
+    UI --> SVC
+    SVC --> CACHE
+    SVC --> OC
+    OC -->|"client_credentials"| ID
+    OC -->|"queries"| GQL
+    SIM --> GQL
+    POD -->|"logs on stdout"| LOG["kubectl logs / dash0"]
+```
+
+### Final application: energy community service
+
+The target at the end of the semester (milestones M2 to M5). The dashboard above becomes the web UI of this service.
+
+```mermaid
+flowchart LR
+    subgraph OM["OctoMesh lab platform, tenant eg-ttm"]
+        SIM["Smart meter simulation<br/>and allocation D+1"]
+        GQL["GraphQL API"]
+        ADP["Adapter routes<br/>registerMeteringPoint,<br/>meterReadings, communityBalance"]
+        ID["Identity (OIDC)"]
+    end
+    OWN["Own meters<br/>(e.g. battery as 2 meters)"]
+    subgraph NS["Kubernetes namespace grp-eg-ttm"]
+        subgraph EG["Energy community service (C# / .NET 9)"]
+            REG["Metering point registry"]
+            ING["Reading ingestion<br/>and validation"]
+            AGG["Aggregation<br/>and data quality"]
+            TS["Daily totals API<br/>(Tagessummen)"]
+            FC["Forecast client"]
+            POS["Position service<br/>E_net = E_prod − E_cons"]
+            TC["Trading client"]
+            BILL["Member billing"]
+            UI["Web dashboard"]
+        end
+        DB[("Database on PVC")]
+    end
+    AIT["Forecast service (AIT)"]
+    IMC["Trading platforms (IMC)"]
+    OBS["dash0<br/>logs, metrics, traces"]
+
+    SIM --> GQL
+    OWN --> ING
+    ING -->|"meterReadings"| ADP
+    REG -->|"registerMeteringPoint"| ADP
+    GQL -->|"master data, readings,<br/>allocation"| AGG
+    ID -.->|"tokens"| EG
+    AGG --> DB
+    REG --> DB
+    TS -->|"community totals only"| AIT
+    AIT -->|"forecast for day d"| FC
+    FC --> POS
+    POS -->|"one offer or demand per day"| TC
+    TC <-->|"position / trade result<br/>(shared data contract)"| IMC
+    TC --> BILL
+    AGG --> BILL
+    DB --> UI
+    EG -->|"stdout, OTLP"| OBS
+```
 
 ## Technology
 
