@@ -1,0 +1,153 @@
+@page "/metering-points/{RtId}"
+@inject EnergyDataService Data
+@inject NavigationManager Nav
+
+<PageTitle>Metering point · EG eg-ttm</PageTitle>
+
+<p><a href="metering-points">‹ All metering points</a></p>
+
+<ErrorBanner Error="_error" />
+
+@if (_notFound)
+{
+    <ErrorBanner Heading="Unknown metering point" Message="@($"There is no metering point with the id {RtId} in tenant eg-ttm.")" />
+}
+else if (_day is not null)
+{
+    var point = _day.Value.Point;
+    <h1>@point.Name</h1>
+    <p class="subtitle"><code>@point.Number</code> · @Fmt.Kind(point.Kind) · @(point.State ?? "state unknown")</p>
+
+    <div class="card">
+        <dl class="facts">
+            <dt>Facility</dt><dd>@(point.FacilityName ?? "–")</dd>
+            <dt>Customer</dt><dd>@(point.CustomerNumber ?? "–")</dd>
+            @if (point.Kind == MeteringPointKind.Producer)
+            {
+                <dt>Production</dt><dd>@(point.ProductionType ?? "–"), @(point.CapacityKwp is { } kwp ? $"{Fmt.Number(kwp)} kWp" : "capacity unknown")</dd>
+            }
+            else
+            {
+                <dt>Expected consumption</dt><dd>@(point.YearlyConsumptionKwh is { } kwh ? $"{Fmt.Number(kwh, 0)} kWh per year" : "–")</dd>
+            }
+            <dt>Partition factor</dt><dd>@(point.PartitionFactorPercent is { } f ? $"{Fmt.Number(f, 0)} %" : "–")</dd>
+            <dt>Data source</dt><dd>@(point.DataSource ?? "–")</dd>
+            <dt>Registers</dt><dd>@string.Join(", ", point.Anchors.Select(a => ObisCodes.Describe(a.ObisCode)))</dd>
+        </dl>
+    </div>
+
+    <div class="filters" role="search" aria-label="Day">
+        <button type="button" class="btn" @onclick="() => Go(_date.AddDays(-1))" aria-label="Previous day">‹</button>
+        <label>Day <input type="date" value="@Fmt.Iso(_date)" max="@Fmt.Iso(Data.Today)" @onchange="OnDateChanged" /></label>
+        <button type="button" class="btn" @onclick="() => Go(_date.AddDays(1))" disabled="@(_date >= Data.Today)" aria-label="Next day">›</button>
+    </div>
+
+    <div class="@(_loading ? "is-loading" : null)">
+        <LineChart Title="@($"Quarter-hour values on {Fmt.Day(_date)}")" Series="_series" TickLabels="_ticks" TooltipLabels="_labels"
+                   XHeader="Quarter hour" MaxXTicks="12" Loading="_loading" />
+
+        <h2>Registers</h2>
+        <div class="table-wrap">
+            <table class="data">
+                <thead>
+                    <tr>
+                        <th>Register</th>
+                        <th class="num">Total</th>
+                        <th class="num">Values</th>
+                        <th class="num">L1</th>
+                        <th class="num">L2</th>
+                        <th class="num">L3</th>
+                        <th>Gaps</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in _day.Value.Registers)
+                    {
+                        <tr>
+                            <td>@ObisCodes.Describe(r.ObisCode) <span class="muted">@r.ObisCode</span></td>
+                            <td class="num">@Fmt.Kwh(r.TotalKwh)</td>
+                            <td class="num">@r.Values.Count / @_day.Value.Slots</td>
+                            <td class="num">@r.Count(DataQuality.L1)</td>
+                            <td class="num">@r.Count(DataQuality.L2)</td>
+                            <td class="num">@r.Count(DataQuality.L3)</td>
+                            <td>
+                                @if (r.Gaps.Count == 0)
+                                {
+                                    <StatusBadge Status="StatusBadge.Kind.Good" Label="none" />
+                                }
+                                else
+                                {
+                                    <StatusBadge Status="StatusBadge.Kind.Serious" Label="@($"{r.Gaps.Sum(g => g.Slots)} quarter hours")" />
+                                    <div class="muted">@string.Join(", ", r.Gaps.Select(g => $"{Fmt.Local(g.StartUtc, Data.Calendar, "HH:mm")}–{Fmt.Local(g.EndUtc, Data.Calendar, "HH:mm")}"))</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="origin">@Fmt.Origin(_day, Data.Calendar)</p>
+    </div>
+}
+
+@code {
+    [Parameter] public string RtId { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "date")] public string? Date { get; set; }
+
+    private DateOnly _date;
+    private Sourced<MeteringPointDay>? _day;
+    private bool _notFound;
+    private List<ChartSeries> _series = [];
+    private List<string> _ticks = [];
+    private List<string> _labels = [];
+    private OctoMeshException? _error;
+    private bool _loading;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _date = Overview.ParseDay(Date) is { } d && d <= Data.Today ? d : Data.LatestFrozenDay;
+        _loading = true;
+        _error = null;
+        try
+        {
+            _day = await Data.GetMeteringPointDayAsync(RtId, _date, CancellationToken.None);
+            _notFound = _day is null;
+            if (_day is not null)
+            {
+                Build(_day.Value);
+            }
+        }
+        catch (OctoMeshException ex)
+        {
+            _error = ex;
+            _day = null;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Build(MeteringPointDay day)
+    {
+        var slots = Data.Calendar.SlotStarts(day.Day).ToList();
+        // Up to three registers per metering point; each register keeps its slot by order.
+        _series = day.Registers.Take(3).Select((r, i) =>
+        {
+            var byStart = r.Values.ToDictionary(v => v.StartUtc, v => (double)v.Kwh);
+            return new ChartSeries(ObisCodes.Describe(r.ObisCode), i + 1, slots.Select(s => byStart.TryGetValue(s, out var v) ? v : (double?)null).ToList());
+        }).ToList();
+        _ticks = slots.Select(s => Fmt.Local(s, Data.Calendar, "HH:mm")).ToList();
+        _labels = slots.Select(s => Fmt.Local(s, Data.Calendar, "HH:mm") + "–" + Fmt.Local(s.AddMinutes(15), Data.Calendar, "HH:mm")).ToList();
+    }
+
+    private void OnDateChanged(ChangeEventArgs e)
+    {
+        if (Overview.ParseDay(e.Value?.ToString()) is { } day)
+        {
+            Go(day);
+        }
+    }
+
+    private void Go(DateOnly day) => Nav.NavigateTo(Nav.GetUriWithQueryParameter("date", Fmt.Iso(day)));
+}

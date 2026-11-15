@@ -1,0 +1,6 @@
+{
+  "errors": [
+    { "message": "Invalid column paths: obisCode", "extensions": { "code": "ASSET1004" } }
+  ],
+  "data": null
+}

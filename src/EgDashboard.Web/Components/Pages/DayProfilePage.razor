@@ -1,0 +1,114 @@
+@page "/day"
+@inject EnergyDataService Data
+@inject NavigationManager Nav
+
+<PageTitle>Day profile · EG eg-ttm</PageTitle>
+
+<h1>Day profile</h1>
+<p class="subtitle">Community totals per quarter hour, times in Europe/Vienna.</p>
+
+<div class="filters" role="search" aria-label="Day">
+    <button type="button" class="btn" @onclick="() => Go(_day.AddDays(-1))" aria-label="Previous day">‹</button>
+    <label>Day <input type="date" value="@Fmt.Iso(_day)" max="@Fmt.Iso(Data.Today)" @onchange="OnDateChanged" /></label>
+    <button type="button" class="btn" @onclick="() => Go(_day.AddDays(1))" disabled="@(_day >= Data.Today)" aria-label="Next day">›</button>
+    <button type="button" class="btn" @onclick="() => Go(Data.LatestFrozenDay)">Latest frozen day</button>
+</div>
+
+<ErrorBanner Error="_error" />
+
+@if (_profile is not null && _balance is not null)
+{
+    <div class="@(_loading ? "is-loading" : null)">
+        @if (!Data.IsFrozen(_day))
+        {
+            <div class="banner info" role="status">
+                <strong>@Fmt.Day(_day) is not frozen yet</strong>
+                <span>Values can still change until @Fmt.Local(Data.Calendar.FrozenFrom(_day), Data.Calendar) (Vienna). Read live, not cached.</span>
+            </div>
+        }
+        else if (!_balance.Value.IsAllocated)
+        {
+            <div class="banner info" role="status">
+                <strong>No D+1 allocation for @Fmt.Day(_day)</strong>
+                <span>Only measured consumption and production are available.</span>
+            </div>
+        }
+
+        <section class="tiles" aria-label="Day totals">
+            <StatTile Label="Consumption" Value="@Fmt.Kwh(_balance.Value.Consumption)" />
+            <StatTile Label="Production" Value="@Fmt.Kwh(_balance.Value.Production)" />
+            <StatTile Label="Covered in community" Value="@Fmt.Kwh(_balance.Value.Covered)" />
+            <StatTile Label="Surplus" Value="@Fmt.Kwh(_balance.Value.Surplus)" />
+            <StatTile Label="Coverage ratio D" Value="@Fmt.Percent(_balance.Value.IsAllocated ? _balance.Value.CoverageRatio : null)" />
+            <StatTile Label="Quarter hours" Value="@_balance.Value.Slots.ToString()" Note="@(_balance.Value.Slots == 96 ? null : "daylight saving change")" />
+        </section>
+
+        <LineChart Title="@($"Quarter-hour energy on {Fmt.Day(_day)}")" Series="_series" TickLabels="_ticks" TooltipLabels="_labels"
+                   XHeader="Quarter hour" MaxXTicks="12" Loading="_loading" />
+
+        <p class="origin">@Fmt.Origin(_profile, Data.Calendar)</p>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")] public string? Date { get; set; }
+
+    private DateOnly _day;
+    private Sourced<DayProfile>? _profile;
+    private Sourced<DailyBalance>? _balance;
+    private List<ChartSeries> _series = [];
+    private List<string> _ticks = [];
+    private List<string> _labels = [];
+    private OctoMeshException? _error;
+    private bool _loading;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _day = Overview.ParseDay(Date) is { } d && d <= Data.Today ? d : Data.LatestFrozenDay;
+        _loading = true;
+        _error = null;
+        try
+        {
+            _balance = await Data.GetDailyBalanceAsync(_day, CancellationToken.None);
+            _profile = await Data.GetDayProfileAsync(_day, CancellationToken.None);
+            Build(_profile.Value, _balance.Value.IsAllocated);
+        }
+        catch (OctoMeshException ex)
+        {
+            _error = ex;
+            _profile = null;
+            _balance = null;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Build(DayProfile profile, bool allocated)
+    {
+        // A slot without any value is a gap; "covered" is a gap on days without allocation.
+        double? Value(ProfileSlot s, string obis, bool needsAllocation = false) =>
+            s.KwhByRegister.Count == 0 || (needsAllocation && !allocated) ? null : (double)s.Kwh(obis);
+
+        _series =
+        [
+            new ChartSeries("Consumption", 1, profile.Slots.Select(s => Value(s, ObisCodes.ConsumptionMeasured)).ToList()),
+            new ChartSeries("Production", 2, profile.Slots.Select(s => Value(s, ObisCodes.ProductionMeasured)).ToList()),
+            new ChartSeries("Covered in community", 3, profile.Slots.Select(s => Value(s, ObisCodes.Covered, needsAllocation: true)).ToList()),
+        ];
+        _ticks = profile.Slots.Select(s => Fmt.Local(s.StartUtc, Data.Calendar, "HH:mm")).ToList();
+        _labels = profile.Slots.Select(s => Fmt.Local(s.StartUtc, Data.Calendar, "HH:mm") + "–" + Fmt.Local(s.StartUtc.AddMinutes(15), Data.Calendar, "HH:mm")).ToList();
+    }
+
+    private void OnDateChanged(ChangeEventArgs e)
+    {
+        if (Overview.ParseDay(e.Value?.ToString()) is { } day)
+        {
+            Go(day);
+        }
+    }
+
+    private void Go(DateOnly day) =>
+        Nav.NavigateTo(Nav.GetUriWithQueryParameter("date", Fmt.Iso(day)));
+}

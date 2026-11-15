@@ -428,3 +428,7 @@ FodyWeavers.xsd
 *.msp
 
 *lese-*.txt
+# Local SQLite cache of the offline dashboard (contains energy data)
+src/EgDashboard.Web/data/
+*.db-wal
+*.db-shm

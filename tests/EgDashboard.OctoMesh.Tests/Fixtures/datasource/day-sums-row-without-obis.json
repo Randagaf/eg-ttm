@@ -1,0 +1,1 @@
+{ "data": { "streamData": { "transientStreamDataQuery": { "groupingAggregation": { "items": [ { "rows": { "pageInfo": { "hasNextPage": false }, "items": [ { "cells": { "items": [ { "attributePath": "amountvalue_sum", "value": 1.5 }, { "attributePath": "amountvalue_count", "value": 4 } ] } } ] } } ] } } } } }

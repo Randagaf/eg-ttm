@@ -4,32 +4,71 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app is written in **C# / .NET 9** (`net9.0`, nullable and implicit usings enabled), developed in **JetBrains Rider**. Early stage: shared building blocks only, no runnable service, no tests yet.
+The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. Current work: the offline dashboard (`docu/offline-dashboard-plan.md`), built step by step on `feature/offline-dashboard`.
 
 | Path | What it is |
 |---|---|
-| `EG-TTM.sln` | Solution at the repo root |
-| `EnergyManagementGeneral/` | Class library (in the solution): RabbitMQ messaging (`IRabbitMqService`, `RabbitMqService`, `RabbitMqServiceFactory`, exchange topology), config classes (`ClockConfiguration`, `RabbitMqConfiguration`), `TimeInterval` (15-minute value) |
-| `EnergyGeneral/` | Only a `.csproj` with no sources and **not** in the solution, a leftover. Delete it or add it to the solution before building on it |
+| `EG-TTM.slnx` | Solution at the repo root (XML `.slnx` format) |
+| `global.json` | Pins SDK 11.0.100 (roll forward to later feature bands) and switches `dotnet test` to Microsoft.Testing.Platform |
+| `Directory.Build.props` | Shared settings for all projects: `net11.0`, nullable, implicit usings, **warnings as errors** |
+| `Directory.Packages.props` | Central package versions. Projects reference packages **without** a version |
+| `src/EgDashboard.Core/` | Domain model and analysis of the community, no I/O |
+| `src/EgDashboard.OctoMesh/` | Read-only OctoMesh client (token, GraphQL) |
+| `src/EgDashboard.Web/` | Blazor Server dashboard (the runnable app) |
+| `tests/Directory.Build.props` | Shared test settings: xUnit v3 (test projects are executables), code coverage, `using Xunit` |
+| `tests/EgDashboard.Core.Tests/` | Unit tests for Core |
+| `tests/EgDashboard.OctoMesh.Tests/` | Unit tests for the OctoMesh client; reference responses in `Fixtures/` |
+| `tests/EgDashboard.Web.Tests/` | Unit tests for the Web project (cache, read-through service; bUnit later) |
+| `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` |
+| `src/EgDashboard.Web/Dockerfile` | Container image of the dashboard (build context = repo root) |
+| `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |
+| `scripts/container-smoke-test.sh` | Builds the image and checks it (non-root, read-only, health, JSON logs, no secret) |
+| `.gitattributes` | `*.sh` keep LF line endings |
 | `docu/` | Project documentation, see Documentation |
 | `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule |
 | `.claude/settings.json` | Shared Claude Code settings; denies access to the credential files (see Credentials) |
 
-Changes must build and test with the plain .NET CLI (Rider uses the same SDK), not only inside the IDE. This needs the **.NET 9 SDK** (`dotnet --list-sdks`). If the `dotnet` on PATH only has an older SDK (Rider may install SDK 9 into `~/.dotnet` instead), call `~/.dotnet/dotnet` or fix PATH.
+Changes must build and test with the plain .NET CLI (Rider uses the same SDK), not only inside the IDE. This needs the **.NET 11 SDK, x64** (`dotnet --list-sdks`, installed in `C:\Program Files\dotnet`). An x86 SDK under `Program Files (x86)` is not the one to use.
 
 ```
 dotnet build
-dotnet test                                                     # no test project yet
-dotnet test --filter "FullyQualifiedName~<TestClassOrMethod>"   # single test
+dotnet test                                          # all tests (Microsoft.Testing.Platform)
+dotnet test --filter-class "*<TestClass>"            # one test class
+dotnet test --filter-method "*<TestMethod>"          # one test
+EG_LIVE_TESTS=1 dotnet test --filter-trait "Category=Live"   # read-only tests against eg-ttm (opt-in)
+EG_E2E_TESTS=1 dotnet test --filter-trait "Category=E2E"     # browser tests with headless Edge (opt-in)
+dotnet run --project src/EgDashboard.Web             # dashboard on http://localhost:8080
+bash scripts/container-smoke-test.sh                 # build + check the container image (needs Docker)
 ```
+
+The client secret lives in .NET user-secrets (`UserSecretsId` `eg-ttm-dashboard`). **Never run `dotnet user-secrets list`** or print the configuration: that would show the secret. Integration tests use the environment `Testing` (`DashboardFactory`), which loads no user-secrets; only the opt-in live tests use the real configuration.
+
+**Never replace the global `TimeProvider` in tests of the app**: Polly takes it from DI, so retry delays would wait forever on a fake clock (the tests hang). Replace only the keyed clock `DataServiceCollectionExtensions.ClockKey`, as `DashboardFactory` does. `FakeOctoMesh` (WireMock.Net) stands in for identity and GraphQL in integration tests.
+
+Test conventions: one test project per `src` project (`tests/<Project>.Tests`) plus `tests/EgDashboard.IntegrationTests`. Create a test project only together with its first tests: under Microsoft.Testing.Platform a test project without tests fails `dotnet test` (exit code 8). Use `TestContext.Current.CancellationToken` for async calls in tests (xUnit v3 analyzers require it).
+
+OctoMesh pitfalls we hit (details in `docu/data-contract.md` § 5): query fields are singular (`energyCommunityConsumer`), associations need `ckTypeIds`, row paging needs a `sortOrder` on `window_start` + `rtId`, the rollup archives are unreliable (use `ec…a01`), validation errors come as HTTP 400 with `errors`.
+
+Blazor/UI pitfalls: inside Razor code blocks `<text>` is a Razor keyword, so wrap SVG `<text>` in a `<g>`; string component parameters need `@` (`Message="@_message"`); bUnit 2 uses `BunitContext` and `Render<T>()` (`Xunit.TestContext` must be qualified there). Charts follow the dataviz skill (palette validated with `node .../validate_palette.js`); check the rendered pages with headless Edge screenshots (`msedge --headless=new --screenshot=...`).
+
+Docker pitfall: don't `dotnet publish --no-restore` after a restore that only saw the `.csproj` files. The SDK adds `Microsoft.AspNetCore.App.Internal.Assets` (which carries `blazor.web.js`) only when it sees `.razor` files; without it the published page renders but is not interactive. bUnit and HTTP tests don't notice this; the smoke test's asset check and the E2E browser tests do.
+
+Package pitfalls on .NET 11: use `Microsoft.*` packages in version 11.x, and don't reference packages the SDK already provides (`NU1510` fails the build because warnings are errors). `dotnet sln add` also adds referenced projects since SDK 10: use `--include-references false` when they are already in the solution.
 
 When projects are added or removed, update the table above in the same change.
 
 The shared Rider config under `.idea/.idea.EG-TTM/.idea/` is committed on purpose; Rider's own `.gitignore` in that folder keeps per-user files (`workspace.xml` etc.) out. Don't commit `*.DotSettings.user` or other per-user IDE files.
 
+## Git workflow
+
+- **Every change goes on a feature branch** (`feature/<topic>`), never directly on `master`, and is committed **step by step**: one commit per logical step, each building and passing `dotnet test`, with the matching docs in the same commit.
+- Merge into `master` via a merge request on `its-git.fh-salzburg.ac.at`. Push and open merge requests only when asked.
+- Stage files by path; don't commit stray files in the repo root (downloaded tools, crash dumps) or changes inside the `Infos/ExampleProject` submodule.
+
 ## Documentation
 
 - `README.md` (repo root) is the human-readable overview. Keep it short and current.
+- `docu/operations.md` is the operations page of the dashboard (run, configuration keys, endpoints, logs, metrics, troubleshooting): update it when a setting, endpoint, log or metric changes.
 - **All other documentation goes in `docu/`**: architecture, operations/deployment, API and data contracts, data model, decisions. Don't create doc files anywhere else.
 - **Keep docs up to date in the same change as the code.** When a change affects behaviour, interfaces, the data contract, the data model, deployment or commands, update the matching file in `docu/` (and the README or this file if they are affected). Remove documentation that no longer applies instead of leaving it stale.
 - `Infos/` is read-only course material. Don't edit it or add to it.
@@ -78,6 +117,8 @@ Containerised app deployed to Kubernetes, persistent storage, documented API, he
 ## Lab platform (OctoMesh on cluster "cloud-lab")
 
 - The lab runs on **OctoMesh** (Identity/OIDC, Asset Repository with GraphQL, Communication Controller with pipelines and adapters, Refinery Studio, MCP server). Storage: MongoDB (master data, one DB per tenant), CrateDB (time series), RabbitMQ. **Using OctoMesh is optional.** The shared data contract is mandatory. Docs: docs.meshmakers.cloud
+- **Our tenant is `eg-ttm`** (team TTM): EC app `energy-community.machasing.com/eg-ttm`, Studio `studio.machasing.com/eg-ttm`, GraphQL `assets.machasing.com/tenants/eg-ttm/GraphQL` (playground `…/graphql/playground`), token `connect.machasing.com/connect/token`. Service client `eg-ttm-api` (`client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`) with roles `StreamDataReader`, `EnergyCommunityReporting`, `EnergyCommunityManagement`. The client ID is not secret. The client secret is, and never goes into the repo.
+- Current work: the offline dashboard, see `docu/offline-dashboard-plan.md` (branch `feature/offline-dashboard`).
 - Each EG is its own tenant, a child of `energy-community-management`. Lab tenants for reference: `eg-lehrende` (surplus, preset pv-dorf) and `eg-urstein` (buyer, legacy). EC app: `energy-community.machasing.com/<tenant>`. Adapter: `adapter-<tenant>.machasing.com/<tenant>/<route>`.
 - Adapter API: token via `client_credentials`, scope `octo_api`, `acr_values tenant:<tenant>` (missing scope or tenant gives 401). Routes for the `MeterReporter` role: `POST /registerMeteringPoint`, `POST /meterReadings` (values `{from, to, kWh}` in UTC), `POST /communityBalance` (preliminary, writes nothing, about 1 min lag). `/manualMeteringEntry` needs `EnergyCommunityManagement`.
 - Own meter numbers: 33 characters in the reserved range `AT009998...`, direction `consumption` or `production`.

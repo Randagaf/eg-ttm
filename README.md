@@ -4,7 +4,7 @@ Semester project for the course *Verteilte Systeme und Cloud-Technologien* (FH, 
 
 We build and run our own **energy community**. It manages its metering points and meter readings, works out how much energy it will have spare or need the next day, uses a forecast service, and reports that amount to a trading platform.
 
-> **Status:** early setup. Only shared messaging code exists, no runnable service yet.
+> **Status:** early setup, no runnable service yet. Next step: an offline dashboard for our community, see [Application diagrams](#application-diagrams) and the [plan](docu/offline-dashboard-plan.md).
 
 ## What the application does
 
@@ -40,22 +40,131 @@ For the next delivery day: `net = forecast production − forecast consumption`
 
 There is at most one position per day. It can be changed until the market closes. After that the trade is final. If meter readings are corrected later, the history updates, but the closed trade stays as it is.
 
+## Application diagrams
+
+Our community is the tenant **`eg-ttm`** on the lab platform OctoMesh. Our own services run in the Kubernetes namespace `grp-eg-ttm`.
+
+### Planned now: offline dashboard
+
+A read-only web app. It reads the data of our community from OctoMesh GraphQL, works out daily balances, key figures and data quality, and shows them. "Offline" means it is not connected to the forecast service or the trading platforms yet. Days that can no longer change are cached. For now it runs **only locally** (`dotnet run` or `docker run`) and has no login. It goes to Kubernetes once the system's authentication is decided. Details: [docu/offline-dashboard-plan.md](docu/offline-dashboard-plan.md).
+
+```mermaid
+flowchart LR
+    U["Browser<br/>(same machine)"] -->|"http://localhost:8080"| UI
+    subgraph POD["Local process or container eg-dashboard (C# / .NET 11)"]
+        UI["Blazor Server dashboard<br/>overview, day profile,<br/>metering points, data quality"]
+        SVC["Analysis<br/>daily balance, coverage,<br/>surplus, gaps"]
+        OC["OctoMesh client<br/>token + GraphQL (read-only)"]
+        CACHE[("SQLite cache<br/>frozen days")]
+    end
+    subgraph OM["OctoMesh lab platform, tenant eg-ttm"]
+        ID["Identity<br/>connect.machasing.com"]
+        GQL["GraphQL API<br/>master data + 15-min archives"]
+        SIM["Simulation and<br/>allocation D+1"]
+    end
+    UI --> SVC
+    SVC --> CACHE
+    SVC --> OC
+    OC -->|"client_credentials"| ID
+    OC -->|"queries"| GQL
+    SIM --> GQL
+    POD -->|"logs on stdout"| LOG["terminal / docker logs"]
+```
+
+### Final application: energy community service
+
+The target at the end of the semester (milestones M2 to M5). The dashboard above becomes the web UI of this service.
+
+```mermaid
+flowchart LR
+    subgraph OM["OctoMesh lab platform, tenant eg-ttm"]
+        SIM["Smart meter simulation<br/>and allocation D+1"]
+        GQL["GraphQL API"]
+        ADP["Adapter routes<br/>registerMeteringPoint,<br/>meterReadings, communityBalance"]
+        ID["Identity (OIDC)"]
+    end
+    OWN["Own meters<br/>(e.g. battery as 2 meters)"]
+    subgraph NS["Kubernetes namespace grp-eg-ttm"]
+        subgraph EG["Energy community service (C# / .NET 11)"]
+            REG["Metering point registry"]
+            ING["Reading ingestion<br/>and validation"]
+            AGG["Aggregation<br/>and data quality"]
+            TS["Daily totals API<br/>(Tagessummen)"]
+            FC["Forecast client"]
+            POS["Position service<br/>E_net = E_prod − E_cons"]
+            TC["Trading client"]
+            BILL["Member billing"]
+            UI["Web dashboard"]
+        end
+        DB[("Database on PVC")]
+    end
+    AIT["Forecast service (AIT)"]
+    IMC["Trading platforms (IMC)"]
+    OBS["dash0<br/>logs, metrics, traces"]
+
+    SIM --> GQL
+    OWN --> ING
+    ING -->|"meterReadings"| ADP
+    REG -->|"registerMeteringPoint"| ADP
+    GQL -->|"master data, readings,<br/>allocation"| AGG
+    ID -.->|"tokens"| EG
+    AGG --> DB
+    REG --> DB
+    TS -->|"community totals only"| AIT
+    AIT -->|"forecast for day d"| FC
+    FC --> POS
+    POS -->|"one offer or demand per day"| TC
+    TC <-->|"position / trade result<br/>(shared data contract)"| IMC
+    TC --> BILL
+    AGG --> BILL
+    DB --> UI
+    EG -->|"stdout, OTLP"| OBS
+```
+
 ## Technology
 
-- **C# / .NET**, developed in **JetBrains Rider**
+- **C# / .NET 11**, developed in **JetBrains Rider**
 - shipped as a container and deployed to **Kubernetes** (the FH cluster "cloud-lab", our team's namespace `grp-<gruppe>`)
 - lab platform: **OctoMesh**. Using it in our app is optional, but the shared data contract is mandatory.
 
 ## Getting started
 
-You need the [.NET 9 SDK](https://dotnet.microsoft.com/download) and, ideally, JetBrains Rider.
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) (x64) and, ideally, JetBrains Rider.
 
-Build and test from the repo root (there are no tests yet):
+The dashboard reads our tenant `eg-ttm` with the service client `eg-ttm-api` (both in `appsettings.json`). It needs the client's **secret**, which never goes into the repo. Store it once on your machine with .NET user-secrets (kept in your user profile, outside the repo):
+
+```
+dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web
+```
+
+Without it the app stops at start-up with `The ClientSecret field is required`. Days that can no longer change are kept in a local SQLite file (`src/EgDashboard.Web/data/`, not in git); delete it or use the status page to start fresh. Instead of user-secrets you can set the environment variable `OctoMesh__ClientSecret`.
+
+Build, test and run from the repo root:
 
 ```
 dotnet build
-dotnet test
+dotnet test                                  # unit and integration tests, no access to OctoMesh
+dotnet run --project src/EgDashboard.Web     # dashboard on http://localhost:8080
 ```
+
+As a container (local only; details in [docu/operations.md](docu/operations.md)):
+
+```
+docker build -f src/EgDashboard.Web/Dockerfile -t eg-ttm-dashboard:local .
+docker run --rm -p 127.0.0.1:8080:8080 -e OctoMesh__ClientSecret -v eg-ttm-dashboard-data:/data eg-ttm-dashboard:local
+```
+
+(`OctoMesh__ClientSecret` must be set in your shell first; `scripts/container-smoke-test.sh` checks the image without real credentials.)
+
+Read-only live tests against the real tenant run only on request (they use the secret from user-secrets):
+
+```
+EG_LIVE_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Category=Live"
+```
+
+In PowerShell set the variable first: `$env:EG_LIVE_TESTS = "1"`.
+
+Pages: overview (daily totals, key figures), day profile, metering points, data quality, status. Health, metrics, logs and all settings: [docu/operations.md](docu/operations.md).
 
 ## Documentation
 

@@ -1,0 +1,26 @@
+﻿@inherits LayoutComponentBase
+
+<header class="app-header">
+    <a class="app-title" href="">Energy community eg-ttm</a>
+    <nav class="app-nav" aria-label="Main">
+        <NavLink href="" Match="NavLinkMatch.All">Overview</NavLink>
+        <NavLink href="day">Day profile</NavLink>
+        <NavLink href="metering-points">Metering points</NavLink>
+        <NavLink href="quality">Data quality</NavLink>
+        <NavLink href="status">Status</NavLink>
+    </nav>
+</header>
+
+<main class="app-main">
+    @Body
+</main>
+
+<footer class="app-footer">
+    Offline dashboard · reads OctoMesh tenant eg-ttm (read-only) · local use only, no login
+</footer>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

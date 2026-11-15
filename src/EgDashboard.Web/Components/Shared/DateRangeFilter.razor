@@ -1,0 +1,68 @@
+@* Date range filter: presets first (last 7/30/90 frozen days), custom range after. One row above the content. *@
+<div class="filters" role="search" aria-label="Date range">
+    <div class="preset-group">
+        @foreach (var days in Presets)
+        {
+            var d = days;
+            <button type="button" class="btn @(IsPreset(d) ? "selected" : null)" aria-pressed="@(IsPreset(d) ? "true" : "false")"
+                    @onclick="() => ApplyPreset(d)">Last @d days</button>
+        }
+    </div>
+    <label>From <input type="date" @bind="_from" max="@Fmt.Iso(Latest)" /></label>
+    <label>To <input type="date" @bind="_to" max="@Fmt.Iso(Latest)" /></label>
+    <button type="button" class="btn" @onclick="ApplyCustom">Show</button>
+    @if (_error is not null)
+    {
+        <span role="alert" class="muted">@_error</span>
+    }
+</div>
+
+@code {
+    private static readonly int[] Presets = [7, 30, 90];
+
+    [Parameter, EditorRequired] public DateOnly First { get; set; }
+    [Parameter, EditorRequired] public DateOnly Last { get; set; }
+
+    /// <summary>The latest day that can be chosen (usually the latest frozen day).</summary>
+    [Parameter, EditorRequired] public DateOnly Latest { get; set; }
+
+    [Parameter] public int MaxDays { get; set; } = 92;
+    [Parameter] public EventCallback<(DateOnly First, DateOnly Last)> OnChange { get; set; }
+
+    private DateOnly _from;
+    private DateOnly _to;
+    private string? _error;
+
+    protected override void OnParametersSet()
+    {
+        _from = First;
+        _to = Last;
+    }
+
+    private bool IsPreset(int days) => Last == Latest && First == Latest.AddDays(1 - days);
+
+    private Task ApplyPreset(int days) => Change(Latest.AddDays(1 - days), Latest);
+
+    private Task ApplyCustom()
+    {
+        if (_to < _from)
+        {
+            _error = "'From' must not be after 'To'.";
+            return Task.CompletedTask;
+        }
+
+        if (_to.DayNumber - _from.DayNumber + 1 > MaxDays)
+        {
+            _error = $"At most {MaxDays} days.";
+            return Task.CompletedTask;
+        }
+
+        return Change(_from, _to);
+    }
+
+    private Task Change(DateOnly first, DateOnly last)
+    {
+        _error = null;
+        return OnChange.InvokeAsync((first, last));
+    }
+}

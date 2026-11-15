@@ -1,0 +1,35 @@
+@* Status: colored dot + icon + label, so the state never relies on color alone. *@
+<span class="badge @Status.ToString().ToLowerInvariant()">
+    <span class="badge-dot" aria-hidden="true"></span>
+    <span class="badge-icon" aria-hidden="true">@Icon</span>
+    <span>@Label</span>
+</span>
+
+@code {
+    public enum Kind
+    {
+        Good,
+        Warning,
+        Serious,
+        Critical,
+    }
+
+    [Parameter, EditorRequired] public Kind Status { get; set; }
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    private string Icon => Status switch
+    {
+        Kind.Good => "✓",
+        Kind.Warning => "!",
+        Kind.Serious => "▲",
+        _ => "✕",
+    };
+
+    public static (Kind Status, string Label) For(EgDashboard.Core.DayQualityLevel level) => level switch
+    {
+        EgDashboard.Core.DayQualityLevel.Complete => (Kind.Good, "Complete"),
+        EgDashboard.Core.DayQualityLevel.Estimated => (Kind.Warning, "Estimated values"),
+        EgDashboard.Core.DayQualityLevel.Gaps => (Kind.Serious, "Gaps"),
+        _ => (Kind.Critical, "No data"),
+    };
+}

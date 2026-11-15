@@ -1,0 +1,106 @@
+@page "/quality"
+@inject EnergyDataService Data
+@inject NavigationManager Nav
+
+<PageTitle>Data quality · EG eg-ttm</PageTitle>
+
+<h1>Data quality</h1>
+<p class="subtitle">Received quarter-hour values per day against the expected ones (quarter hours × registers of active metering points). Only L1 (measured) and L2 (interpolated) may be billed.</p>
+
+<DateRangeFilter First="_first" Last="_last" Latest="Data.LatestFrozenDay" OnChange="ChangeRange" />
+
+<ErrorBanner Message="@_message" />
+
+@if (_days is not null)
+{
+    <section class="tiles @(_loading ? "is-loading" : null)" aria-label="Summary">
+        <StatTile Label="Complete days" Value="@Count(DayQualityLevel.Complete)" />
+        <StatTile Label="Days with estimated values" Value="@Count(DayQualityLevel.Estimated)" />
+        <StatTile Label="Days with gaps" Value="@Count(DayQualityLevel.Gaps)" />
+        <StatTile Label="Days without data" Value="@Count(DayQualityLevel.NoData)" />
+    </section>
+
+    <div class="table-wrap @(_loading ? "is-loading" : null)">
+        <table class="data">
+            <thead>
+                <tr>
+                    <th>Day</th>
+                    <th>Quality</th>
+                    <th class="num">Expected</th>
+                    <th class="num">Received</th>
+                    <th class="num">Missing</th>
+                    <th class="num">L1</th>
+                    <th class="num">L2</th>
+                    <th class="num">L3</th>
+                    <th>Missing registers</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var d in _days.OrderByDescending(d => d.Day))
+                {
+                    @if (d.Data is { } data)
+                    {
+                        var q = data.Value;
+                        var (status, label) = StatusBadge.For(q.Level);
+                        <tr>
+                            <td><a href="@($"day?date={Fmt.Iso(q.Day)}")">@Fmt.Day(q.Day)</a></td>
+                            <td><StatusBadge Status="status" Label="@label" /></td>
+                            <td class="num">@Fmt.Number(q.Expected, 0)</td>
+                            <td class="num">@Fmt.Number(q.Received, 0)</td>
+                            <td class="num">@Fmt.Number(q.Missing, 0)</td>
+                            <td class="num">@Fmt.Number(q.Registers.Sum(r => r.Count(DataQuality.L1)), 0)</td>
+                            <td class="num">@Fmt.Number(q.Registers.Sum(r => r.Count(DataQuality.L2)), 0)</td>
+                            <td class="num">@Fmt.Number(q.Registers.Sum(r => r.Count(DataQuality.L3)), 0)</td>
+                            <td>@string.Join(", ", q.Registers.Where(r => r.Missing > 0).Select(r => ObisCodes.Describe(r.ObisCode)))</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        <tr>
+                            <td>@Fmt.Day(d.Day)</td>
+                            <td><StatusBadge Status="StatusBadge.Kind.Critical" Label="Not loaded" /></td>
+                            <td colspan="7" class="muted">@d.Error</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="origin">@(_days.Count(d => d.Data?.Origin == DataOrigin.Cache)) days from the local cache, @(_days.Count(d => d.Ok && d.Data!.Origin != DataOrigin.Cache)) from OctoMesh.</p>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
+
+    private DateOnly _first;
+    private DateOnly _last;
+    private IReadOnlyList<DayResult<DayQuality>>? _days;
+    private string? _message;
+    private bool _loading;
+
+    private string Count(DayQualityLevel level) => (_days ?? []).Count(d => d.Data?.Value.Level == level).ToString();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _last = Overview.ParseDay(To) ?? Data.LatestFrozenDay;
+        _first = Overview.ParseDay(From) ?? _last.AddDays(-13);
+        _loading = true;
+        _message = null;
+        try
+        {
+            _days = await Data.GetDayQualitiesAsync(_first, _last, CancellationToken.None);
+        }
+        catch (ArgumentException ex)
+        {
+            _message = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ChangeRange((DateOnly First, DateOnly Last) range) =>
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["from"] = Fmt.Iso(range.First), ["to"] = Fmt.Iso(range.Last) }));
+}

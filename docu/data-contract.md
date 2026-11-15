@@ -69,6 +69,21 @@ Route base: `adapter-<tenant>.machasing.com/<tenant>/<route>`. Token via `client
 
 Values for days past the reporting deadline (06:00 Vienna time on the following day) are rejected. Details: course repo `docs/05-eigene-zaehler.md`.
 
-## 4. Internal messages (RabbitMQ)
+## 5. OctoMesh GraphQL (read, our own tenant)
 
-Exchanges are declared in `EnergyManagementGeneral` (see [architecture.md](architecture.md)). Payloads are JSON serialised with `System.Text.Json`. **Payload schemas per exchange are not defined yet.** Add them here when they are fixed.
+The offline dashboard reads tenant `eg-ttm` from `https://assets.machasing.com/tenants/eg-ttm/GraphQL` with the client `eg-ttm-api` (token: `client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`). This is OctoMesh's interface, not one we define. The table records what we checked against the tenant on 15.11.2026; the schema may change with platform upgrades.
+
+| Topic | Finding |
+|---|---|
+| Queries | under `runtime` with the **singular** field name: `energyCommunityConsumer`, `energyCommunityProducer`, `energyCommunityCustomer`, `basicEnergyOperatingFacility`, `basicEnergyEnergyMeasurement` (the plural fields belong to mutations). Paging with `first`/`after`, `totalCount`, `pageInfo { hasNextPage endCursor }` |
+| Associations | need `ckTypeIds`: consumer/producer `parent(ckTypeIds: ["Basic.Energy/OperatingFacility"])`, facility `customer(ckTypeIds: ["EnergyCommunity/Customer"])`, metering point `children(ckTypeIds: ["Basic.Energy/EnergyMeasurement"])` (register anchors with `obisCode`), `periods(ckTypeIds: ["EnergyCommunity/ParticipationPeriod"])` with `timeRange { from to }` |
+| Metering point attributes | `meteringPointNumber`, `name`, `state` (`NEW`, `ACTIVE`, `INACTIVE`, `DELETED`), `partitionFactor`, `meteringDataSource` (`EDA`, `SIMULATED`, `SELF_REPORTED`); consumer `energyConsumption`; producer `energyProductionCapacity`, `productionType` (`SOLAR`, `HEP`, `WIND`, …) |
+| Archives | `ec…a01` `energy-measurements` (15 min, base), `a02` hourly, **`a03` daily** (Vienna calendar days), `a04` weekly, `a05` monthly, `a06` yearly |
+| 15-minute rows (`a01`) | `simple` query, columns `window_start`, `window_end`, `amount.value`, `amount.unit` (`KWh`), `obisCode`, `dataQuality` (`L1`/`L2`/`L3`); row `rtId` = anchor, `timestamp` = slot end |
+| Grouping (`a01`) | `groupingAggregation` with `groupByColumnPaths` (`obisCode`, `window_start`, `dataQuality`) and `columnPaths` `{ attributePath: "amount.value", aggregationType: SUM / COUNT }` → result columns `amountvalue_sum`, `amountvalue_count` |
+| Rollups (`a02`–`a06`) | only `Amount.Value` and `DataQuality` are rolled up (`amountvalue_sum`, `amountvalue_max`, `dataquality_max`), **per anchor**: there is no `obisCode` column. **Not used by us:** a `simple` query on `a03` ignored the `rtIds` filter, and its sums did not match the 15-minute values (about twice as high for 02.11.2026) |
+| Paging of rows | `rows(first, after)` is only stable with a `sortOrder` on a unique key (`window_start` + `rtId`). Without it, pages overlap: 111 unique rows out of 204 in the test |
+| Errors | execution errors with HTTP 200 in `errors` (e.g. `ASSET1004 Invalid column paths`); schema validation errors with HTTP 400 and `errors` (e.g. `PROVIDED_NON_NULL_ARGUMENTS`) |
+| Data | simulated values have floating-point noise (e.g. `2.2e-16`): we round to 6 decimals. On 15.11.2026 the D+1 allocation (G.03, G.01T, P.01T) was missing for 12.11. and 14.11. although both were past the cut-off; earlier days were complete |
+
+**Security note:** the generic interface is coarse. With this client the schema also offers system types (identity users, clients, secrets queries, …). The dashboard only sends the queries listed above, and its client refuses mutations.

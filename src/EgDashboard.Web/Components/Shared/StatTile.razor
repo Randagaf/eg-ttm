@@ -1,0 +1,15 @@
+@* Stat tile: label (sentence case) · value · optional note. *@
+<div class="tile" role="group" aria-label="@Label">
+    <div class="tile-label">@Label</div>
+    <div class="tile-value">@Value</div>
+    @if (!string.IsNullOrEmpty(Note))
+    {
+        <div class="tile-note">@Note</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public string? Note { get; set; }
+}

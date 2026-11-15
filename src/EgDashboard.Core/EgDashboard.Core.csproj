@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Domain model and analysis of the energy community. No I/O. -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EgDashboard.Core.Tests" />
+  </ItemGroup>
+
+</Project>
