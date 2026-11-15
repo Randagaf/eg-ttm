@@ -4,24 +4,37 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app is written in **C# / .NET 9** (`net9.0`, nullable and implicit usings enabled), developed in **JetBrains Rider**. Early stage: shared building blocks only, no runnable service, no tests yet.
+The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. Current work: the offline dashboard (`docu/offline-dashboard-plan.md`), built step by step on `feature/offline-dashboard`.
 
 | Path | What it is |
 |---|---|
-| `EG-TTM.sln` | Solution at the repo root |
-| `EnergyManagementGeneral/` | Class library (in the solution): RabbitMQ messaging (`IRabbitMqService`, `RabbitMqService`, `RabbitMqServiceFactory`, exchange topology), config classes (`ClockConfiguration`, `RabbitMqConfiguration`), `TimeInterval` (15-minute value) |
-| `EnergyGeneral/` | Only a `.csproj` with no sources and **not** in the solution, a leftover. Delete it or add it to the solution before building on it |
+| `EG-TTM.slnx` | Solution at the repo root (XML `.slnx` format) |
+| `global.json` | Pins SDK 11.0.100 (roll forward to later feature bands) and switches `dotnet test` to Microsoft.Testing.Platform |
+| `Directory.Build.props` | Shared settings for all projects: `net11.0`, nullable, implicit usings, **warnings as errors** |
+| `Directory.Packages.props` | Central package versions. Projects reference packages **without** a version |
+| `src/EgDashboard.Core/` | Domain model and analysis of the community, no I/O |
+| `src/EgDashboard.OctoMesh/` | Read-only OctoMesh client (token, GraphQL) |
+| `src/EgDashboard.Web/` | Blazor Server dashboard (the runnable app) |
+| `tests/Directory.Build.props` | Shared test settings: xUnit v3 (test projects are executables), code coverage, `using Xunit` |
+| `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` |
 | `docu/` | Project documentation, see Documentation |
 | `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule |
 | `.claude/settings.json` | Shared Claude Code settings; denies access to the credential files (see Credentials) |
 
-Changes must build and test with the plain .NET CLI (Rider uses the same SDK), not only inside the IDE. This needs the **.NET 9 SDK** (`dotnet --list-sdks`). If the `dotnet` on PATH only has an older SDK (Rider may install SDK 9 into `~/.dotnet` instead), call `~/.dotnet/dotnet` or fix PATH.
+Changes must build and test with the plain .NET CLI (Rider uses the same SDK), not only inside the IDE. This needs the **.NET 11 SDK, x64** (`dotnet --list-sdks`, installed in `C:\Program Files\dotnet`). An x86 SDK under `Program Files (x86)` is not the one to use.
 
 ```
 dotnet build
-dotnet test                                                     # no test project yet
-dotnet test --filter "FullyQualifiedName~<TestClassOrMethod>"   # single test
+dotnet test                                          # all tests (Microsoft.Testing.Platform)
+dotnet test --filter-class "*<TestClass>"            # one test class
+dotnet test --filter-method "*<TestMethod>"          # one test
+dotnet test --filter-not-trait "Category=Live"       # without tests against the real tenant
+dotnet run --project src/EgDashboard.Web             # dashboard on http://localhost:8080
 ```
+
+Test conventions: one test project per `src` project (`tests/<Project>.Tests`) plus `tests/EgDashboard.IntegrationTests`. Create a test project only together with its first tests: under Microsoft.Testing.Platform a test project without tests fails `dotnet test` (exit code 8). Use `TestContext.Current.CancellationToken` for async calls in tests (xUnit v3 analyzers require it).
+
+Package pitfalls on .NET 11: use `Microsoft.*` packages in version 11.x, and don't reference packages the SDK already provides (`NU1510` fails the build because warnings are errors). `dotnet sln add` also adds referenced projects since SDK 10: use `--include-references false` when they are already in the solution.
 
 When projects are added or removed, update the table above in the same change.
 

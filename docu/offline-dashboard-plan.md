@@ -27,6 +27,7 @@ A small, read-only web app that reads the data of our energy community (tenant `
 | Topic | Decision | Alternatives considered |
 |---|---|---|
 | Data access | **Live read-through**: every page asks OctoMesh. Days that can no longer change are kept in a local cache (see below) | sync job into a local DB; static report export |
+| Platform | **.NET 11** (`net11.0`, SDK 11.0.100), xUnit v3 on Microsoft.Testing.Platform | .NET 9 (first plan) |
 | UI | **Blazor Server** (C# only, one project) | ASP.NET API + static JS page; Razor Pages |
 | Process and storage layout | **one process / container**: web UI + OctoMesh client + **SQLite cache file** (local volume now, 1 GiB PVC later in Kubernetes) | separate PostgreSQL; CronJob sync + web |
 | OctoMesh access | own tenant `eg-ttm`, client `eg-ttm-api` (`client_credentials`) | — |
@@ -157,7 +158,7 @@ Every step comes with its tests. `dotnet test` runs everything except the live t
 | Container | image builds, starts as non-root, `/healthz` answers | script with `docker build` / `docker run` |
 | Live (manual, opt-in) | read master data and one day from `eg-ttm` | xUnit, trait `Category=Live`, skipped unless a secret is configured |
 
-Coverage is measured with coverlet. Target: at least 80 % line coverage for `Core` and `OctoMesh`.
+Coverage is measured with `Microsoft.Testing.Extensions.CodeCoverage` (`dotnet test --coverage`). Target: at least 80 % line coverage for `Core` and `OctoMesh`.
 
 ## Steps
 
@@ -166,7 +167,7 @@ Each step ends with `dotnet build` and `dotnet test` green and is committed on `
 | # | Step | Result |
 |---|---|---|
 | 1 | Plan and application diagrams | this page, diagrams in the README |
-| 2 | Restructure the repo: remove `EnergyManagementGeneral`, new solution with `src/` and `tests/`, `global.json` (SDK 9), `Directory.Build.props` (nullable, warnings as errors) | empty projects build, test projects run |
+| 2 ✅ | Restructure the repo: remove `EnergyManagementGeneral`, new solution `EG-TTM.slnx` with `src/` and `tests/`, `global.json` (SDK 11, Microsoft.Testing.Platform), `Directory.Build.props` (nullable, warnings as errors), central package versions | app starts, smoke test green. Test projects are created together with their first tests |
 | 3 | Core: domain model, Vienna days, frozen rule, key figures, gaps | unit tests |
 | 4 | OctoMesh: token and GraphQL client; **spike against `eg-ttm`** to confirm type names, archive IDs and column names; record anonymised reference responses | unit tests, live test |
 | 5 | Queries and mapping: master data, daily sums, day profile, metering point values, data quality | unit tests on reference responses |

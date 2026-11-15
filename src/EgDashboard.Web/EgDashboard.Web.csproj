@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Blazor Server dashboard: hosts the analysis service, the SQLite cache and the pages. -->
+
+  <PropertyGroup>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <UserSecretsId>eg-ttm-dashboard</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EgDashboard.Core\EgDashboard.Core.csproj" />
+    <ProjectReference Include="..\EgDashboard.OctoMesh\EgDashboard.OctoMesh.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EgDashboard.Web.Tests" />
+    <InternalsVisibleTo Include="EgDashboard.IntegrationTests" />
+  </ItemGroup>
+
+</Project>

@@ -51,7 +51,7 @@ A read-only web app. It reads the data of our community from OctoMesh GraphQL, w
 ```mermaid
 flowchart LR
     U["Browser<br/>(same machine)"] -->|"http://localhost:8080"| UI
-    subgraph POD["Local process or container eg-dashboard (C# / .NET 9)"]
+    subgraph POD["Local process or container eg-dashboard (C# / .NET 11)"]
         UI["Blazor Server dashboard<br/>overview, day profile,<br/>metering points, data quality"]
         SVC["Analysis<br/>daily balance, coverage,<br/>surplus, gaps"]
         OC["OctoMesh client<br/>token + GraphQL (read-only)"]
@@ -85,7 +85,7 @@ flowchart LR
     end
     OWN["Own meters<br/>(e.g. battery as 2 meters)"]
     subgraph NS["Kubernetes namespace grp-eg-ttm"]
-        subgraph EG["Energy community service (C# / .NET 9)"]
+        subgraph EG["Energy community service (C# / .NET 11)"]
             REG["Metering point registry"]
             ING["Reading ingestion<br/>and validation"]
             AGG["Aggregation<br/>and data quality"]
@@ -123,19 +123,20 @@ flowchart LR
 
 ## Technology
 
-- **C# / .NET**, developed in **JetBrains Rider**
+- **C# / .NET 11**, developed in **JetBrains Rider**
 - shipped as a container and deployed to **Kubernetes** (the FH cluster "cloud-lab", our team's namespace `grp-<gruppe>`)
 - lab platform: **OctoMesh**. Using it in our app is optional, but the shared data contract is mandatory.
 
 ## Getting started
 
-You need the [.NET 9 SDK](https://dotnet.microsoft.com/download) and, ideally, JetBrains Rider.
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) (x64) and, ideally, JetBrains Rider.
 
-Build and test from the repo root (there are no tests yet):
+Build, test and run from the repo root:
 
 ```
 dotnet build
 dotnet test
+dotnet run --project src/EgDashboard.Web     # dashboard on http://localhost:8080
 ```
 
 ## Documentation

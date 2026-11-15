@@ -68,7 +68,3 @@ Route base: `adapter-<tenant>.machasing.com/<tenant>/<route>`. Token via `client
 | `POST /communityBalance` | preliminary balance, writes nothing, about 1 min lag |
 
 Values for days past the reporting deadline (06:00 Vienna time on the following day) are rejected. Details: course repo `docs/05-eigene-zaehler.md`.
-
-## 4. Internal messages (RabbitMQ)
-
-Exchanges are declared in `EnergyManagementGeneral` (see [architecture.md](architecture.md)). Payloads are JSON serialised with `System.Text.Json`. **Payload schemas per exchange are not defined yet.** Add them here when they are fixed.

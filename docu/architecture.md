@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. Only shared messaging code exists. Sections marked **planned** are the target design, not built yet. Update this page when a part is built or the design changes.
+Status: early. The offline dashboard is being built (see below). Sections marked **planned** are the target design, not built yet. Update this page when a part is built or the design changes.
 
 ## System context
 
@@ -35,25 +35,7 @@ A standalone, read-only dashboard that reads our tenant `eg-ttm` via OctoMesh Gr
 
 ## What exists today
 
-### `EnergyManagementGeneral` (class library)
-
-- **`IRabbitMqService` / `RabbitMqService`**: publishes JSON messages to exchanges (persistent, `application/json`) and subscribes a handler to a queue bound to an exchange, with manual ack. `RabbitMqServiceFactory` creates the connection from `RabbitMqConfiguration`.
-- **Topology** (`DeclareTopologyAsync`):
-
-  | Name | Kind | Purpose (as far as defined) |
-  |---|---|---|
-  | `energy.time.tick` | fanout exchange | simulation clock ticks |
-  | `energy.readings` | topic exchange | meter readings |
-  | `energy.registry` | fanout exchange | metering point registration |
-  | `energy.balance` | fanout exchange | balance results |
-  | `energy.time.control` | durable queue | controlling the simulation clock |
-
-- **`ClockConfiguration`**: start time, speed factor, tick interval, simulated minutes per tick (default 15). Bound from `appsettings.json`; property names must match exactly.
-- **`TimeInterval`**: one 15-minute value (`Start`, `EnergyKwh`, `phase`).
-
-Payload formats on these exchanges are not fixed yet. See [data-contract.md](data-contract.md).
-
-`RabbitMqConfiguration` defaults to `guest`/`guest` on `localhost`. That is for local development only. Real credentials come from Kubernetes Secrets or env config, never from source.
+The code skeleton of the offline dashboard (step 2 of the plan): solution `EG-TTM.slnx` with `src/EgDashboard.Core`, `src/EgDashboard.OctoMesh`, `src/EgDashboard.Web` (Blazor Server, starts and serves an empty page) and `tests/EgDashboard.IntegrationTests`. The RabbitMQ library `EnergyManagementGeneral`, copied from an earlier project, was removed: the dashboard reads OctoMesh directly and needs no message broker.
 
 ## Deployment (planned)
 

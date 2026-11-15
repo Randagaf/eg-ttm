@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EgDashboard.Core/EgDashboard.Core.csproj" />
+    <Project Path="src/EgDashboard.OctoMesh/EgDashboard.OctoMesh.csproj" />
+    <Project Path="src/EgDashboard.Web/EgDashboard.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EgDashboard.IntegrationTests/EgDashboard.IntegrationTests.csproj" />
+  </Folder>
+</Solution>
