@@ -32,6 +32,8 @@ public sealed partial class AccessTokenProvider : IAccessTokenProvider, IDisposa
 
     private string? _token;
     private DateTimeOffset _renewAt;
+    private OctoMeshException? _lastFailure;
+    private DateTimeOffset _failedAt;
 
     public AccessTokenProvider(IHttpClientFactory httpClients, IOptions<OctoMeshOptions> options, TimeProvider time, ILogger<AccessTokenProvider> logger)
     {
@@ -52,7 +54,35 @@ public sealed partial class AccessTokenProvider : IAccessTokenProvider, IDisposa
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return TryGetCached() ?? await RequestTokenAsync(cancellationToken).ConfigureAwait(false);
+            if (TryGetCached() is { } token)
+            {
+                return token;
+            }
+
+            // Fail fast for a short while after a failed attempt: otherwise every waiting request
+            // (e.g. 30 days of a page) would repeat the slow failing call one after another.
+            if (_lastFailure is { } failure && _time.GetUtcNow() - _failedAt < _options.TokenFailureCooldown)
+            {
+                throw new OctoMeshException(failure.Kind, failure.Message, failure)
+                {
+                    StatusCode = failure.StatusCode,
+                    ErrorCode = failure.ErrorCode,
+                    Operation = failure.Operation,
+                };
+            }
+
+            try
+            {
+                var fresh = await RequestTokenAsync(cancellationToken).ConfigureAwait(false);
+                _lastFailure = null;
+                return fresh;
+            }
+            catch (OctoMeshException ex)
+            {
+                _lastFailure = ex;
+                _failedAt = _time.GetUtcNow();
+                throw;
+            }
         }
         finally
         {
@@ -62,6 +92,7 @@ public sealed partial class AccessTokenProvider : IAccessTokenProvider, IDisposa
 
     public void Invalidate()
     {
+        _lastFailure = null;
         _token = null;
         _renewAt = DateTimeOffset.MinValue;
     }
@@ -99,6 +130,18 @@ public sealed partial class AccessTokenProvider : IAccessTokenProvider, IDisposa
         using (response)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if ((int)response.StatusCode >= 500)
+            {
+                // The identity service itself has a problem (after retries): an outage, not a wrong secret.
+                LogTokenServiceUnavailable(_logger, _options.TokenUrl.Host, (int)response.StatusCode);
+                throw new OctoMeshException(OctoMeshErrorKind.Unreachable,
+                    $"Identity service {_options.TokenUrl.Host} unavailable: HTTP {(int)response.StatusCode}. Try again later.")
+                {
+                    StatusCode = response.StatusCode,
+                    Operation = "token",
+                };
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 // The OAuth error code ("invalid_client", "invalid_scope", ...) is safe to log; the body is not echoed.
@@ -169,6 +212,9 @@ public sealed partial class AccessTokenProvider : IAccessTokenProvider, IDisposa
 
     [LoggerMessage(Level = LogLevel.Error, Message = "OctoMesh token request rejected: HTTP {StatusCode}, error {Error}, tenant {Tenant}, client {ClientId}")]
     private static partial void LogTokenRejected(ILogger logger, int statusCode, string error, string tenant, string clientId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "OctoMesh identity service {Host} unavailable: HTTP {StatusCode}")]
+    private static partial void LogTokenServiceUnavailable(ILogger logger, string host, int statusCode);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "OctoMesh identity service {Host} not reachable ({ExceptionType})")]
     private static partial void LogTokenUnreachable(ILogger logger, string host, string exceptionType);

@@ -41,7 +41,7 @@ The offline dashboard is being built step by step (see the plan). Solution `EG-T
 |---|---|
 | `src/EgDashboard.Core` | domain model and analysis, done (see below) |
 | `src/EgDashboard.OctoMesh` | token client (`client_credentials`, cached, one request at a time) and read-only GraphQL client (errors despite HTTP 200, one retry with a new token on 401, `mutation`/`subscription` refused); `AddOctoMesh` binds the `OctoMesh` section and validates it at start-up. `OctoMeshEnergyDataSource` implements `IEnergyDataSource` with the queries in `Queries.cs` (master data, daily sums, day profile, quality counts, values of one metering point), paging with a guard against cursors that do not advance |
-| `src/EgDashboard.Web` | Blazor Server skeleton (empty page so far); OctoMesh client registered (no start without client secret); read-through layer in `Data/` (see below); stdout logging, `/healthz`, `/readyz`, `/health`, `/metrics` in `Hosting/` ([operations.md](operations.md)) |
+| `src/EgDashboard.Web` | Blazor Server dashboard (pages below); OctoMesh client registered (no start without client secret); read-through layer in `Data/` (see below); stdout logging, `/healthz`, `/readyz`, `/health`, `/metrics` in `Hosting/` ([operations.md](operations.md)) |
 
 ### Domain model (`EgDashboard.Core`)
 
@@ -55,6 +55,21 @@ The offline dashboard is being built step by step (see the plan). Solution `EG-T
 | `DataQuality`, `RegisterQuality`, `DayQuality`, `GapFinder` | L1/L2/L3 counts against expected values (slots × anchors of active metering points), level complete / estimated / gaps / no data, missing slots merged into gaps |
 | `MeteringPointDay`, `RegisterSeries` | the values of one metering point on one day per register, one value per slot (duplicates count once), with gaps |
 | `IEnergyDataSource` | read access the app needs; implemented by `EgDashboard.OctoMesh` | The RabbitMQ library `EnergyManagementGeneral`, copied from an earlier project, was removed: the dashboard reads OctoMesh directly and needs no message broker.
+
+### Dashboard pages (`EgDashboard.Web/Components`)
+
+All pages are interactive on the server (Blazor Server, prerendered), read only through `EnergyDataService`, show where their data came from and show OctoMesh errors as a readable banner with a hint (no stack trace).
+
+| Page | Route | Shows |
+|---|---|---|
+| Overview | `/?from=&to=` (default: last 30 frozen days) | stat tiles (consumption, production, covered, surplus, D, U, net from actuals; ratios only over allocated days), line chart per day, notes for failed or not allocated days |
+| Day profile | `/day?date=` (default: latest frozen day) | tiles and 15-minute chart of one day; marks days that are not frozen yet or not allocated |
+| Metering points | `/metering-points` | master data table with filter by type and search |
+| Metering point | `/metering-points/{rtId}?date=` | master data, 15-minute chart per register, value counts per quality, gaps with times |
+| Data quality | `/quality?from=&to=` (default: last 14 frozen days) | per day: status (complete / estimated / gaps / no data, icon + label), expected/received/missing, L1/L2/L3, registers with gaps |
+| Status | `/status` | OctoMesh state (last success/failure), settings without the secret, cache statistics, clear cache (with confirmation) |
+
+Charts (`Components/Charts/LineChart.razor`) are server-rendered SVG without a JS library: 2px lines with gaps for missing values, legend plus direct end labels when they don't collide, crosshair and one tooltip for every series on hover or keyboard focus, and a table view with every value. Colors: categorical slots 1-3 (blue, orange, aqua), fixed per meaning, checked with the dataviz palette validator in light and dark mode; text never uses series colors; status uses icon + label.
 
 ### Read-through layer (`EgDashboard.Web/Data`)
 

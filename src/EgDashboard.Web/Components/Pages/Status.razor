@@ -1,0 +1,86 @@
+@page "/status"
+@using Microsoft.Extensions.Options
+@inject EnergyDataService Data
+@inject OctoMeshStatus OctoMesh
+@inject IOptions<OctoMeshOptions> OctoOptions
+@inject IOptions<DashboardDataOptions> DataOptions
+
+<PageTitle>Status · EG eg-ttm</PageTitle>
+
+<h1>Status</h1>
+<p class="subtitle">Connection to OctoMesh, local cache and settings. The client secret is never shown.</p>
+
+<h2>OctoMesh</h2>
+<div class="card">
+    <dl class="facts">
+        <dt>State</dt>
+        <dd>
+            @switch (OctoMesh.Reachable)
+            {
+                case true:
+                    <StatusBadge Status="StatusBadge.Kind.Good" Label="Last call succeeded" />
+                    break;
+                case false:
+                    <StatusBadge Status="StatusBadge.Kind.Critical" Label="Last call failed" />
+                    break;
+                default:
+                    <StatusBadge Status="StatusBadge.Kind.Warning" Label="No call yet" />
+                    break;
+            }
+        </dd>
+        <dt>Last success</dt>
+        <dd>@(OctoMesh.LastSuccess is { } s ? $"{Fmt.Local(s.At, Data.Calendar, "yyyy-MM-dd HH:mm:ss")} ({s.Operation})" : "–")</dd>
+        <dt>Last failure</dt>
+        <dd>@(OctoMesh.LastFailure is { } f ? $"{Fmt.Local(f.At, Data.Calendar, "yyyy-MM-dd HH:mm:ss")} ({f.Operation}, {f.ErrorKind}): {f.Message}" : "–")</dd>
+        <dt>Tenant</dt><dd>@OctoOptions.Value.Tenant</dd>
+        <dt>Client</dt><dd>@OctoOptions.Value.ClientId</dd>
+        <dt>GraphQL</dt><dd><code>@OctoOptions.Value.GraphQlUrl</code></dd>
+        <dt>Token</dt><dd><code>@OctoOptions.Value.TokenUrl</code></dd>
+    </dl>
+</div>
+
+<h2>Local cache</h2>
+<div class="card">
+    @if (_stats is { } c)
+    {
+        <dl class="facts">
+            <dt>Enabled</dt><dd>@(c.Enabled ? "yes" : "no (every request goes to OctoMesh)")</dd>
+            <dt>File</dt><dd><code>@c.Path</code></dd>
+            <dt>Cached days</dt><dd>@c.Entries entries, @Fmt.Number(c.PayloadBytes / 1024m) KiB</dd>
+            <dt>Oldest / newest</dt>
+            <dd>@(c.Oldest is { } o ? Fmt.Local(o, Data.Calendar) : "–") / @(c.Newest is { } n ? Fmt.Local(n, Data.Calendar) : "–")</dd>
+            <dt>Frozen from</dt><dd>@DataOptions.Value.CutOff.ToString("HH:mm") (Europe/Vienna) on the following day; latest frozen day @Fmt.Day(Data.LatestFrozenDay)</dd>
+        </dl>
+    }
+    <p class="muted">Clear the cache after a simulation reset in OctoMesh: frozen days are then read again.</p>
+    @if (_confirm)
+    {
+        <button type="button" class="btn btn-danger" @onclick="ClearAsync">Yes, clear the cache</button>
+        <button type="button" class="btn" @onclick="() => _confirm = false">Cancel</button>
+    }
+    else
+    {
+        <button type="button" class="btn" @onclick="() => _confirm = true">Clear cache…</button>
+    }
+    @if (_cleared is not null)
+    {
+        <p role="status">@_cleared</p>
+    }
+</div>
+
+@code {
+    private CacheStatistics? _stats;
+    private bool _confirm;
+    private string? _cleared;
+
+    protected override async Task OnInitializedAsync() =>
+        _stats = await Data.GetCacheStatisticsAsync(CancellationToken.None);
+
+    private async Task ClearAsync()
+    {
+        var removed = await Data.ClearCacheAsync(CancellationToken.None);
+        _confirm = false;
+        _cleared = $"Cache cleared: {removed} entries removed.";
+        _stats = await Data.GetCacheStatisticsAsync(CancellationToken.None);
+    }
+}

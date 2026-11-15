@@ -109,6 +109,6 @@ public sealed class ReadThroughTests : IDisposable
         var ex = await Assert.ThrowsAsync<OctoMeshException>(() => InScope(s => s.GetDailyBalanceAsync(Today, Ct)));
 
         Assert.Equal(DataOrigin.Cache, cached.Origin);
-        Assert.Equal(OctoMeshErrorKind.Authentication, ex.Kind);
+        Assert.Equal(OctoMeshErrorKind.Unreachable, ex.Kind); // identity answered 503
     }
 }

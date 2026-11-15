@@ -1,0 +1,23 @@
+@using EgDashboard.OctoMesh
+@* A readable error instead of a stack trace. *@
+@if (Error is not null)
+{
+    <div class="banner" role="alert">
+        <strong>@Heading</strong>
+        <span>@Error.Message</span>
+        <div class="muted">@Fmt.Hint(Error)</div>
+    </div>
+}
+else if (!string.IsNullOrEmpty(Message))
+{
+    <div class="banner" role="alert">
+        <strong>@Heading</strong>
+        <span>@Message</span>
+    </div>
+}
+
+@code {
+    [Parameter] public OctoMeshException? Error { get; set; }
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string Heading { get; set; } = "Data could not be loaded";
+}

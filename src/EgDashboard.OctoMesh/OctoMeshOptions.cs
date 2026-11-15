@@ -53,6 +53,10 @@ public sealed class OctoMeshOptions
     [Range(typeof(TimeSpan), "00:00:00", "00:01:00")]
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(2);
 
+    /// <summary>After a failed token request, further requests fail at once for this long (no retry storm).</summary>
+    [Range(typeof(TimeSpan), "00:00:00", "00:05:00")]
+    public TimeSpan TokenFailureCooldown { get; set; } = TimeSpan.FromSeconds(10);
+
     /// <summary>A token is renewed this long before it expires.</summary>
     [Range(typeof(TimeSpan), "00:00:00", "00:10:00")]
     public TimeSpan TokenRefreshMargin { get; set; } = TimeSpan.FromSeconds(60);

@@ -1,0 +1,100 @@
+@page "/metering-points"
+@inject EnergyDataService Data
+
+<PageTitle>Metering points · EG eg-ttm</PageTitle>
+
+<h1>Metering points</h1>
+<p class="subtitle">Master data of the community from OctoMesh. Open a metering point to see its quarter-hour values.</p>
+
+<div class="filters" role="search" aria-label="Filter metering points">
+    <label>
+        Type
+        <select @bind="_kind">
+            <option value="">All</option>
+            <option value="Consumer">Consumers</option>
+            <option value="Producer">Producers</option>
+        </select>
+    </label>
+    <label>Search <input type="search" @bind="_search" @bind:event="oninput" placeholder="number, name, customer" /></label>
+</div>
+
+<ErrorBanner Error="_error" />
+
+@if (_points is not null)
+{
+    <section class="tiles" aria-label="Counts">
+        <StatTile Label="Metering points" Value="@_points.Value.Count.ToString()" />
+        <StatTile Label="Consumers" Value="@_points.Value.Count(p => p.Kind == MeteringPointKind.Consumer).ToString()" />
+        <StatTile Label="Producers" Value="@_points.Value.Count(p => p.Kind == MeteringPointKind.Producer).ToString()"
+                  Note="@($"{Fmt.Number(_points.Value.Sum(p => p.CapacityKwp ?? 0), 0)} kWp installed")" />
+        <StatTile Label="Active" Value="@_points.Value.Count(p => p.IsActive).ToString()" />
+    </section>
+
+    <div class="table-wrap">
+        <table class="data">
+            <thead>
+                <tr>
+                    <th>Metering point</th>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Facility</th>
+                    <th>Customer</th>
+                    <th class="num">Size</th>
+                    <th class="num">Partition</th>
+                    <th>State</th>
+                    <th>Source</th>
+                    <th class="num">Registers</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Filtered)
+                {
+                    <tr>
+                        <td><a href="@($"metering-points/{Uri.EscapeDataString(p.RtId)}")"><code>@p.Number</code></a></td>
+                        <td>@p.Name</td>
+                        <td>@Fmt.Kind(p.Kind)@(p.ProductionType is null ? "" : $" ({p.ProductionType.ToLowerInvariant()})")</td>
+                        <td>@(p.FacilityName ?? "–")</td>
+                        <td>@(p.CustomerNumber ?? "–")</td>
+                        <td class="num">@Size(p)</td>
+                        <td class="num">@(p.PartitionFactorPercent is { } f ? $"{Fmt.Number(f, 0)} %" : "–")</td>
+                        <td>@(p.State ?? "–")</td>
+                        <td>@(p.DataSource ?? "–")</td>
+                        <td class="num">@p.Anchors.Count</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="origin">@Fmt.Origin(_points, Data.Calendar) · @Filtered.Count() shown</p>
+}
+
+@code {
+    private Sourced<IReadOnlyList<MeteringPoint>>? _points;
+    private OctoMeshException? _error;
+    private string _kind = "";
+    private string _search = "";
+
+    private IEnumerable<MeteringPoint> Filtered => (_points?.Value ?? [])
+        .Where(p => _kind == "" || p.Kind.ToString() == _kind)
+        .Where(p => _search.Length == 0
+                    || p.Number.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                    || p.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                    || (p.CustomerNumber?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false))
+        .OrderBy(p => p.Kind).ThenBy(p => p.Number, StringComparer.Ordinal);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _points = await Data.GetMeteringPointsAsync(CancellationToken.None);
+        }
+        catch (OctoMeshException ex)
+        {
+            _error = ex;
+        }
+    }
+
+    private static string Size(MeteringPoint p) => p.Kind == MeteringPointKind.Producer
+        ? p.CapacityKwp is { } kwp ? $"{Fmt.Number(kwp)} kWp" : "–"
+        : p.YearlyConsumptionKwh is { } kwh ? $"{Fmt.Number(kwh, 0)} kWh/a" : "–";
+}

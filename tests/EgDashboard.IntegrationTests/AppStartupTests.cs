@@ -13,11 +13,12 @@ namespace EgDashboard.IntegrationTests;
 public class AppStartupTests(DashboardFactory factory) : IClassFixture<DashboardFactory>
 {
     [Fact]
-    public async Task Home_page_is_served()
+    public async Task A_page_is_served_without_octomesh()
     {
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
+        // The status page reads no OctoMesh data; pages with data are tested in DashboardPageTests.
+        var response = await client.GetAsync("/status", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);

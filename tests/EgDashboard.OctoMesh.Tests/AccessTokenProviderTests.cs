@@ -146,6 +146,22 @@ public class AccessTokenProviderTests
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    public async Task Server_errors_of_the_identity_service_are_an_outage_not_bad_credentials(HttpStatusCode status)
+    {
+        var handler = new StubHandler(_ => StubHandler.Text("", status));
+
+        var ex = await Assert.ThrowsAsync<OctoMeshException>(() => Create(handler).GetTokenAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(OctoMeshErrorKind.Unreachable, ex.Kind);
+        Assert.Equal(status, ex.StatusCode);
+        Assert.Contains("unavailable", ex.Message);
+        Assert.DoesNotContain("secret", ex.Message);
+    }
+
+    [Theory]
     [InlineData("""{"token_type":"Bearer"}""")]
     [InlineData("""{"access_token":""}""")]
     [InlineData("not json")]
@@ -156,6 +172,40 @@ public class AccessTokenProviderTests
         var ex = await Assert.ThrowsAsync<OctoMeshException>(() => Create(handler).GetTokenAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(OctoMeshErrorKind.InvalidResponse, ex.Kind);
+    }
+
+    [Fact]
+    public async Task After_a_failure_requests_fail_fast_until_the_cooldown_has_passed()
+    {
+        var calls = 0;
+        var handler = new StubHandler(_ => ++calls == 1 ? StubHandler.Text("", HttpStatusCode.ServiceUnavailable) : StubHandler.Json(TokenJson));
+        var provider = Create(handler);
+        var ct = TestContext.Current.CancellationToken;
+
+        await Assert.ThrowsAsync<OctoMeshException>(() => provider.GetTokenAsync(ct));
+        _clock.Advance(TimeSpan.FromSeconds(9));
+        var fast = await Assert.ThrowsAsync<OctoMeshException>(() => provider.GetTokenAsync(ct));
+        Assert.Single(handler.Requests);
+        Assert.Equal(OctoMeshErrorKind.Unreachable, fast.Kind);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, fast.StatusCode);
+
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal("abc.def.ghi", await provider.GetTokenAsync(ct));
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Invalidate_ends_the_cooldown()
+    {
+        var calls = 0;
+        var handler = new StubHandler(_ => ++calls == 1 ? StubHandler.Text("", HttpStatusCode.ServiceUnavailable) : StubHandler.Json(TokenJson));
+        var provider = Create(handler);
+        var ct = TestContext.Current.CancellationToken;
+
+        await Assert.ThrowsAsync<OctoMeshException>(() => provider.GetTokenAsync(ct));
+        provider.Invalidate();
+
+        Assert.Equal("abc.def.ghi", await provider.GetTokenAsync(ct));
     }
 
     [Fact]

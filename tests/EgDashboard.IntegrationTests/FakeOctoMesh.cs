@@ -25,6 +25,9 @@ public sealed class FakeOctoMesh : IDisposable
             .RespondWith(Json($$"""{"access_token":"{{Token}}","expires_in":3600,"token_type":"Bearer"}"""));
         AnswerMasterData();
         AnswerDaySums(allocated: true);
+        AnswerDayProfile();
+        AnswerQualityCounts();
+        AnswerMeterValues();
     }
 
     public WireMockServer Server { get; }
@@ -54,6 +57,25 @@ public sealed class FakeOctoMesh : IDisposable
 
         Graph("DaySums", Grouping(rows));
     }
+
+    /// <summary>Two quarter hours of 02.11.2026 (Vienna) with values; the rest of the day is empty.</summary>
+    public void AnswerDayProfile() => Graph("DayProfile", Grouping(
+    [
+        Cells(("window_start", "\"2026-11-02T11:00:00Z\""), ("obisCode", "\"1-1:2.9.0 G.01\""), ("amountvalue_sum", "18.973916")),
+        Cells(("window_start", "\"2026-11-02T11:00:00Z\""), ("obisCode", "\"1-1:1.9.0 G.01\""), ("amountvalue_sum", "5.1")),
+        Cells(("window_start", "\"2026-11-02T11:00:00Z\""), ("obisCode", "\"1-1:2.9.0 G.03\""), ("amountvalue_sum", "5.1")),
+    ]));
+
+    /// <summary>All expected values of the five anchors on a 96-slot day, measured (L1).</summary>
+    public void AnswerQualityCounts() => Graph("QualityCounts", Grouping(
+        new[] { "1-1:1.9.0 G.01", "1-1:2.9.0 G.03", "1-1:2.9.0 G.01", "1-1:2.9.0 G.01T", "1-1:2.9.0 P.01T" }
+            .Select(obis => Cells(("obisCode", $"\"{obis}\""), ("dataQuality", "\"L1\""), ("amountvalue_count", "96")))));
+
+    /// <summary>One value of the consumer's consumption anchor; the rest of the day is missing (gaps).</summary>
+    public void AnswerMeterValues() => Graph("MeterValues",
+        "{\"data\":{\"streamData\":{\"transientStreamDataQuery\":{\"simple\":{\"items\":[{\"rows\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"x\"},\"items\":[{\"rtId\":\"c1-g01\","
+        + Cells(("window_start", "\"2026-11-02T08:00:00Z\""), ("amount.value", "0.75"), ("obisCode", "\"1-1:1.9.0 G.01\""), ("dataQuality", "\"L1\""))[1..]
+        + "]}}]}}}}}");
 
     /// <summary>Every DaySums query answers with a GraphQL error (HTTP 200).</summary>
     public void FailDaySums() =>
@@ -93,6 +115,9 @@ public sealed class FakeOctoMesh : IDisposable
 
     private static IResponseBuilder Json(string body) =>
         Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json").WithBody(body);
+
+    private static string Cells(params (string Path, string Json)[] cells) =>
+        "{\"cells\":{\"items\":[" + string.Join(',', cells.Select(c => $"{{\"attributePath\":\"{c.Path}\",\"value\":{c.Json}}}")) + "]}}";
 
     private static string SumRow(string obis, double kwh, int count) =>
         string.Create(CultureInfo.InvariantCulture,

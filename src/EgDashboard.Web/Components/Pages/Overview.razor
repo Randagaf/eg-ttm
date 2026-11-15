@@ -1,0 +1,138 @@
+@page "/"
+@inject EnergyDataService Data
+@inject NavigationManager Nav
+
+<PageTitle>Overview · EG eg-ttm</PageTitle>
+
+<h1>Overview</h1>
+<p class="subtitle">Daily totals of the community from the 15-minute values (Europe/Vienna days). Key figures use only days with the D+1 allocation.</p>
+
+<DateRangeFilter First="_first" Last="_last" Latest="Data.LatestFrozenDay" OnChange="ChangeRange" />
+
+<ErrorBanner Error="_error" Message="@_message" />
+
+@if (_days is not null)
+{
+    <div class="@(_loading ? "is-loading" : null)">
+        @if (_failedDays.Count > 0)
+        {
+            <div class="banner warning" role="status">
+                <strong>@_failedDays.Count of @_days.Count days could not be loaded</strong>
+                <span>@string.Join(", ", _failedDays.Select(d => Fmt.Iso(d.Day))): @_failedDays[0].Error</span>
+            </div>
+        }
+        @if (_notAllocated > 0)
+        {
+            <div class="banner info" role="status">
+                <strong>@_notAllocated of @_balances.Count days without D+1 allocation</strong>
+                <span>Covered in community, surplus and the key figures are missing for those days (shown as gaps).</span>
+            </div>
+        }
+
+        <section class="tiles" aria-label="Key figures">
+            <StatTile Label="Consumption" Value="@Fmt.Kwh(_all?.Consumption ?? 0)" Note="@($"{_balances.Count} days")" />
+            <StatTile Label="Production" Value="@Fmt.Kwh(_all?.Production ?? 0)" Note="@($"{_balances.Count} days")" />
+            <StatTile Label="Covered in community" Value="@Fmt.Kwh(_allocated?.Covered ?? 0)" Note="@AllocatedNote" />
+            <StatTile Label="Surplus" Value="@Fmt.Kwh(_allocated?.Surplus ?? 0)" Note="@AllocatedNote" />
+            <StatTile Label="Coverage ratio D" Value="@Fmt.Percent(_allocated?.CoverageRatio)" Note="covered ÷ consumption" />
+            <StatTile Label="Surplus ratio U" Value="@Fmt.Percent(_allocated?.SurplusRatio)" Note="surplus ÷ contributed" />
+            <StatTile Label="Net (actuals)" Value="@(_allocated is null ? "–" : Fmt.Kwh(_allocated.Net))"
+                      Note="@(_allocated is null ? AllocatedNote : Fmt.Position(_allocated.Position))" />
+        </section>
+
+        <LineChart Title="Daily energy" Series="_series" TickLabels="_ticks" TooltipLabels="_labels" Loading="_loading" />
+
+        <p class="origin">@OriginText</p>
+    </div>
+}
+else if (_error is null && _message is null)
+{
+    <p class="muted">Loading…</p>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
+
+    private DateOnly _first;
+    private DateOnly _last;
+    private IReadOnlyList<DayResult<DailyBalance>>? _days;
+    private List<DailyBalance> _balances = [];
+    private List<DayResult<DailyBalance>> _failedDays = [];
+    private BalanceSummary? _all;
+    private BalanceSummary? _allocated;
+    private int _notAllocated;
+    private List<ChartSeries> _series = [];
+    private List<string> _ticks = [];
+    private List<string> _labels = [];
+    private OctoMeshException? _error;
+    private string? _message;
+    private bool _loading;
+
+    private string AllocatedNote => _allocated is null ? "no allocated day" : $"{_allocated.Days} allocated days";
+
+    private string OriginText
+    {
+        get
+        {
+            var ok = _days?.Where(d => d.Ok).Select(d => d.Data!).ToList() ?? [];
+            var cached = ok.Count(d => d.Origin == DataOrigin.Cache);
+            return $"{cached} days from the local cache, {ok.Count - cached} from OctoMesh.";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var latest = Data.LatestFrozenDay;
+        _last = ParseDay(To) ?? latest;
+        _first = ParseDay(From) ?? _last.AddDays(-29);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            _days = await Data.GetDailyBalancesAsync(_first, _last, CancellationToken.None);
+            Build(_days);
+        }
+        catch (ArgumentException ex)
+        {
+            _message = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Build(IReadOnlyList<DayResult<DailyBalance>> days)
+    {
+        _failedDays = days.Where(d => !d.Ok).ToList();
+        _balances = days.Where(d => d.Ok).Select(d => d.Data!.Value).ToList();
+        _all = BalanceSummary.Of(_balances);
+        _allocated = BalanceSummary.Of(_balances.Where(b => b.IsAllocated));
+        _notAllocated = _balances.Count(b => !b.IsAllocated);
+
+        double? Value(DayResult<DailyBalance> d, Func<DailyBalance, decimal> pick, bool needsAllocation = false) =>
+            d.Data is { } s && (!needsAllocation || s.Value.IsAllocated) ? (double)pick(s.Value) : null;
+
+        _series =
+        [
+            new ChartSeries("Consumption", 1, days.Select(d => Value(d, b => b.Consumption)).ToList()),
+            new ChartSeries("Production", 2, days.Select(d => Value(d, b => b.Production)).ToList()),
+            new ChartSeries("Covered in community", 3, days.Select(d => Value(d, b => b.Covered, needsAllocation: true)).ToList()),
+        ];
+        _ticks = days.Select(d => Fmt.ShortDay(d.Day)).ToList();
+        _labels = days.Select(d => Fmt.Day(d.Day)).ToList();
+    }
+
+    private void ChangeRange((DateOnly First, DateOnly Last) range) =>
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["from"] = Fmt.Iso(range.First), ["to"] = Fmt.Iso(range.Last) }));
+
+    internal static DateOnly? ParseDay(string? text) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day) ? day : null;
+}

@@ -26,6 +26,7 @@ dotnet run --project src/EgDashboard.Web                                        
 | `OctoMesh:AttemptTimeout` / `TotalTimeout` | `00:00:30` / `00:01:30` | per HTTP attempt / per call incl. retries |
 | `OctoMesh:RetryAttempts` / `RetryDelay` | `3` / `00:00:02` | retries for network errors, 5xx, 408, 429 (exponential, jitter) |
 | `OctoMesh:TokenRefreshMargin` | `00:01:00` | renew the token this long before it expires |
+| `OctoMesh:TokenFailureCooldown` | `00:00:10` | after a failed token request, further requests fail at once for this long instead of each trying again |
 | `Data:CacheEnabled` | `true` | keep frozen, complete days in SQLite |
 | `Data:CachePath` | `data/eg-dashboard-cache.db` | SQLite file, relative to the content root (`src/EgDashboard.Web` with `dotnet run`), not in git |
 | `Data:CutOff` | `06:00` | local time on d+1 from which day d is frozen |
@@ -78,7 +79,8 @@ OpenTelemetry, resource `service.name = eg-ttm-dashboard`: ASP.NET Core, HttpCli
 |---|---|
 | `Invalid configuration … ClientSecret` at start | secret missing: `dotnet user-secrets set …` (Development) or `OctoMesh__ClientSecret` |
 | `Token request rejected: HTTP 400 (invalid_client)` | wrong client id or secret, or tenant |
+| `Identity service connect.machasing.com unavailable: HTTP 503` | outage of the identity service (seen on 15.11.2026); cached days still show, retry later |
 | `OctoMesh refused …: HTTP 401/403` | client lacks a role (`StreamDataReader`) or tenant mismatch |
 | `GraphQL error … ASSET1004` | query does not match the archive; see `docu/data-contract.md` § 5 |
 | days without G.03/P.01T, quality "gaps" | D+1 allocation not (yet) written in OctoMesh; those days stay live and are not cached |
-| old numbers after a simulation reset | clear the cache (delete the SQLite file while the app is stopped) |
+| old numbers after a simulation reset | status page → Clear cache (or delete the SQLite file while the app is stopped) |

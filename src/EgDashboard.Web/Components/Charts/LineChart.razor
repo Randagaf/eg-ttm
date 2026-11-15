@@ -1,0 +1,258 @@
+@using System.Globalization
+@*
+    Line chart as server-rendered SVG. Specs (dataviz guide): 2px lines, hairline solid grid,
+    legend for >= 2 series plus direct end labels when they don't collide, end dots with a 2px
+    surface ring, crosshair + one tooltip with every series (hover or keyboard focus on the
+    column around each x), and a table view with every value. Text uses text tokens only.
+*@
+
+<figure class="chart @(Loading ? "is-loading" : null)" aria-busy="@(Loading ? "true" : "false")">
+    <figcaption class="chart-title">@Title <span class="muted">· @Unit</span></figcaption>
+    @if (Series.Count > 1)
+    {
+        <ul class="legend" aria-label="Legend">
+            @foreach (var s in Series)
+            {
+                <li><span class="key-line series-@s.Slot" aria-hidden="true"></span>@s.Name</li>
+            }
+        </ul>
+    }
+
+    <div class="chart-plot">
+        <svg viewBox="0 0 @Width @Height" role="img" aria-label="@AriaLabel">
+            @foreach (var tick in _yTicks)
+            {
+                var y = Y(tick);
+                <g>
+                    <line class="@(tick == 0 ? "baseline" : "grid")" x1="@F(Left)" x2="@F(Width - Right)" y1="@F(y)" y2="@F(y)" />
+                    <text class="tick" x="@F(Left - 8)" y="@F(y + 4)" text-anchor="end">@Fmt.Tick(tick)</text>
+                </g>
+            }
+
+            @for (var i = 0; i < Count; i += _xTickEvery)
+            {
+                <g><text class="tick" x="@F(X(i))" y="@F(Height - 6)" text-anchor="middle">@TickLabels[i]</text></g>
+            }
+
+            @foreach (var s in Series)
+            {
+                var path = PathFor(s);
+                if (path.Length > 0)
+                {
+                    <path class="line series-@s.Slot" d="@path" />
+                }
+            }
+
+            @foreach (var dot in _isolated)
+            {
+                <circle class="dot series-@dot.Slot" cx="@F(dot.X)" cy="@F(dot.Y)" r="3" />
+            }
+
+            @foreach (var end in _ends)
+            {
+                <g>
+                    <circle class="dot series-@end.Slot" cx="@F(end.X)" cy="@F(end.Y)" r="4" />
+                    @if (_showEndLabels)
+                    {
+                        <g><text class="end-label" x="@F(end.X + 9)" y="@F(end.Y + 4)">@end.Name</text></g>
+                    }
+                </g>
+            }
+
+            @if (_hover is { } h)
+            {
+                <line class="crosshair" x1="@F(X(h))" x2="@F(X(h))" y1="@F(Top)" y2="@F(Height - Bottom)" />
+                @foreach (var s in Series.Where(s => s.Values[h] is not null))
+                {
+                    <circle class="dot series-@s.Slot" cx="@F(X(h))" cy="@F(Y(s.Values[h]!.Value))" r="4" />
+                }
+            }
+
+            @for (var i = 0; i < Count; i++)
+            {
+                var index = i;
+                <rect class="hit" x="@F(X(i) - _band / 2)" y="@F(Top)" width="@F(_band)" height="@F(Height - Top - Bottom)"
+                      tabindex="0" aria-label="@Describe(index)"
+                      @onmouseenter="() => Hover(index)" @onfocus="() => Hover(index)"
+                      @onmouseleave="ClearHover" @onblur="ClearHover" />
+            }
+        </svg>
+
+        @if (_hover is { } t)
+        {
+            <div class="tooltip" role="status" style="left: @F(X(t) / Width * 100)%">
+                <div class="tt-title">@TooltipLabels[t]</div>
+                @foreach (var s in Series)
+                {
+                    <div class="tt-row">
+                        <span class="tt-key series-@s.Slot" aria-hidden="true"></span>
+                        <span class="tt-value">@ValueText(s.Values[t])</span>
+                        <span class="tt-name">@s.Name</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <details class="table-view">
+        <summary>Table view</summary>
+        <div class="table-wrap">
+            <table class="data">
+                <thead>
+                    <tr>
+                        <th>@XHeader</th>
+                        @foreach (var s in Series)
+                        {
+                            <th class="num">@s.Name (@Unit)</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < Count; i++)
+                    {
+                        <tr>
+                            <td>@TooltipLabels[i]</td>
+                            @foreach (var s in Series)
+                            {
+                                <td class="num">@ValueText(s.Values[i], withUnit: false)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </details>
+</figure>
+
+@code {
+    private const double Width = 800;
+    private const double Left = 56;
+    private const double Right = 120;
+    private const double Top = 18;
+    private const double Bottom = 26;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<ChartSeries> Series { get; set; } = [];
+
+    /// <summary>Short labels under the x axis (only every few are shown).</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<string> TickLabels { get; set; } = [];
+
+    /// <summary>Full labels for tooltip and table rows.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<string> TooltipLabels { get; set; } = [];
+
+    [Parameter] public string Unit { get; set; } = "kWh";
+    [Parameter] public string XHeader { get; set; } = "Day";
+    [Parameter] public double Height { get; set; } = 280;
+    [Parameter] public int MaxXTicks { get; set; } = 8;
+    [Parameter] public bool Loading { get; set; }
+
+    private IReadOnlyList<double> _yTicks = [0, 1];
+    private double _yMax = 1;
+    private int _xTickEvery = 1;
+    private double _band = 1;
+    private int? _hover;
+    private List<EndPoint> _ends = [];
+    private List<EndPoint> _isolated = [];
+    private bool _showEndLabels;
+
+    private int Count => TooltipLabels.Count;
+
+    private string AriaLabel => $"{Title}: line chart of {string.Join(", ", Series.Select(s => s.Name))}; values in the table view";
+
+    private sealed record EndPoint(string Name, int Slot, double X, double Y);
+
+    protected override void OnParametersSet()
+    {
+        if (TickLabels.Count != Count || Series.Any(s => s.Values.Count != Count))
+        {
+            throw new ArgumentException("Every series and the tick labels need one value per x position.");
+        }
+
+        var max = Series.SelectMany(s => s.Values).Where(v => v is not null).Select(v => v!.Value).DefaultIfEmpty(0).Max();
+        _yTicks = ChartMath.NiceTicks(max);
+        _yMax = _yTicks[^1] > 0 ? _yTicks[^1] : 1;
+        _xTickEvery = Math.Max(1, (int)Math.Ceiling(Count / (double)MaxXTicks));
+        _band = Count > 1 ? (Width - Left - Right) / (Count - 1) : Width - Left - Right;
+        if (_hover >= Count)
+        {
+            _hover = null;
+        }
+
+        _ends = Series
+            .Select(s => (s, last: LastIndex(s)))
+            .Where(p => p.last >= 0)
+            .Select(p => new EndPoint(p.s.Name, p.s.Slot, X(p.last), Y(p.s.Values[p.last]!.Value)))
+            .ToList();
+
+        // A value with gaps on both sides draws no line segment: give it a dot so it stays visible.
+        _isolated = Series
+            .SelectMany(s => Enumerable.Range(0, Count)
+                .Where(i => s.Values[i] is not null
+                            && i != LastIndex(s) // the end dot already marks it
+                            && (i == 0 || s.Values[i - 1] is null)
+                            && (i == Count - 1 || s.Values[i + 1] is null))
+                .Select(i => new EndPoint(s.Name, s.Slot, X(i), Y(s.Values[i]!.Value))))
+            .ToList();
+
+        // Direct labels only when they clearly separate; otherwise the legend carries identity.
+        var ys = _ends.Select(e => e.Y).Order().ToList();
+        _showEndLabels = _ends.Count > 0 && ys.Zip(ys.Skip(1)).All(p => p.Second - p.First >= 14);
+    }
+
+    private double X(int i) => Count > 1 ? Left + i * (Width - Left - Right) / (Count - 1) : Left + (Width - Left - Right) / 2;
+
+    private double Y(double v) => Top + (1 - v / _yMax) * (Height - Top - Bottom);
+
+    private static int LastIndex(ChartSeries s)
+    {
+        for (var i = s.Values.Count - 1; i >= 0; i--)
+        {
+            if (s.Values[i] is not null)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// SVG path; a null value ends the current segment (gap in the line). Segments of a single point
+    /// draw nothing as a line, they get a dot instead (see _isolated).
+    /// </summary>
+    private string PathFor(ChartSeries s)
+    {
+        var segments = new List<List<string>>();
+        List<string>? current = null;
+        for (var i = 0; i < s.Values.Count; i++)
+        {
+            if (s.Values[i] is not { } v)
+            {
+                current = null;
+                continue;
+            }
+
+            if (current is null)
+            {
+                current = [];
+                segments.Add(current);
+            }
+
+            current.Add($"{F(X(i))} {F(Y(v))}");
+        }
+
+        return string.Join(' ', segments.Where(seg => seg.Count > 1).Select(seg => "M" + string.Join(" L", seg)));
+    }
+
+    private void Hover(int index) => _hover = index;
+
+    private void ClearHover() => _hover = null;
+
+    private string Describe(int i) =>
+        $"{TooltipLabels[i]}: " + string.Join(", ", Series.Select(s => $"{s.Name} {ValueText(s.Values[i])}"));
+
+    private string ValueText(double? v, bool withUnit = true) =>
+        v is null ? "no data" : v.Value.ToString("#,##0.0", CultureInfo.InvariantCulture) + (withUnit ? " " + Unit : "");
+
+    private static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}

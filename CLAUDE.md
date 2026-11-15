@@ -43,6 +43,8 @@ Test conventions: one test project per `src` project (`tests/<Project>.Tests`) p
 
 OctoMesh pitfalls we hit (details in `docu/data-contract.md` § 5): query fields are singular (`energyCommunityConsumer`), associations need `ckTypeIds`, row paging needs a `sortOrder` on `window_start` + `rtId`, the rollup archives are unreliable (use `ec…a01`), validation errors come as HTTP 400 with `errors`.
 
+Blazor/UI pitfalls: inside Razor code blocks `<text>` is a Razor keyword, so wrap SVG `<text>` in a `<g>`; string component parameters need `@` (`Message="@_message"`); bUnit 2 uses `BunitContext` and `Render<T>()` (`Xunit.TestContext` must be qualified there). Charts follow the dataviz skill (palette validated with `node .../validate_palette.js`); check the rendered pages with headless Edge screenshots (`msedge --headless=new --screenshot=...`).
+
 Package pitfalls on .NET 11: use `Microsoft.*` packages in version 11.x, and don't reference packages the SDK already provides (`NU1510` fails the build because warnings are errors). `dotnet sln add` also adds referenced projects since SDK 10: use `--include-references false` when they are already in the solution.
 
 When projects are added or removed, update the table above in the same change.
