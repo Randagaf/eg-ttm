@@ -14,12 +14,14 @@ public enum DataQuality
 
 public static class DataQualityParser
 {
-    /// <summary>Parses "L1"/"l1"/"1" etc.; anything else is <see cref="DataQuality.Unknown"/>.</summary>
+    /// <summary>
+    /// Parses "L1" (stream data), "L_1" (GraphQL enum), "1" etc.; anything else is <see cref="DataQuality.Unknown"/>.
+    /// </summary>
     public static DataQuality Parse(string? value) => value?.Trim().ToUpperInvariant() switch
     {
-        "L1" or "1" => DataQuality.L1,
-        "L2" or "2" => DataQuality.L2,
-        "L3" or "3" => DataQuality.L3,
+        "L1" or "L_1" or "1" => DataQuality.L1,
+        "L2" or "L_2" or "2" => DataQuality.L2,
+        "L3" or "L_3" or "3" => DataQuality.L3,
         _ => DataQuality.Unknown,
     };
 }

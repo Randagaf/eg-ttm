@@ -1,9 +1,15 @@
+using EgDashboard.OctoMesh;
 using EgDashboard.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+// OctoMesh client for tenant/client from appsettings.json. The client secret comes from
+// user-secrets (Development) or the environment variable OctoMesh__ClientSecret; without it the
+// app does not start (options are validated on start-up).
+builder.Services.AddOctoMesh(builder.Configuration);
 
 var app = builder.Build();
 

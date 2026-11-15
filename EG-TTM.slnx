@@ -7,5 +7,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/EgDashboard.Core.Tests/EgDashboard.Core.Tests.csproj" />
     <Project Path="tests/EgDashboard.IntegrationTests/EgDashboard.IntegrationTests.csproj" />
+    <Project Path="tests/EgDashboard.OctoMesh.Tests/EgDashboard.OctoMesh.Tests.csproj" />
   </Folder>
 </Solution>

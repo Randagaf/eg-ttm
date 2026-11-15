@@ -40,8 +40,8 @@ The offline dashboard is being built step by step (see the plan). Solution `EG-T
 | Project | State |
 |---|---|
 | `src/EgDashboard.Core` | domain model and analysis, done (see below) |
-| `src/EgDashboard.OctoMesh` | empty |
-| `src/EgDashboard.Web` | Blazor Server skeleton, starts and serves an empty page |
+| `src/EgDashboard.OctoMesh` | token client (`client_credentials`, cached, one request at a time) and read-only GraphQL client (errors despite HTTP 200, one retry with a new token on 401, `mutation`/`subscription` refused); `AddOctoMesh` binds the `OctoMesh` section and validates it at start-up |
+| `src/EgDashboard.Web` | Blazor Server skeleton, starts and serves an empty page; OctoMesh client registered (no start without client secret) |
 
 ### Domain model (`EgDashboard.Core`)
 

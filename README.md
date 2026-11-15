@@ -131,13 +131,29 @@ flowchart LR
 
 You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) (x64) and, ideally, JetBrains Rider.
 
+The dashboard reads our tenant `eg-ttm` with the service client `eg-ttm-api` (both in `appsettings.json`). It needs the client's **secret**, which never goes into the repo. Store it once on your machine with .NET user-secrets (kept in your user profile, outside the repo):
+
+```
+dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web
+```
+
+Without it the app stops at start-up with `The ClientSecret field is required`. Instead of user-secrets you can set the environment variable `OctoMesh__ClientSecret`.
+
 Build, test and run from the repo root:
 
 ```
 dotnet build
-dotnet test
+dotnet test                                  # unit and integration tests, no access to OctoMesh
 dotnet run --project src/EgDashboard.Web     # dashboard on http://localhost:8080
 ```
+
+Read-only live tests against the real tenant run only on request (they use the secret from user-secrets):
+
+```
+EG_LIVE_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Category=Live"
+```
+
+In PowerShell set the variable first: `$env:EG_LIVE_TESTS = "1"`.
 
 ## Documentation
 

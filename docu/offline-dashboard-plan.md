@@ -41,7 +41,8 @@ A small, read-only web app that reads the data of our energy community (tenant `
 
 The OctoMesh docs state that a day becomes final after its cut-off: the allocation for day d runs after **d+1 06:00 Europe/Vienna** (`CommunitySettings.AllocationCutOffTime`), and values for that day are rejected after it (`DAY_FROZEN`). So:
 
-- **Frozen days** (now ≥ d+1 06:00 Vienna): the first request goes to OctoMesh, and the result is stored in SQLite and reused.
+- **Frozen and complete days** (now ≥ d+1 06:00 Vienna **and** the allocation registers G.03/G.01T/P.01T are present): the first request goes to OctoMesh, and the result is stored in SQLite and reused.
+- **Frozen but incomplete days** stay live. The spike on 15.11.2026 showed days long past the cut-off without allocation values (12.11., 14.11.), while earlier days have them. Caching such a day would freeze an incomplete state.
 - **Open days** (today, and yesterday before 06:00): always read live, with a short in-memory cache (default 60 s) only so that one page view doesn't fetch the same data twice.
 - The cache can be **cleared** from the status page and via configuration. This is needed after a simulation reset (`SimulationResetRequest`), which recomputes history. If the cache is disabled, the app is purely live.
 
@@ -104,13 +105,13 @@ sequenceDiagram
 
 ### OctoMesh queries
 
-All read-only. Type and field names follow the OctoMesh tutorials ([Accessing data](https://docs.meshmakers.cloud/docs/tutorials/accessingData), [Understanding energy data](https://docs.meshmakers.cloud/docs/tutorials/energyData)). They are **checked against the real tenant in step 4** before the mapping is written, because the course pages are drafts.
+All read-only. Type and field names follow the OctoMesh tutorials ([Accessing data](https://docs.meshmakers.cloud/docs/tutorials/accessingData), [Understanding energy data](https://docs.meshmakers.cloud/docs/tutorials/energyData)). They were **checked against tenant `eg-ttm` in step 4** (details in [data-contract.md](data-contract.md#5-octomesh-graphql-read-our-own-tenant)).
 
 | Need | Query |
 |---|---|
-| Master data | `runtime { energyCommunityCustomer … facilities(ckTypeIds: ["Basic.Energy/OperatingFacility"]) … children(ckTypeIds: ["EnergyCommunity/Consumer", "EnergyCommunity/Producer"]) … }`, paged with `first`/`after` |
-| Register anchors | `basicEnergyEnergyMeasurement { rtId obisCode parent … }`, one anchor per metering point and register |
-| Daily sums for the community | `streamData.transientStreamDataQuery.groupingAggregation`, archive `ec…a01`, grouped by `obisCode`, `[from, to)` = Vienna day in UTC. Possibly the daily rollup archive instead (`ec…a04`?), to be checked with `coverageFor` |
+| Master data and register anchors | `runtime { energyCommunityConsumer / energyCommunityProducer(first, after) { … parent(ckTypeIds: ["Basic.Energy/OperatingFacility"]) { … customer(ckTypeIds: ["EnergyCommunity/Customer"]) } children(ckTypeIds: ["Basic.Energy/EnergyMeasurement"]) { rtId obisCode } } }` |
+| Daily sums for a date range | daily rollup archive `ec…a03` (Vienna calendar days), `simple` query, rows per anchor with `amountvalue_sum`; anchor → register from the master data |
+| Daily sums for one day | `groupingAggregation` on `ec…a01`, grouped by `obisCode` → `amountvalue_sum`, `amountvalue_count` |
 | Day profile (96 slots) | the same, grouped by `window_start` and `obisCode` |
 | Values of one metering point | `simple` query with `rtIds: [anchor]`, columns `window_start`, `window_end`, `amount.value`, `obisCode`, `dataQuality` |
 | Data quality | grouping by `obisCode` + `dataQuality` with `COUNT`; expected count = slots of the day × anchors |
@@ -169,7 +170,7 @@ Each step ends with `dotnet build` and `dotnet test` green and is committed on `
 | 1 | Plan and application diagrams | this page, diagrams in the README |
 | 2 ✅ | Restructure the repo: remove `EnergyManagementGeneral`, new solution `EG-TTM.slnx` with `src/` and `tests/`, `global.json` (SDK 11, Microsoft.Testing.Platform), `Directory.Build.props` (nullable, warnings as errors), central package versions | app starts, smoke test green. Test projects are created together with their first tests |
 | 3 ✅ | Core: domain model, Vienna days, frozen rule, key figures, gaps | unit tests |
-| 4 | OctoMesh: token and GraphQL client; **spike against `eg-ttm`** to confirm type names, archive IDs and column names; record anonymised reference responses | unit tests, live test |
+| 4 ✅ | OctoMesh: token and GraphQL client; **spike against `eg-ttm`** to confirm type names, archive IDs and column names; reference responses | unit tests, opt-in live tests |
 | 5 | Queries and mapping: master data, daily sums, day profile, metering point values, data quality | unit tests on reference responses |
 | 6 | `EnergyDataService` with read-through and SQLite cache | unit + integration tests |
 | 7 | Web host: configuration validation, stdout logging, health/readiness, metrics | integration tests |
@@ -185,7 +186,7 @@ Deferred until authentication is decided (then planned again in detail):
 | 12 | Push the image to a registry; Kubernetes manifests (ConfigMap, PVC, Deployment with limits and probes, Service, Ingress) and operations doc | deployed in `grp-eg-ttm` |
 
 Tasks that need you (because they involve your credentials):
-- step 4: store the client secret locally with `dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web` (stored outside the repo), so the live test and `dotnet run` work
+- step 4 ✅: store the client secret locally with `dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web` (stored outside the repo), so the live test and `dotnet run` work
 - step 9: to run the container against the real tenant, set `OctoMesh__ClientSecret` in your own shell and pass it with `docker run -e OctoMesh__ClientSecret …` (no value on the command line)
 
 ## Open questions

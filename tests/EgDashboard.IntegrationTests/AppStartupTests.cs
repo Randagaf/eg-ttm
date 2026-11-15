@@ -1,9 +1,14 @@
 using System.Net;
+using EgDashboard.OctoMesh;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace EgDashboard.IntegrationTests;
 
-public class AppStartupTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class AppStartupTests(DashboardFactory factory) : IClassFixture<DashboardFactory>
 {
     [Fact]
     public async Task Home_page_is_served()
@@ -14,5 +19,28 @@ public class AppStartupTests(WebApplicationFactory<Program> factory) : IClassFix
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public void OctoMesh_settings_come_from_configuration()
+    {
+        var options = factory.Services.GetRequiredService<IOptions<OctoMeshOptions>>().Value;
+
+        Assert.Equal("eg-ttm", options.Tenant);
+        Assert.Equal("eg-ttm-api", options.ClientId);
+        Assert.Equal(DashboardFactory.FakeSecret, options.ClientSecret);
+        Assert.Equal("ec0000000000000000000a01", options.QuarterHourArchiveId);
+    }
+
+    [Fact]
+    public void App_does_not_start_without_client_secret()
+    {
+        using var noSecret = new DashboardFactory().WithWebHostBuilder(b =>
+            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { ["OctoMesh:ClientSecret"] = "" })));
+
+        var ex = Assert.ThrowsAny<Exception>(() => noSecret.CreateClient());
+
+        var validation = Assert.IsType<OptionsValidationException>(ex is AggregateException agg ? agg.InnerException : ex);
+        Assert.Contains("ClientSecret", validation.Message);
     }
 }

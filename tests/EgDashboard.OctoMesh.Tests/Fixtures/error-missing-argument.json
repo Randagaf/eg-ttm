@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "message": "Argument 'ckTypeIds' of type '[String!]!' is required for field 'customer' but not provided.",
+      "locations": [ { "line": 8, "column": 70 } ],
+      "extensions": { "code": "PROVIDED_NON_NULL_ARGUMENTS" }
+    },
+    { "message": "second error", "extensions": { "code": "OTHER" } }
+  ]
+}

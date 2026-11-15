@@ -18,6 +18,7 @@ public class DataQualityTests
     [InlineData("l2", DataQuality.L2)]
     [InlineData(" L3 ", DataQuality.L3)]
     [InlineData("1", DataQuality.L1)]
+    [InlineData("L_2", DataQuality.L2)]
     [InlineData("3", DataQuality.L3)]
     [InlineData("Manual", DataQuality.Unknown)]
     [InlineData("", DataQuality.Unknown)]
