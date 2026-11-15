@@ -1,0 +1,25 @@
+# Like our namespace in the lab cluster "cloud-lab": same quota, limits required,
+# PodSecurity "baseline" enforced and "restricted" only warned (docu/lab-platform.md).
+# Only for kind: in the lab cluster the namespace already exists.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: grp-eg-ttm
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: quota
+  namespace: grp-eg-ttm
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.cpu: "4"
+    limits.memory: 8Gi
+    requests.storage: 20Gi
+    pods: "30"
+    services.loadbalancers: "1"

@@ -22,6 +22,7 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` against `FakeOctoMesh` (WireMock.Net); process tests of the built app; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
 | `src/EgDashboard.Web/Dockerfile` | Container image of the dashboard (build context = repo root) |
 | `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |
+| `kind/` | Local Kubernetes (kind): cluster config and kustomize manifests (namespace with lab quota, ConfigMap, PVC, Deployment, Service); no Secret, no Ingress |
 | `scripts/container-smoke-test.sh` | Builds the image and checks it (non-root, read-only, health, JSON logs, no secret) |
 | `.gitattributes` | `*.sh` keep LF line endings |
 | `docu/` | Project documentation, see Documentation |
@@ -39,6 +40,7 @@ EG_LIVE_TESTS=1 dotnet test --filter-trait "Category=Live"   # read-only tests a
 EG_E2E_TESTS=1 dotnet test --filter-trait "Category=E2E"     # browser tests with headless Edge (opt-in)
 dotnet run --project src/EgDashboard.Web             # dashboard on http://localhost:8080
 bash scripts/container-smoke-test.sh                 # build + check the container image (needs Docker)
+kubectl apply -k kind/                               # deploy into a local kind cluster (steps in README)
 ```
 
 The client secret lives in .NET user-secrets (`UserSecretsId` `eg-ttm-dashboard`). **Never run `dotnet user-secrets list`** or print the configuration: that would show the secret. Integration tests use the environment `Testing` (`DashboardFactory`), which loads no user-secrets; only the opt-in live tests use the real configuration.
