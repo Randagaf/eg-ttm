@@ -196,11 +196,24 @@ kind create cluster --name eg-ttm --config kind/cluster.yaml
 docker build -f src/EgDashboard.Web/Dockerfile -t eg-ttm-dashboard:local .
 kind load docker-image eg-ttm-dashboard:local --name eg-ttm
 
-# 3 namespace, then the secret by hand (never as a file in the repo)
+# 3 namespace
 kubectl apply -f kind/namespace.yaml
 kubectl config set-context --current --namespace=grp-eg-ttm
-kubectl create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret"
+```
 
+Then create the secret by hand (never as a file in the repo). Type the client secret at the prompt; the commands differ per shell:
+
+```
+# PowerShell (note $env: — a plain $OctoMesh__ClientSecret is an empty PowerShell variable)
+$env:OctoMesh__ClientSecret = Read-Host -MaskInput "client secret"
+kubectl create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret"
+
+# Git Bash
+read -rs -p "client secret: " OctoMesh__ClientSecret && export OctoMesh__ClientSecret
+kubectl create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret"
+```
+
+```
 # 4 everything else, wait until READY 1/1
 kubectl apply -k kind/
 kubectl rollout status deploy/eg-ttm-dashboard
@@ -209,7 +222,7 @@ kubectl rollout status deploy/eg-ttm-dashboard
 kubectl port-forward svc/eg-ttm-dashboard 8080:80
 ```
 
-Set `OctoMesh__ClientSecret` in your shell first, as for `docker run` (in PowerShell use `"$env:OctoMesh__ClientSecret"` in step 3). After rebuilding the image, repeat `kind load …` and run `kubectl rollout restart deploy/eg-ttm-dashboard`. If the pod does not get ready: `kubectl describe pod -l app=eg-ttm-dashboard` and `kubectl logs deploy/eg-ttm-dashboard`. Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
+If the pod crashes with `The ClientSecret field is required`, the secret is empty: `kubectl delete secret eg-ttm-dashboard`, create it again as above, then `kubectl rollout restart deploy/eg-ttm-dashboard`. After rebuilding the image, repeat `kind load …` and run `kubectl rollout restart deploy/eg-ttm-dashboard`. If the pod does not get ready: `kubectl describe pod -l app=eg-ttm-dashboard` and `kubectl logs deploy/eg-ttm-dashboard`. Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
 
 ## Documentation
 

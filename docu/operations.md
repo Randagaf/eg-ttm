@@ -69,6 +69,7 @@ A rehearsal of the later deployment in a Kubernetes cluster running in Docker on
 | Symptom | Cause / fix |
 |---|---|
 | `CreateContainerConfigError`, `secret "eg-ttm-dashboard" not found` | create the secret (in namespace `grp-eg-ttm`) |
+| `CrashLoopBackOff`, log `The ClientSecret field is required` | the secret exists but is empty. Typical in PowerShell: `"$OctoMesh__ClientSecret"` is an unset PowerShell variable, the environment variable is `"$env:OctoMesh__ClientSecret"`. Delete and recreate the secret, then `kubectl rollout restart deploy/eg-ttm-dashboard` |
 | `ErrImagePull` / `ImagePullBackOff` for `eg-ttm-dashboard:local` | image not loaded into this cluster: `kind load docker-image …` (with `--name eg-ttm`) |
 | `exceeded quota` / `must specify limits` | every container needs `resources.limits`, as in the lab cluster |
 | `kind` not found right after installing it | open a new terminal (winget changes `PATH` only for new shells) |
