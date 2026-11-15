@@ -29,6 +29,10 @@ Smart Meter Simulator ──readings──▶  Energy Community (EG, this projec
 | Dashboard | Web UI: readings, data quality, position, trade result, errors |
 | Ops endpoints | Health and readiness, structured logs, metrics |
 
+## Offline dashboard (planned, first building block)
+
+A standalone, read-only dashboard that reads our tenant `eg-ttm` via OctoMesh GraphQL and visualises master data, daily balances, key figures and data quality. Not connected to AIT or the trading platforms. Plan, decisions and steps: [offline-dashboard-plan.md](offline-dashboard-plan.md).
+
 ## What exists today
 
 ### `EnergyManagementGeneral` (class library)
