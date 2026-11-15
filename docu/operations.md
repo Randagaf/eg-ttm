@@ -96,7 +96,7 @@ A rehearsal of the later deployment in a Kubernetes cluster running in Docker on
 | `OctoMesh:TokenRefreshMargin` | `00:01:00` | renew the token this long before it expires |
 | `OctoMesh:TokenFailureCooldown` | `00:00:10` | after a failed token request, further requests fail at once for this long instead of each trying again |
 | `Data:CacheEnabled` | `true` | keep frozen, complete days in SQLite |
-| `Data:CachePath` | `data/eg-dashboard-cache.db` | SQLite file, relative to the content root (`src/EgDashboard.Web` with `dotnet run`), not in git |
+| `Data:CachePath` | `cache/eg-dashboard-cache.db` | SQLite file, relative to the content root (`src/EgDashboard.Web` with `dotnet run`), not in git |
 | `Data:CutOff` | `06:00` | local time on d+1 from which day d is frozen |
 | `Data:ShortCacheDuration` | `00:01:00` | reuse of live data (open days) |
 | `Data:MasterDataCacheDuration` | `00:05:00` | reuse of the metering point list |
