@@ -1,6 +1,6 @@
 # Plan: offline dashboard for our energy community
 
-Status: **planned, not built yet.** Work happens on the branch `feature/offline-dashboard`, one commit per step (see [Steps](#steps)). Update this page when a step is done or a decision changes.
+Status: **built and merged into `master` (15.11.2026)**, steps 1–10 done; login and Kubernetes deployment (steps 11–12) are deferred. The work happened on `feature/offline-dashboard`, one commit per step (see [Steps](#steps)). What was actually built is described in [architecture.md](architecture.md); decisions made while building are in [decisions.md](decisions.md).
 
 ## Goal
 
@@ -32,7 +32,7 @@ A small, read-only web app that reads the data of our energy community (tenant `
 | Process and storage layout | **one process / container**: web UI + OctoMesh client + **SQLite cache file** (local volume now, 1 GiB PVC later in Kubernetes) | separate PostgreSQL; CronJob sync + web |
 | OctoMesh access | own tenant `eg-ttm`, client `eg-ttm-api` (`client_credentials`) | — |
 | Existing code | `EnergyManagementGeneral` (RabbitMQ) was copied from another project and is not needed for a read-only app. **Removed** in step 2 | keep and build on it |
-| Tests | xUnit; WireMock.Net as a fake OctoMesh; `WebApplicationFactory` for the app; bUnit for Razor components | — |
+| Tests | xUnit; WireMock.Net as a fake OctoMesh; `WebApplicationFactory` for the app; bUnit for Razor components; Playwright with the installed Edge for browser tests (added after a container bug, see [decisions.md](decisions.md)) | — |
 | Where it runs | **locally only**: `dotnet run` or `docker run`, bound to `localhost` | Kubernetes now (deferred) |
 | Dashboard login | **none for now**, out of scope until the system-wide authentication is decided | shared password; OIDC with OctoMesh users; Ingress basic auth |
 | Container registry | **none for now**, the image is built and run locally | infra CI/CD template; GitLab registry; GHCR |
@@ -46,7 +46,7 @@ The OctoMesh docs state that a day becomes final after its cut-off: the allocati
 - **Open days** (today, and yesterday before 06:00): always read live, with a short in-memory cache (default 60 s) only so that one page view doesn't fetch the same data twice.
 - The cache can be **cleared** from the status page and via configuration. This is needed after a simulation reset (`SimulationResetRequest`), which recomputes history. If the cache is disabled, the app is purely live.
 
-With `Cache:Enabled=false` the app keeps no data at all and needs no volume. The rest of the design stays the same.
+With `Data:CacheEnabled=false` the app keeps no data at all and needs no volume. The rest of the design stays the same.
 
 ## Architecture
 
@@ -122,11 +122,11 @@ Rules taken from the course pages and tutorials: always request attributes expli
 
 | Page | Shows |
 |---|---|
-| Overview | date range (default: last 30 frozen days); tiles: consumption (`1.9.0 G.01`), production (`2.9.0 G.01`), covered in the community (`G.03`), surplus (`P.01T`), coverage ratio D, surplus ratio U, net = Σ P.01T − Σ (consumption − G.03); daily chart of production vs consumption |
-| Day profile | one day as 15-minute curves: consumption, production, covered, surplus; DST days handled |
-| Metering points | table of all metering points (number, name, type, facility, customer, production type, capacity, partition factor, participation); detail view with daily values per register |
-| Data quality | per day: expected vs received slots, share of L1/L2/L3, gaps marked |
-| Status | OctoMesh reachable?, last error (no token), cache size and hit rate, version, configuration without secrets, "clear cache" button |
+| Overview | date range (default: last 30 frozen days); tiles: consumption (`1.9.0 G.01`), production (`2.9.0 G.01`), covered in the community (`G.03`), surplus (`P.01T`), coverage ratio D, surplus ratio U, net = Σ P.01T − Σ (consumption − G.03) (ratios and net only over allocated days); daily chart of consumption, production and covered |
+| Day profile | one day as 15-minute curves: consumption, production, covered; DST days handled; notes for days that are not frozen or not allocated |
+| Metering points | table of all metering points (number, name, type, facility, customer, size, partition factor, state, data source, registers) with type filter and search; detail view per metering point with the 15-minute values per register, counts per quality and gaps |
+| Data quality | per day: status badge, expected vs received values, L1/L2/L3 counts, registers with gaps |
+| Status | OctoMesh state with last success and last failure (no token), settings without the secret, cache entries/size/age, "clear cache" with confirmation |
 
 Each page shows whether its data is **live or from the cache**, and shows a readable error instead of a stack trace when OctoMesh is not reachable.
 
@@ -136,8 +136,8 @@ Each page shows whether its data is **live or from the cache**, and shows a read
 - **Logging:** only to **stdout**: JSON console formatter in the container, simple console locally. No log files. Never log tokens or secrets. Every OctoMesh error is logged with operation, HTTP status, GraphQL error code and trace ID.
 - **Health:** `/healthz` (process is alive), `/readyz` (configuration complete, SQLite usable). OctoMesh reachability is **not** part of readiness, so an identity outage does not take the pod out of the Service and cached days stay visible. OctoMesh status is shown on the status page and as a metric.
 - **Metrics:** OpenTelemetry (ASP.NET Core, HttpClient, runtime) and custom counters (OctoMesh requests/errors, cache hits/misses). OTLP export is switched on via `OTEL_EXPORTER_OTLP_ENDPOINT` once the infra team provides dash0. A `/metrics` endpoint is included for local checks.
-- **Resilience:** timeouts and retries for transient HTTP errors (`Microsoft.Extensions.Http.Resilience`), at most one concurrent token request.
-- **Time:** `TimeProvider` is injected everywhere, so tests can set "now". The Vienna time zone comes from the IANA ID `Europe/Vienna`, and the container image includes tzdata.
+- **Resilience:** timeouts and retries for transient HTTP errors (`Microsoft.Extensions.Http.Resilience`), at most one concurrent token request, and after a failed token request no new attempt for 10 s.
+- **Time:** `TimeProvider` is injected everywhere, so tests can set "now"; the app's date logic uses its own keyed clock so that a fake clock in tests does not stall HTTP retries. The Vienna time zone comes from the IANA ID `Europe/Vienna`, and the container image includes tzdata.
 
 ## Security
 
@@ -148,17 +148,19 @@ Each page shows whether its data is **live or from the cache**, and shows a read
 
 ## Testing strategy
 
-Every step comes with its tests. `dotnet test` runs everything except the live tests.
+Every step comes with its tests. `dotnet test` runs everything except the opt-in live and browser tests. How to run each kind: [testing.md](testing.md).
 
 | Level | What | Tools |
 |---|---|---|
 | Unit | Vienna day boundaries incl. 29.03.2026 (92 slots) and 25.10.2026 (100 slots); frozen-day rule around 06:00; key figures incl. division by zero; gap detection; GraphQL response parsing with **valid and invalid reference responses** (errors with HTTP 200, `data: null`, missing cells, unknown OBIS code, paging); token caching and refresh; required token parameters (`scope`, `acr_values`); "only queries" guard | xUnit |
 | Component | KPI tiles, tables, chart data, error and "cached" banners | bUnit |
 | Integration | whole app against a fake identity + GraphQL server: pages render with data; second request for a frozen day does not call OctoMesh, today's does; OctoMesh outage → readable error and log entry, `/readyz` stays green; logs appear on stdout as JSON and contain no secret; cache clear | `WebApplicationFactory`, WireMock.Net, SQLite temp file |
-| Container | image builds, starts as non-root, `/healthz` answers | script with `docker build` / `docker run` |
-| Live (manual, opt-in) | read master data and one day from `eg-ttm` | xUnit, trait `Category=Live`, skipped unless a secret is configured |
+| Process | the built app as its own process: stdout only JSON, nothing on stderr, no secret, exit code 1 without secret | `Process` + xUnit |
+| Browser (opt-in) | clicks and hover in a real browser: date presets, previous day, type filter, chart tooltip | Playwright with headless Edge, trait `Category=E2E` |
+| Container | image builds, starts as non-root with a read-only root filesystem, `/healthz`, `/readyz`, all page scripts load, JSON logs, no secret | `scripts/container-smoke-test.sh` |
+| Live (opt-in) | read master data and one day from `eg-ttm` | xUnit, trait `Category=Live`, skipped unless switched on |
 
-Coverage is measured with `Microsoft.Testing.Extensions.CodeCoverage` (`dotnet test --coverage`). Target: at least 80 % line coverage for `Core` and `OctoMesh`.
+Coverage is measured with `Microsoft.Testing.Extensions.CodeCoverage` (`dotnet test --coverage`). Target: at least 80 % line coverage for `Core` and `OctoMesh`. Reached (15.11.2026): Core 100 %, OctoMesh 98.4 %, Web 87.6 %.
 
 ## Steps
 
@@ -166,7 +168,7 @@ Each step ends with `dotnet build` and `dotnet test` green and is committed on `
 
 | # | Step | Result |
 |---|---|---|
-| 1 | Plan and application diagrams | this page, diagrams in the README |
+| 1 ✅ | Plan and application diagrams | this page, diagrams in the README |
 | 2 ✅ | Restructure the repo: remove `EnergyManagementGeneral`, new solution `EG-TTM.slnx` with `src/` and `tests/`, `global.json` (SDK 11, Microsoft.Testing.Platform), `Directory.Build.props` (nullable, warnings as errors), central package versions | app starts, smoke test green. Test projects are created together with their first tests |
 | 3 ✅ | Core: domain model, Vienna days, frozen rule, key figures, gaps | unit tests |
 | 4 ✅ | OctoMesh: token and GraphQL client; **spike against `eg-ttm`** to confirm type names, archive IDs and column names; reference responses | unit tests, opt-in live tests |
@@ -175,7 +177,7 @@ Each step ends with `dotnet build` and `dotnet test` green and is committed on `
 | 7 ✅ | Web host: configuration validation, stdout logging, health/readiness, metrics | integration tests, process test of the real app (stdout JSON, exit code) |
 | 8 ✅ | Dashboard pages and charts | bUnit component and page tests, HTTP page tests against the fake OctoMesh |
 | 9 ✅ | Dockerfile, `.dockerignore`, container smoke test, "run locally" doc | image runs locally on `127.0.0.1:8080`; `scripts/container-smoke-test.sh` passes |
-| 10 | Merge request into `master` | review |
+| 10 ✅ | Merge into `master` | merged on 15.11.2026 with a merge commit (`598e4ec`), directly instead of a GitLab merge request (see decisions.md #19). Afterwards fixed: the container image served the pages without `blazor.web.js` (not interactive); browser tests and an asset check in the smoke test were added |
 
 Deferred until authentication is decided (then planned again in detail):
 
@@ -186,8 +188,9 @@ Deferred until authentication is decided (then planned again in detail):
 
 Tasks that need you (because they involve your credentials):
 - step 4 ✅: store the client secret locally with `dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web` (stored outside the repo), so the live test and `dotnet run` work
-- step 9: to run the container against the real tenant, set `OctoMesh__ClientSecret` in your own shell and pass it with `docker run -e OctoMesh__ClientSecret …` (no value on the command line)
+- step 9 ✅: to run the container against the real tenant, set `OctoMesh__ClientSecret` in your own shell and pass it with `docker run -e OctoMesh__ClientSecret …` (no value on the command line)
 
 ## Open questions
 
-1. **Before deployment (deferred):** how authentication works in the system; which registry the image goes to; is our namespace `grp-eg-ttm` and the host `eg-ttm-dashboard.machasing.com`?
+1. **Before deployment (deferred):** how authentication works in the system; which registry the image goes to; is our namespace `grp-eg-ttm` and the host `eg-ttm-dashboard.machasing.com`? Requirements for the deployment are collected in [architecture.md](architecture.md#deployment-planned).
+2. **Missing D+1 allocation:** the tenant had no allocation values for 11.–14.11.2026 although those days were past the cut-off. Ask the course staff if it persists (the dashboard shows those days as "gaps").
