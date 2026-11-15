@@ -1,6 +1,6 @@
 # Operations: offline dashboard
 
-How to run, configure and observe the dashboard (`src/EgDashboard.Web`). For now it runs **only locally**; Kubernetes follows once authentication is decided (see [offline-dashboard-plan.md](offline-dashboard-plan.md) and the deployment requirements in [architecture.md](architecture.md#deployment-planned)). Tests: [testing.md](testing.md).
+How to run, configure and observe the dashboard (`src/EgDashboard.Web`). For now it runs **only locally** (also in a local kind cluster); the lab Kubernetes cluster follows once authentication is decided (see [offline-dashboard-plan.md](offline-dashboard-plan.md) and the deployment requirements in [architecture.md](architecture.md#deployment-planned)). Tests: [testing.md](testing.md).
 
 ## Prerequisites
 
@@ -31,8 +31,9 @@ docker build -f src/EgDashboard.Web/Dockerfile -t eg-ttm-dashboard:local .
 The secret is never in the image. Set it in your own shell (it stays out of the command line and the shell history if you type it at a prompt), then pass the variable by name:
 
 ```
-# PowerShell
-$env:OctoMesh__ClientSecret = Read-Host -MaskInput "client secret"
+# PowerShell (5.1 and 7; -MaskInput exists only in 7 and 5.1 would echo the secret)
+$s = Read-Host -AsSecureString "client secret"
+$env:OctoMesh__ClientSecret = [System.Net.NetworkCredential]::new('', $s).Password
 # Git Bash
 read -rs -p "client secret: " OctoMesh__ClientSecret && export OctoMesh__ClientSecret
 
@@ -46,6 +47,35 @@ The image (`src/EgDashboard.Web/Dockerfile`): multi-stage build with the .NET 11
 At start the container logs two Data Protection warnings (keys stored in the container, not encrypted). They are harmless locally: the keys only protect Blazor circuits and antiforgery tokens, and a restarted container just means the browser reconnects. See the deployment notes in [architecture.md](architecture.md#deployment-planned) for Kubernetes.
 
 **Check the image** without real credentials: `bash scripts/container-smoke-test.sh` (what it checks: [testing.md](testing.md#opt-in-tests)). After rebuilding the image, stop a running old container first and reload the browser page (Ctrl+F5).
+
+## Run in local Kubernetes (kind)
+
+A rehearsal of the later deployment in a Kubernetes cluster running in Docker on your own machine. Step-by-step commands: [README](../README.md#run-in-local-kubernetes-kind). Extra tool: [kind](https://kind.sigs.k8s.io/) (`kind version`; tried with v0.33.0, node image Kubernetes v1.37).
+
+| File in `kind/` | What it is |
+|---|---|
+| `cluster.yaml` | kind cluster with one node (`kind create cluster --name eg-ttm --config kind/cluster.yaml`) |
+| `kustomization.yaml` | applies everything below into namespace `grp-eg-ttm`: `kubectl apply -k kind/` |
+| `namespace.yaml` | namespace `grp-eg-ttm` with the lab cluster's quota and PodSecurity labels (`enforce: baseline`, `warn: restricted`); only for kind, the lab namespace already exists |
+| `configmap.yaml` | the non-secret settings as environment variables (`OctoMesh__*`, `Data__CachePath=/data/…`) |
+| `pvc.yaml` | 1 GiB `ReadWriteOnce` volume for the SQLite cache, default StorageClass (`standard` in kind, `local-path` in the lab) |
+| `deployment.yaml` | one replica, strategy `Recreate`, image `eg-ttm-dashboard:local` (`IfNotPresent`), UID 1654, read-only root filesystem with `emptyDir` `/tmp`, no capabilities, no service account token; requests 100m/256Mi, limits 500m/512Mi; startup and liveness probe `/healthz`, readiness `/readyz` |
+| `service.yaml` | `ClusterIP` `eg-ttm-dashboard`, port 80 → 8080 |
+
+- **Secret:** `eg-ttm-dashboard` with the key `OctoMesh__ClientSecret`, created by hand with `kubectl create secret generic …` and never stored as a file. Without it the pod stays in `CreateContainerConfigError`; create it and the pod starts by itself.
+- **Image:** there is no registry; `kind load docker-image eg-ttm-dashboard:local --name eg-ttm` copies the local image onto the node. After a rebuild: load again, then `kubectl rollout restart deploy/eg-ttm-dashboard`.
+- **Access:** no Ingress and no NodePort (no login yet). `kubectl port-forward svc/eg-ttm-dashboard 8080:80` listens on `localhost` only.
+- The pod meets PodSecurity `restricted`, so applying gives no warnings. The cache survives pod restarts (PVC) but not `kind delete cluster`.
+
+| Symptom | Cause / fix |
+|---|---|
+| `CreateContainerConfigError`, `secret "eg-ttm-dashboard" not found` | create the secret (in namespace `grp-eg-ttm`) |
+| `CrashLoopBackOff`, log `The ClientSecret field is required` | the secret exists but is empty. Typical in PowerShell: `"$OctoMesh__ClientSecret"` is an unset PowerShell variable, the environment variable is `"$env:OctoMesh__ClientSecret"`. Create the secret again (the README's command replaces it), then `kubectl rollout restart deploy/eg-ttm-dashboard` |
+| `secrets "eg-ttm-dashboard" already exists` | plain `kubectl create secret` does not overwrite; use the README's form with `--dry-run=client -o yaml \| kubectl apply -f -` |
+| PowerShell prompt shows `-MaskInput client secret:` and the typed secret is visible | Windows PowerShell 5.1 has no `-MaskInput`; use `Read-Host -AsSecureString` as shown above |
+| `ErrImagePull` / `ImagePullBackOff` for `eg-ttm-dashboard:local` | image not loaded into this cluster: `kind load docker-image …` (with `--name eg-ttm`) |
+| `exceeded quota` / `must specify limits` | every container needs `resources.limits`, as in the lab cluster |
+| `kind` not found right after installing it | open a new terminal (winget changes `PATH` only for new shells) |
 
 ## Configuration
 

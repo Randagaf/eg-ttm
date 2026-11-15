@@ -16,6 +16,7 @@ Infos/
 Backup/
 tests/
 docu/
+kind/
 *.md
 *.exe
 UpgradeLog.htm

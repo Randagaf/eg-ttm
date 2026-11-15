@@ -92,7 +92,7 @@ The app's date logic uses its own clock registration (keyed `TimeProvider` `dash
 
 ## Deployment (planned)
 
-Container image deployed to our team namespace on the cluster `cloud-lab` (presumably `grp-eg-ttm`, to be confirmed). Lab rules are collected in [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab). For the dashboard this means:
+Container image deployed to our team namespace on the cluster `cloud-lab` (presumably `grp-eg-ttm`, to be confirmed). Lab rules are collected in [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab). The manifests in `kind/` already follow the points below except the Ingress and dash0; they run in a local kind cluster ([operations.md](operations.md#run-in-local-kubernetes-kind)) and are the starting point for the lab cluster. For the dashboard this means:
 
 - **Only with a login.** An Ingress is reachable from the internet, and the dashboard shows personal data (15-minute values per metering point).
 - Ingress host following the scheme `<gruppe>-<dienst>.machasing.com`, e.g. `eg-ttm-dashboard.machasing.com`; HTTPS comes from the wildcard certificate (no `tls:` block).
