@@ -4,7 +4,7 @@ Semester project for the course *Verteilte Systeme und Cloud-Technologien* (FH, 
 
 We build and run our own **energy community**. It manages its metering points and meter readings, works out how much energy it will have spare or need the next day, uses a forecast service, and reports that amount to a trading platform.
 
-> **Status:** early setup, no runnable service yet. Next step: an offline dashboard for our community, see [Application diagrams](#application-diagrams) and the [plan](docu/offline-dashboard-plan.md).
+> **Status:** the **offline dashboard** (read-only, runs locally) is built and merged. The rest of the EG service is planned; next milestone: the daily-totals interface for AIT (M2, 20.11.2026). See [Application diagrams](#application-diagrams).
 
 ## What the application does
 
@@ -42,9 +42,9 @@ There is at most one position per day. It can be changed until the market closes
 
 ## Application diagrams
 
-Our community is the tenant **`eg-ttm`** on the lab platform OctoMesh. Our own services run in the Kubernetes namespace `grp-eg-ttm`.
+Our community is the tenant **`eg-ttm`** on the lab platform OctoMesh. Our own services will run in our Kubernetes namespace (presumably `grp-eg-ttm`).
 
-### Planned now: offline dashboard
+### Now: offline dashboard (built)
 
 A read-only web app. It reads the data of our community from OctoMesh GraphQL, works out daily balances, key figures and data quality, and shows them. "Offline" means it is not connected to the forecast service or the trading platforms yet. Days that can no longer change are cached. For now it runs **only locally** (`dotnet run` or `docker run`) and has no login. It goes to Kubernetes once the system's authentication is decided. Details: [docu/offline-dashboard-plan.md](docu/offline-dashboard-plan.md).
 
@@ -124,7 +124,9 @@ flowchart LR
 ## Technology
 
 - **C# / .NET 11**, developed in **JetBrains Rider**
-- shipped as a container and deployed to **Kubernetes** (the FH cluster "cloud-lab", our team's namespace `grp-<gruppe>`)
+- **Blazor Server** dashboard, **SQLite** cache, **OpenTelemetry** metrics, logs as JSON on stdout
+- tests: xUnit v3, bUnit, WireMock.Net, Playwright
+- shipped as a container (Ubuntu chiseled, non-root); deployment to **Kubernetes** (FH cluster "cloud-lab") follows once authentication is decided
 - lab platform: **OctoMesh**. Using it in our app is optional, but the shared data contract is mandatory.
 
 ## Getting started
@@ -162,13 +164,23 @@ Read-only live tests against the real tenant run only on request (they use the s
 EG_LIVE_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Category=Live"
 ```
 
-In PowerShell set the variable first: `$env:EG_LIVE_TESTS = "1"`.
+In PowerShell set the variable first: `$env:EG_LIVE_TESTS = "1"`. Browser tests work the same way with `EG_E2E_TESTS=1` and `Category=E2E` (they need Microsoft Edge). All kinds of tests: [docu/testing.md](docu/testing.md).
 
 Pages: overview (daily totals, key figures), day profile, metering points, data quality, status. Health, metrics, logs and all settings: [docu/operations.md](docu/operations.md).
 
 ## Documentation
 
-All further documentation goes in [`docu/`](docu/): architecture, operations, interface and data contracts, data model, and decisions.
+All further documentation is in [`docu/`](docu/):
+
+| Page | Content |
+|---|---|
+| [architecture.md](docu/architecture.md) | system context, what is built (projects, domain model, pages, cache), deployment requirements |
+| [operations.md](docu/operations.md) | prerequisites, run locally / as a container, configuration keys, endpoints, logs, metrics, troubleshooting |
+| [testing.md](docu/testing.md) | test projects, opt-in live / browser / container tests, test doubles, pitfalls |
+| [data-contract.md](docu/data-contract.md) | trade contract, AIT interface, OctoMesh adapter and GraphQL as we found it |
+| [lab-platform.md](docu/lab-platform.md) | our tenant and its data, schedules, cluster rules, course timeline |
+| [decisions.md](docu/decisions.md) | decisions and their reasons |
+| [offline-dashboard-plan.md](docu/offline-dashboard-plan.md) | the plan of the offline dashboard and its steps |
 
 The original course material (slides and handouts, in German) is in [`Infos/`](Infos/).
 
@@ -176,8 +188,10 @@ The original course material (slides and handouts, in German) is in [`Infos/`](I
 
 - Course repository (team pages, schedule, data contract): https://github.com/fhgerald/vsct-lab-studierende
 - OctoMesh tutorials: https://docs.meshmakers.cloud
-- Energy community app: `https://energy-community.machasing.com/<tenant>`
+- Our community in the EC app: https://energy-community.machasing.com/eg-ttm
+- Refinery Studio: https://studio.machasing.com/eg-ttm
+- GraphQL playground: https://assets.machasing.com/tenants/eg-ttm/graphql/playground
 
 ## Security
 
-Never commit passwords, tokens or other secrets. They belong in Kubernetes Secrets or local configuration. Each community may only access its own data.
+Never commit passwords, tokens, client secrets or kubeconfig files. They belong in user-secrets, environment variables or Kubernetes Secrets. Each community may only access its own data. The dashboard has no login yet and shows per-meter data, so it must only be reachable on your own machine (`localhost` / `-p 127.0.0.1:…`).
