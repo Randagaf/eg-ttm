@@ -6,6 +6,19 @@ We build and run our own **energy community**. It manages its metering points an
 
 > **Status:** the **offline dashboard** (read-only, runs locally) is built and merged. The rest of the EG service is planned; next milestone: the daily-totals interface for AIT (M2, 20.11.2026). See [Application diagrams](#application-diagrams).
 
+## Contents
+
+- [What the application does](#what-the-application-does)
+  - [How the daily position is calculated](#how-the-daily-position-is-calculated)
+- [Application diagrams](#application-diagrams)
+  - [Now: offline dashboard (built)](#now-offline-dashboard-built)
+  - [Final application: energy community service](#final-application-energy-community-service)
+- [Technology](#technology)
+- [Getting started](#getting-started)
+- [Documentation](#documentation)
+- [Useful links](#useful-links)
+- [Security](#security)
+
 ## What the application does
 
 **Inside the community**
