@@ -16,6 +16,7 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `src/EgDashboard.OctoMesh/` | Read-only OctoMesh client (token, GraphQL) |
 | `src/EgDashboard.Web/` | Blazor Server dashboard (the runnable app) |
 | `tests/Directory.Build.props` | Shared test settings: xUnit v3 (test projects are executables), code coverage, `using Xunit` |
+| `tests/EgDashboard.Core.Tests/` | Unit tests for Core |
 | `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` |
 | `docu/` | Project documentation, see Documentation |
 | `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule |

@@ -35,7 +35,24 @@ A standalone, read-only dashboard that reads our tenant `eg-ttm` via OctoMesh Gr
 
 ## What exists today
 
-The code skeleton of the offline dashboard (step 2 of the plan): solution `EG-TTM.slnx` with `src/EgDashboard.Core`, `src/EgDashboard.OctoMesh`, `src/EgDashboard.Web` (Blazor Server, starts and serves an empty page) and `tests/EgDashboard.IntegrationTests`. The RabbitMQ library `EnergyManagementGeneral`, copied from an earlier project, was removed: the dashboard reads OctoMesh directly and needs no message broker.
+The offline dashboard is being built step by step (see the plan). Solution `EG-TTM.slnx`:
+
+| Project | State |
+|---|---|
+| `src/EgDashboard.Core` | domain model and analysis, done (see below) |
+| `src/EgDashboard.OctoMesh` | empty |
+| `src/EgDashboard.Web` | Blazor Server skeleton, starts and serves an empty page |
+
+### Domain model (`EgDashboard.Core`)
+
+| Type | Meaning |
+|---|---|
+| `CommunityCalendar` | community days in Europe/Vienna as UTC ranges (92/96/100 slots), slot starts, **frozen rule**: day d is final from d+1 at the cut-off (default 06:00 local) |
+| `ObisCodes` | the registers `1-1:1.9.0 G.01`, `1-1:2.9.0 G.01`, `G.02`, `G.03`, `G.01T`, `P.01T` with labels |
+| `MeteringPoint`, `RegisterAnchor` | master data of a consumer/producer and its anchor per register (`Basic.Energy/EnergyMeasurement`) |
+| `DailyBalance`, `BalanceSummary` | community totals per register and day; shortfall = consumption − G.03, net = P.01T − shortfall (offer/demand/zero), coverage ratio D = G.03 / consumption, surplus ratio U = P.01T / G.01T. Ratios over several days come from the sums |
+| `DayProfile` | all 15-minute slots of a day with community totals per register |
+| `DataQuality`, `RegisterQuality`, `DayQuality`, `GapFinder` | L1/L2/L3 counts against expected values (slots × anchors), level complete / estimated / gaps / no data, missing slots merged into gaps | The RabbitMQ library `EnergyManagementGeneral`, copied from an earlier project, was removed: the dashboard reads OctoMesh directly and needs no message broker.
 
 ## Deployment (planned)
 

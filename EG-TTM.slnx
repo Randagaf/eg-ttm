@@ -5,6 +5,7 @@
     <Project Path="src/EgDashboard.Web/EgDashboard.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/EgDashboard.Core.Tests/EgDashboard.Core.Tests.csproj" />
     <Project Path="tests/EgDashboard.IntegrationTests/EgDashboard.IntegrationTests.csproj" />
   </Folder>
 </Solution>

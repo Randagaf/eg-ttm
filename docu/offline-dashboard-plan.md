@@ -168,7 +168,7 @@ Each step ends with `dotnet build` and `dotnet test` green and is committed on `
 |---|---|---|
 | 1 | Plan and application diagrams | this page, diagrams in the README |
 | 2 ✅ | Restructure the repo: remove `EnergyManagementGeneral`, new solution `EG-TTM.slnx` with `src/` and `tests/`, `global.json` (SDK 11, Microsoft.Testing.Platform), `Directory.Build.props` (nullable, warnings as errors), central package versions | app starts, smoke test green. Test projects are created together with their first tests |
-| 3 | Core: domain model, Vienna days, frozen rule, key figures, gaps | unit tests |
+| 3 ✅ | Core: domain model, Vienna days, frozen rule, key figures, gaps | unit tests |
 | 4 | OctoMesh: token and GraphQL client; **spike against `eg-ttm`** to confirm type names, archive IDs and column names; record anonymised reference responses | unit tests, live test |
 | 5 | Queries and mapping: master data, daily sums, day profile, metering point values, data quality | unit tests on reference responses |
 | 6 | `EnergyDataService` with read-through and SQLite cache | unit + integration tests |
