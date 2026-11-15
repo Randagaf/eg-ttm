@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 
 namespace EgDashboard.IntegrationTests;
@@ -33,14 +35,19 @@ public class AppStartupTests(DashboardFactory factory) : IClassFixture<Dashboard
     }
 
     [Fact]
-    public void App_does_not_start_without_client_secret()
+    public void App_does_not_start_without_client_secret_and_says_why()
     {
+        var logs = new FakeLogCollector();
         using var noSecret = new DashboardFactory().WithWebHostBuilder(b =>
-            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { ["OctoMesh:ClientSecret"] = "" })));
+        {
+            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { ["OctoMesh:ClientSecret"] = "" }));
+            b.ConfigureLogging(l => l.AddProvider(new FakeLoggerProvider(logs)));
+        });
 
-        var ex = Assert.ThrowsAny<Exception>(() => noSecret.CreateClient());
+        Assert.ThrowsAny<Exception>(() => noSecret.CreateClient());
 
-        var validation = Assert.IsType<OptionsValidationException>(ex is AggregateException agg ? agg.InnerException : ex);
-        Assert.Contains("ClientSecret", validation.Message);
+        var critical = Assert.Single(logs.GetSnapshot(), r => r.Level == LogLevel.Critical);
+        Assert.Contains("Invalid configuration", critical.Message);
+        Assert.Contains("ClientSecret", critical.Message);
     }
 }

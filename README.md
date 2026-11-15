@@ -155,6 +155,8 @@ EG_LIVE_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filte
 
 In PowerShell set the variable first: `$env:EG_LIVE_TESTS = "1"`.
 
+Health, metrics, logs and all settings: [docu/operations.md](docu/operations.md).
+
 ## Documentation
 
 All further documentation goes in [`docu/`](docu/): architecture, operations, interface and data contracts, data model, and decisions.

@@ -52,6 +52,7 @@ The shared Rider config under `.idea/.idea.EG-TTM/.idea/` is committed on purpos
 ## Documentation
 
 - `README.md` (repo root) is the human-readable overview. Keep it short and current.
+- `docu/operations.md` is the operations page of the dashboard (run, configuration keys, endpoints, logs, metrics, troubleshooting): update it when a setting, endpoint, log or metric changes.
 - **All other documentation goes in `docu/`**: architecture, operations/deployment, API and data contracts, data model, decisions. Don't create doc files anywhere else.
 - **Keep docs up to date in the same change as the code.** When a change affects behaviour, interfaces, the data contract, the data model, deployment or commands, update the matching file in `docu/` (and the README or this file if they are affected). Remove documentation that no longer applies instead of leaving it stale.
 - `Infos/` is read-only course material. Don't edit it or add to it.

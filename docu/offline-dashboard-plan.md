@@ -172,7 +172,7 @@ Each step ends with `dotnet build` and `dotnet test` green and is committed on `
 | 4 ✅ | OctoMesh: token and GraphQL client; **spike against `eg-ttm`** to confirm type names, archive IDs and column names; reference responses | unit tests, opt-in live tests |
 | 5 ✅ | Queries and mapping: master data, daily sums, day profile, metering point values, data quality | unit tests on reference responses, live test |
 | 6 ✅ | `EnergyDataService` with read-through and SQLite cache | unit + integration tests (fake OctoMesh with WireMock.Net) |
-| 7 | Web host: configuration validation, stdout logging, health/readiness, metrics | integration tests |
+| 7 ✅ | Web host: configuration validation, stdout logging, health/readiness, metrics | integration tests, process test of the real app (stdout JSON, exit code) |
 | 8 | Dashboard pages and charts | bUnit + integration tests |
 | 9 | Dockerfile, `.dockerignore`, container smoke test, "run locally" doc | image runs locally on `127.0.0.1:8080` |
 | 10 | Merge request into `master` | review |

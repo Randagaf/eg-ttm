@@ -1,8 +1,13 @@
 using EgDashboard.OctoMesh;
-using EgDashboard.Web.Data;
 using EgDashboard.Web.Components;
+using EgDashboard.Web.Data;
+using EgDashboard.Web.Hosting;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// All logs go to stdout (JSON lines; readable single lines in Development).
+builder.AddStdoutLogging();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -14,6 +19,9 @@ builder.Services.AddOctoMesh(builder.Configuration);
 
 // Read-through layer: frozen, complete days are kept in a local SQLite file (section "Data").
 builder.Services.AddDashboardData(builder.Configuration);
+
+builder.Services.AddDashboardHealthChecks();
+builder.Services.AddDashboardTelemetry(builder.Configuration);
 
 var app = builder.Build();
 
@@ -27,11 +35,31 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 // (see docu/offline-dashboard-plan.md). TLS comes with the Kubernetes Ingress later.
 app.UseAntiforgery();
 
+app.MapOperationsEndpoints();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-app.Run();
+try
+{
+    await app.RunAsync();
+    return 0;
+}
+catch (Exception ex) when (ValidationFailures(ex) is { Count: > 0 } failures)
+{
+    // Missing or invalid settings (e.g. no client secret): one clear log line on stdout, exit code 1.
+    app.Logger.LogCritical("Invalid configuration, the dashboard does not start: {Failures}", string.Join("; ", failures));
+    await app.DisposeAsync(); // flushes the console logger
+    return 1;
+}
+
+// Validation errors arrive alone or, at host start, wrapped in an AggregateException.
+static List<string> ValidationFailures(Exception ex) => ex switch
+{
+    OptionsValidationException validation => [.. validation.Failures],
+    AggregateException aggregate => [.. aggregate.Flatten().InnerExceptions.OfType<OptionsValidationException>().SelectMany(v => v.Failures).Distinct()],
+    _ => [],
+};
 
 /// <summary>Entry point; public so that integration tests can use <c>WebApplicationFactory&lt;Program&gt;</c>.</summary>
 public partial class Program;

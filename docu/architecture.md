@@ -41,7 +41,7 @@ The offline dashboard is being built step by step (see the plan). Solution `EG-T
 |---|---|
 | `src/EgDashboard.Core` | domain model and analysis, done (see below) |
 | `src/EgDashboard.OctoMesh` | token client (`client_credentials`, cached, one request at a time) and read-only GraphQL client (errors despite HTTP 200, one retry with a new token on 401, `mutation`/`subscription` refused); `AddOctoMesh` binds the `OctoMesh` section and validates it at start-up. `OctoMeshEnergyDataSource` implements `IEnergyDataSource` with the queries in `Queries.cs` (master data, daily sums, day profile, quality counts, values of one metering point), paging with a guard against cursors that do not advance |
-| `src/EgDashboard.Web` | Blazor Server skeleton (empty page so far); OctoMesh client registered (no start without client secret); read-through layer in `Data/` (see below) |
+| `src/EgDashboard.Web` | Blazor Server skeleton (empty page so far); OctoMesh client registered (no start without client secret); read-through layer in `Data/` (see below); stdout logging, `/healthz`, `/readyz`, `/health`, `/metrics` in `Hosting/` ([operations.md](operations.md)) |
 
 ### Domain model (`EgDashboard.Core`)
 
