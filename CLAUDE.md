@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. Current work: the offline dashboard (`docu/offline-dashboard-plan.md`), built step by step on `feature/offline-dashboard`.
+The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. The **offline dashboard** (`docu/offline-dashboard-plan.md`) is built and merged into `master` (15.11.2026); login and Kubernetes deployment wait until the system-wide authentication is decided. Next course milestone: M2 (20.11.), the role-protected daily-totals interface for AIT (`docu/data-contract.md` § 2).
 
 | Path | What it is |
 |---|---|
@@ -18,8 +18,8 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `tests/Directory.Build.props` | Shared test settings: xUnit v3 (test projects are executables), code coverage, `using Xunit` |
 | `tests/EgDashboard.Core.Tests/` | Unit tests for Core |
 | `tests/EgDashboard.OctoMesh.Tests/` | Unit tests for the OctoMesh client; reference responses in `Fixtures/` |
-| `tests/EgDashboard.Web.Tests/` | Unit tests for the Web project (cache, read-through service; bUnit later) |
-| `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` |
+| `tests/EgDashboard.Web.Tests/` | Unit tests for the Web project: cache, read-through service, bUnit component and page tests |
+| `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` against `FakeOctoMesh` (WireMock.Net); process tests of the built app; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
 | `src/EgDashboard.Web/Dockerfile` | Container image of the dashboard (build context = repo root) |
 | `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |
 | `scripts/container-smoke-test.sh` | Builds the image and checks it (non-root, read-only, health, JSON logs, no secret) |
@@ -47,7 +47,7 @@ The client secret lives in .NET user-secrets (`UserSecretsId` `eg-ttm-dashboard`
 
 Test conventions: one test project per `src` project (`tests/<Project>.Tests`) plus `tests/EgDashboard.IntegrationTests`. Create a test project only together with its first tests: under Microsoft.Testing.Platform a test project without tests fails `dotnet test` (exit code 8). Use `TestContext.Current.CancellationToken` for async calls in tests (xUnit v3 analyzers require it).
 
-OctoMesh pitfalls we hit (details in `docu/data-contract.md` § 5): query fields are singular (`energyCommunityConsumer`), associations need `ckTypeIds`, row paging needs a `sortOrder` on `window_start` + `rtId`, the rollup archives are unreliable (use `ec…a01`), validation errors come as HTTP 400 with `errors`.
+OctoMesh pitfalls we hit (details in `docu/data-contract.md` § 4): query fields are singular (`energyCommunityConsumer`), associations need `ckTypeIds`, row paging needs a `sortOrder` on `window_start` + `rtId`, the rollup archives are unreliable (use `ec…a01`), validation errors come as HTTP 400 with `errors`.
 
 Blazor/UI pitfalls: inside Razor code blocks `<text>` is a Razor keyword, so wrap SVG `<text>` in a `<g>`; string component parameters need `@` (`Message="@_message"`); bUnit 2 uses `BunitContext` and `Render<T>()` (`Xunit.TestContext` must be qualified there). Charts follow the dataviz skill (palette validated with `node .../validate_palette.js`); check the rendered pages with headless Edge screenshots (`msedge --headless=new --screenshot=...`).
 
@@ -69,11 +69,12 @@ The shared Rider config under `.idea/.idea.EG-TTM/.idea/` is committed on purpos
 
 - `README.md` (repo root) is the human-readable overview. Keep it short and current.
 - `docu/operations.md` is the operations page of the dashboard (run, configuration keys, endpoints, logs, metrics, troubleshooting): update it when a setting, endpoint, log or metric changes.
+- `docu/testing.md` (how to test, opt-in tests, pitfalls), `docu/decisions.md` (decision log: add an entry for every decision with its reason), `docu/lab-platform.md` (tenant, data situation, cluster rules, course timeline for humans), `docu/architecture.md`, `docu/data-contract.md`, `docu/offline-dashboard-plan.md`.
 - **All other documentation goes in `docu/`**: architecture, operations/deployment, API and data contracts, data model, decisions. Don't create doc files anywhere else.
 - **Keep docs up to date in the same change as the code.** When a change affects behaviour, interfaces, the data contract, the data model, deployment or commands, update the matching file in `docu/` (and the README or this file if they are affected). Remove documentation that no longer applies instead of leaving it stale.
-- `Infos/` is read-only course material. Don't edit it or add to it.
+- `Infos/` is read-only course material. Don't edit it or add to it. **Never modify, update, stage or commit anything in `Infos/ExampleProject`** (the submodule); the user's local changes there stay as they are and are not mentioned in reports.
 
-The course repo (github.com/fhgerald/vsct-lab-studierende) is checked out as a git submodule at `Infos/ExampleProject` (after cloning: `git submodule update --init`; to get the latest course material: `git submodule update --remote Infos/ExampleProject`). It's German Markdown and can be read directly. Most relevant for us: `docs/08-team-energiegemeinschaft.md` (our assignment and milestones), `docs/10-team-handelsplattform.md` § "Datenvertrag Handel" (shared trade data contract), `docs/05-eigene-zaehler.md` (adapter routes), `docs/06-stammdaten-import.md` with `scripts/import-stammdaten.py` and `templates/stammdaten/*.csv` (master data import), `docs/11-fallen-und-hilfe.md` (known pitfalls). Read-only like the rest of `Infos/`. Its pages are drafts, so check for updates before relying on details.
+The course repo (github.com/fhgerald/vsct-lab-studierende) is checked out as a git submodule at `Infos/ExampleProject`. Updating it (`git submodule update --init` / `--remote`) is the user's job, never Claude's. It's German Markdown and can be read directly. Most relevant for us: `docs/08-team-energiegemeinschaft.md` (our assignment and milestones), `docs/10-team-handelsplattform.md` § "Datenvertrag Handel" (shared trade data contract), `docs/05-eigene-zaehler.md` (adapter routes), `docs/06-stammdaten-import.md` with `scripts/import-stammdaten.py` and `templates/stammdaten/*.csv` (master data import), `docs/11-fallen-und-hilfe.md` (known pitfalls). Read-only like the rest of `Infos/`. Its pages are drafts, so check for updates before relying on details.
 
 ## Credentials — important
 
@@ -118,10 +119,10 @@ Containerised app deployed to Kubernetes, persistent storage, documented API, he
 
 - The lab runs on **OctoMesh** (Identity/OIDC, Asset Repository with GraphQL, Communication Controller with pipelines and adapters, Refinery Studio, MCP server). Storage: MongoDB (master data, one DB per tenant), CrateDB (time series), RabbitMQ. **Using OctoMesh is optional.** The shared data contract is mandatory. Docs: docs.meshmakers.cloud
 - **Our tenant is `eg-ttm`** (team TTM): EC app `energy-community.machasing.com/eg-ttm`, Studio `studio.machasing.com/eg-ttm`, GraphQL `assets.machasing.com/tenants/eg-ttm/GraphQL` (playground `…/graphql/playground`), token `connect.machasing.com/connect/token`. Service client `eg-ttm-api` (`client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`) with roles `StreamDataReader`, `EnergyCommunityReporting`, `EnergyCommunityManagement`. The client ID is not secret. The client secret is, and never goes into the repo.
-- Current work: the offline dashboard, see `docu/offline-dashboard-plan.md` (branch `feature/offline-dashboard`).
+- Our preset is `landwirtschaft` (25 consumers, 6 × PV 30 kWp, all simulated). On 15.11.2026 the D+1 allocation was missing for 11.–14.11. and `connect.machasing.com` briefly answered 503. Details and the cluster rules from the infra onboarding (kubeconfig, ingress host scheme, public ingress, `local-path` PVCs, PodSecurity `baseline`): `docu/lab-platform.md`.
 - Each EG is its own tenant, a child of `energy-community-management`. Lab tenants for reference: `eg-lehrende` (surplus, preset pv-dorf) and `eg-urstein` (buyer, legacy). EC app: `energy-community.machasing.com/<tenant>`. Adapter: `adapter-<tenant>.machasing.com/<tenant>/<route>`.
 - Adapter API: token via `client_credentials`, scope `octo_api`, `acr_values tenant:<tenant>` (missing scope or tenant gives 401). Routes for the `MeterReporter` role: `POST /registerMeteringPoint`, `POST /meterReadings` (values `{from, to, kWh}` in UTC), `POST /communityBalance` (preliminary, writes nothing, about 1 min lag). `/manualMeteringEntry` needs `EnergyCommunityManagement`.
 - Own meter numbers: 33 characters in the reserved range `AT009998...`, direction `consumption` or `production`.
 - Schedules: simulation 04:30 UTC (previous day), distribution 20:00 UTC. Reporting deadline is 06:00 Vienna time on the following day. Values for days past the deadline are rejected.
 - OBIS registers: `1-1:1.9.0 G.01` consumption measured, `1-1:2.9.0 G.01` production measured, `G.01T` production contributed, `G.03` used within the community, `P.01T` surplus. Utilisation = G.03 / G.01T; coverage = G.03 / consumption G.01. The EC app's "Verbrauch" tile shows G.03, not total consumption.
-- Team Kubernetes namespace `grp-<gruppe>`: quota 4 CPU, 8 GB RAM, 20 GB storage, 30 pods, 1 LoadBalancer. **Every pod needs `resources.limits`.** An Ingress without its own `tls:` block gets HTTPS automatically. Only port 443 is reachable from the FH network.
+- Team Kubernetes namespace `grp-<gruppe>`: quota 4 CPU, 8 GB RAM, 20 GB storage, 30 pods, 1 LoadBalancer. **Every pod needs `resources.limits`.** An Ingress without its own `tls:` block gets HTTPS automatically. Only port 443 is reachable from the FH network, but an Ingress is reachable **from the internet**: nothing without a login goes behind one.

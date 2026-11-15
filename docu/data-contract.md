@@ -6,9 +6,9 @@ All interfaces leaving the EG are versioned. Field names and formats below are *
 
 - Energy in **kWh**, power in **kW**, prices in **EUR/kWh**.
 - Timestamps in **UTC** (ISO 8601). Delivery days and deadlines are interpreted in **Europe/Vienna** time.
-- Intervals are 15 minutes and must have an unambiguous start, end and timezone.
+- Intervals are 15 minutes and must have an unambiguous start, end and timezone. A community day starts at midnight Vienna (22:00 UTC in summer, 23:00 UTC in winter) and has 92, 96 or 100 quarter hours.
 - Every message carries a schema version.
-- Only aggregated community data leaves the EG, never per-meter data.
+- Only aggregated community data leaves the EG, never per-meter data (15-minute load profiles of members are personal data).
 
 ## 1. Trade contract (EG ↔ trading platform, IMC)
 
@@ -52,38 +52,62 @@ Open points (course material, Oct 2026): how EGs reach the three platforms (all,
 
 ## 2. Analytics interface (EG ↔ AIT)
 
-- EG provides daily sums / daily profile of the community ("Tagessummen/Tagesprofil"), role-protected, with a dedicated client for AIT (milestone M2).
-- EG fetches the day-ahead forecast of production and consumption.
+- EG provides **daily totals / daily profile of the community** ("Tagessummen/Tagesprofil"), role-protected, with a dedicated client for AIT. Due at **M2 (20.11.2026)**.
+- EG fetches the day-ahead forecast of production and consumption. AIT may only use data up to D−2 for a forecast of day D.
 
-**Status: format not defined yet.**
+**Status: format not agreed with AIT yet.**
+
+### Reference: the course example "Tagessummen" (not a contract)
+
+The course repo has a starting point (`Infos/ExampleProject/beispiele/tagessummen`, Python/FastAPI) that we can mirror; fields, units, error cases and authentication still have to be agreed with AIT.
+
+`GET /tagessummen?von=2026-11-02&bis=2026-11-02` (at most 31 days, header `X-API-Key` as a placeholder for real authentication). Shape of the answer, with the real values of our tenant for that day:
+
+```json
+{ "mandant": "eg-ttm", "zeitzone": "Europe/Vienna", "version": "1.0",
+  "tage": [ { "datum": "2026-11-02", "viertelstunden": 96,
+              "register": { "1-1:1.9.0 G.01":  { "kwh": 497.874, "anzahl_werte": 2400 },
+                            "1-1:2.9.0 G.01":  { "kwh": 450.397, "anzahl_werte": 576 },
+                            "1-1:2.9.0 G.03":  { "kwh": 122.990, "anzahl_werte": 2400 },
+                            "1-1:2.9.0 G.01T": { "kwh": 450.284, "anzahl_werte": 576 },
+                            "1-1:2.9.0 P.01T": { "kwh": 327.294, "anzahl_werte": 576 } } } ] }
+```
+
+It sums the 15-minute archive per **Vienna** calendar day and register, like our `DailyBalance` (`EgDashboard.Core`) via `OctoMeshEnergyDataSource.GetDailyBalanceAsync`. Still open for M2 according to the course page: real authentication (check the caller's OctoMesh token: issuer, tenant, role, or a pipeline with `requiredRoles`), which registers AIT really needs, daily totals vs. 96-slot profile, handling of missing or late values (data quality), observability.
 
 ## 3. OctoMesh adapter (EG → lab platform)
 
-Route base: `adapter-<tenant>.machasing.com/<tenant>/<route>`. Token via `client_credentials`, scope `octo_api`, `acr_values tenant:<tenant>`.
+Route base: `https://adapter-<tenant>.machasing.com/<tenant>/<route>`, all `POST` with `Authorization: Bearer <token>` and a JSON body. Token via `client_credentials`, `scope=octo_api`, `acr_values=tenant:<tenant>` (without either: HTTP 401). Available to groups from lab 4b (~04.12.); details: course repo `docs/05-eigene-zaehler.md`.
 
 | Route | Purpose |
 |---|---|
-| `POST /registerMeteringPoint` | register an own metering point (33-character ID in the range `AT009998...`, direction `consumption` or `production`) |
-| `POST /meterReadings` | report readings; values `{from, to, kWh}` in UTC |
-| `POST /communityBalance` | preliminary balance, writes nothing, about 1 min lag |
+| `POST /registerMeteringPoint` | register an own metering point: `{ "meteringPointNumber": "AT009998…" (33 characters, reserved range), "direction": "consumption" \| "production", "displayName": "…" }`, optional `participationFrom`, `participationFactor`. Repeating it creates nothing new (`created: false`) |
+| `POST /meterReadings` | report values: `{ "readings": [ { "meteringPointNumber", "direction", "values": [ { "from", "to", "kWh" } ] } ] }`, boundaries on the 15-minute grid in UTC, several meters and slots per call |
+| `POST /communityBalance` | preliminary balance, writes nothing, lags about 1 minute: `{ "slots": 4 }`, optionally `"meteringPoints": [ … ]`; role `MeterReporter` or `EnergyCommunityReporting` |
 
-Values for days past the reporting deadline (06:00 Vienna time on the following day) are rejected. Details: course repo `docs/05-eigene-zaehler.md`.
+- The result is in the field **`status`** (`ok`, `partial`, `error`), not in the HTTP code: the routes answer 200 even on partial failure.
+- Values for a day are accepted only until **D+1 06:00 Vienna**; afterwards the day is rejected with `DAY_FROZEN` (`frozenUntil` names the limit).
+- Access: no token → 401; token without the route's role → 403; client of another community → 403; role `MeterReporter` → 200. Manual corrections (`/manualMeteringEntry`) need `EnergyCommunityManagement`.
 
-## 5. OctoMesh GraphQL (read, our own tenant)
+## 4. OctoMesh GraphQL (read, our own tenant)
 
-The offline dashboard reads tenant `eg-ttm` from `https://assets.machasing.com/tenants/eg-ttm/GraphQL` with the client `eg-ttm-api` (token: `client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`). This is OctoMesh's interface, not one we define. The table records what we checked against the tenant on 15.11.2026; the schema may change with platform upgrades.
+The offline dashboard reads tenant `eg-ttm` from `https://assets.machasing.com/tenants/eg-ttm/GraphQL` with the client `eg-ttm-api`. This is OctoMesh's interface, not one we define. The table records what we checked against the tenant on 15.11.2026; the schema may change with platform upgrades (rerun the live tests, see [testing.md](testing.md)).
 
 | Topic | Finding |
 |---|---|
+| Token | `POST https://connect.machasing.com/connect/token`, form `grant_type=client_credentials`, `client_id`, `client_secret`, `scope=octo_api`, `acr_values=tenant:eg-ttm`; answer `access_token`, `expires_in` (3600 s). Wrong credentials: HTTP 400 with an OAuth `error` (e.g. `invalid_client`). The identity service also answered **HTTP 503** for a short while on 15.11.2026 |
 | Queries | under `runtime` with the **singular** field name: `energyCommunityConsumer`, `energyCommunityProducer`, `energyCommunityCustomer`, `basicEnergyOperatingFacility`, `basicEnergyEnergyMeasurement` (the plural fields belong to mutations). Paging with `first`/`after`, `totalCount`, `pageInfo { hasNextPage endCursor }` |
-| Associations | need `ckTypeIds`: consumer/producer `parent(ckTypeIds: ["Basic.Energy/OperatingFacility"])`, facility `customer(ckTypeIds: ["EnergyCommunity/Customer"])`, metering point `children(ckTypeIds: ["Basic.Energy/EnergyMeasurement"])` (register anchors with `obisCode`), `periods(ckTypeIds: ["EnergyCommunity/ParticipationPeriod"])` with `timeRange { from to }` |
+| Associations | need `ckTypeIds`: consumer/producer `parent(ckTypeIds: ["Basic.Energy/OperatingFacility"])`, facility `customer(ckTypeIds: ["EnergyCommunity/Customer"])`, metering point `children(ckTypeIds: ["Basic.Energy/EnergyMeasurement"])` (register anchors with `obisCode`; anchor well-known name `<meteringPointRtId>_<obisCode>`), `periods(ckTypeIds: ["EnergyCommunity/ParticipationPeriod"])` with `timeRange { from to }`. Associations accept `first` |
 | Metering point attributes | `meteringPointNumber`, `name`, `state` (`NEW`, `ACTIVE`, `INACTIVE`, `DELETED`), `partitionFactor`, `meteringDataSource` (`EDA`, `SIMULATED`, `SELF_REPORTED`); consumer `energyConsumption`; producer `energyProductionCapacity`, `productionType` (`SOLAR`, `HEP`, `WIND`, …) |
-| Archives | `ec…a01` `energy-measurements` (15 min, base), `a02` hourly, **`a03` daily** (Vienna calendar days), `a04` weekly, `a05` monthly, `a06` yearly |
-| 15-minute rows (`a01`) | `simple` query, columns `window_start`, `window_end`, `amount.value`, `amount.unit` (`KWh`), `obisCode`, `dataQuality` (`L1`/`L2`/`L3`); row `rtId` = anchor, `timestamp` = slot end |
+| Archives | `ec…a01` `energy-measurements` (15 min, base), `a02` hourly, `a03` daily (Vienna calendar days), `a04` weekly, `a05` monthly, `a06` yearly. Discover them with `streamData { coverageFor(rtId: "…") { archiveRtId rtWellKnownName isBase bucketSizeMs availableFrom availableTo } }` |
+| 15-minute rows (`a01`) | `simple` query, columns `window_start`, `window_end`, `amount.value`, `amount.unit` (`KWh`), `obisCode`, `dataQuality`; row `rtId` = anchor, `timestamp` = slot end |
+| Data quality | `L1`/`L2`/`L3` in the time series; the GraphQL enum of the entity spells it `L_1`/`L_2`/`L_3`. Only L1 and L2 may be billed |
 | Grouping (`a01`) | `groupingAggregation` with `groupByColumnPaths` (`obisCode`, `window_start`, `dataQuality`) and `columnPaths` `{ attributePath: "amount.value", aggregationType: SUM / COUNT }` → result columns `amountvalue_sum`, `amountvalue_count` |
-| Rollups (`a02`–`a06`) | only `Amount.Value` and `DataQuality` are rolled up (`amountvalue_sum`, `amountvalue_max`, `dataquality_max`), **per anchor**: there is no `obisCode` column. **Not used by us:** a `simple` query on `a03` ignored the `rtIds` filter, and its sums did not match the 15-minute values (about twice as high for 02.11.2026) |
+| Rollups (`a02`–`a06`) | only `Amount.Value` and `DataQuality` are rolled up (`amountvalue_sum`, `amountvalue_max`, `dataquality_max`; see `rollupQueryMetadata(rtId:)`), **per anchor**: there is no `obisCode` column. **Not used by us:** a `simple` query on `a03` ignored the `rtIds` filter, and its sums did not match the 15-minute values (about twice as high for 02.11.2026) |
 | Paging of rows | `rows(first, after)` is only stable with a `sortOrder` on a unique key (`window_start` + `rtId`). Without it, pages overlap: 111 unique rows out of 204 in the test |
 | Errors | execution errors with HTTP 200 in `errors` (e.g. `ASSET1004 Invalid column paths`); schema validation errors with HTTP 400 and `errors` (e.g. `PROVIDED_NON_NULL_ARGUMENTS`) |
-| Data | simulated values have floating-point noise (e.g. `2.2e-16`): we round to 6 decimals. On 15.11.2026 the D+1 allocation (G.03, G.01T, P.01T) was missing for 12.11. and 14.11. although both were past the cut-off; earlier days were complete |
+| Data | simulated values have floating-point noise (e.g. `2.2e-16`): we round to 6 decimals. On 15.11.2026 the D+1 allocation (G.03, G.01T, P.01T) was missing for 11.–14.11. although those days were past the cut-off; earlier days were complete |
 
-**Security note:** the generic interface is coarse. With this client the schema also offers system types (identity users, clients, secrets queries, …). The dashboard only sends the queries listed above, and its client refuses mutations.
+The queries the dashboard sends are in `src/EgDashboard.OctoMesh/Queries.cs`.
+
+**Security note:** the generic interface is coarse. With this client the schema also offers system types (identity users, clients, secrets queries, …). The dashboard only sends the queries listed above, and its client refuses mutations. For the AIT interface (§ 2) this means: give AIT a curated, role-protected endpoint, never direct GraphQL access.

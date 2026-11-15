@@ -1,0 +1,62 @@
+# Testing
+
+How the code is tested, how to run each kind of test, and the pitfalls we ran into. All tests use **xUnit v3** on **Microsoft.Testing.Platform** (switched on in `global.json`).
+
+## Test projects
+
+| Project | Tests | Main tools |
+|---|---|---|
+| `tests/EgDashboard.Core.Tests` | domain model: Vienna days (92/96/100 slots), frozen rule around 06:00, key figures incl. division by zero, gaps, data quality, metering point days | xUnit |
+| `tests/EgDashboard.OctoMesh.Tests` | token provider (parameters, caching, renewal, cooldown after failures, 5xx = outage, nothing secret in logs), GraphQL client (errors with HTTP 200 and 400, 401 retry, mutations refused), data source mapping and paging | xUnit, `FakeTimeProvider`, `FakeLogger`, reference responses in `Fixtures/` |
+| `tests/EgDashboard.Web.Tests` | SQLite day cache, short-term cache, read-through service (what is cached when), OctoMesh status; Razor components (line chart incl. tooltip on keyboard focus, filters, badges) and pages | xUnit, bUnit 2, `FakeEnergyDataSource`, `ServiceHarness` |
+| `tests/EgDashboard.IntegrationTests` | the whole app: startup and configuration, read-through chain over HTTP to a fake OctoMesh, operations endpoints, pages as HTML, the built app as a separate process (stdout JSON, exit code), opt-in live and browser tests | `WebApplicationFactory`, WireMock.Net (`FakeOctoMesh`), Playwright |
+
+Reference responses (valid **and** invalid) live in `tests/EgDashboard.OctoMesh.Tests/Fixtures/`. They are modelled on real answers from tenant `eg-ttm` (15.11.2026), including float noise, numeric strings, missing cells, paging and GraphQL errors.
+
+## Running tests
+
+```
+dotnet test                                      # everything that needs no network, browser or Docker
+dotnet test --filter-class "*EnergyDataServiceTests"
+dotnet test --filter-method "*Frozen_complete_day*"
+dotnet test --coverage                           # with code coverage (Microsoft.Testing.Extensions.CodeCoverage)
+```
+
+### Opt-in tests
+
+They show up as **skipped** in a normal run. Switch them on with an environment variable (PowerShell: `$env:EG_LIVE_TESTS = "1"` first).
+
+| Kind | Command | Needs |
+|---|---|---|
+| Live (read-only against tenant `eg-ttm`) | `EG_LIVE_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Category=Live"` | the client secret in user-secrets, network access to OctoMesh |
+| Browser (E2E) | `EG_E2E_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Category=E2E"` | Microsoft Edge (Playwright uses the installed Edge, no browser download) |
+| Container | `bash scripts/container-smoke-test.sh` | Docker |
+
+- **Live tests** check token and master data, the archive set, the mutation guard and a real day (allocation invariant Σ G.03 = Σ (G.01T − P.01T), day profile adds up to the daily sum). Run them after OctoMesh upgrades (planned 20.–23.11. and around 11.12.).
+- **Browser tests** start the app on Kestrel against the fake OctoMesh and click through it in headless Edge: date presets, previous day, type filter, chart tooltip. They are the only tests that need a working interactive Blazor connection.
+- **Container smoke test** builds the image and checks: non-root user, read-only root filesystem, `/healthz`, `/readyz`, status page incl. the Europe/Vienna calendar, every script/stylesheet of the page loads (incl. `blazor.web.js`), JSON-only logs on stdout, nothing on stderr, no secret in the logs.
+
+## Test doubles
+
+| Double | Where | Stands in for |
+|---|---|---|
+| `FakeOctoMesh` | IntegrationTests | identity (token endpoint) and GraphQL of tenant `eg-ttm`, built with WireMock.Net; answers per operation name (`DaySums`, `DayProfile`, …); can fail tokens (503) or queries (GraphQL errors) |
+| `DashboardFactory` / `FakeOctoMeshFactory` | IntegrationTests | the app in environment `Testing` (no user-secrets), temp cache, fake clock for the app's date logic ("now" = 15.11.2026 10:00 UTC) |
+| `FakeEnergyDataSource`, `ServiceHarness` | Web.Tests | OctoMesh behind `IEnergyDataSource`, counts calls, can fail per day or leave days without allocation |
+| `StubHandler`, `StaticTokenProvider`, `FakeGraphQlClient` | OctoMesh.Tests | HTTP, token and GraphQL layers |
+
+## Coverage (15.11.2026)
+
+Line coverage per production project (best value over the test projects): Core 100 %, OctoMesh 98.4 %, Web 87.6 %. Target from the plan: at least 80 % for Core and OctoMesh.
+
+## Pitfalls we hit
+
+| Pitfall | What to do |
+|---|---|
+| A test project without tests fails `dotnet test` (exit code 8 under Microsoft.Testing.Platform) | create a test project together with its first tests |
+| Replacing the global `TimeProvider` with a fake clock makes tests **hang**: Polly's retry delays wait on fake time | replace only the keyed clock `DataServiceCollectionExtensions.ClockKey` (as `DashboardFactory` does) |
+| Paging test data that always says `hasNextPage: true` loops forever | the data source aborts when the cursor does not advance; use proper page sequences in tests |
+| A connection to a closed port takes about 2 s on Windows; pages with 30 days then wait for 30 token attempts | token failures are not repeated for `TokenFailureCooldown`; use the fake OctoMesh in page tests |
+| bUnit and HTTP tests don't notice a missing `blazor.web.js` | browser tests and the smoke test's asset check do |
+| xUnit v3 analyzers require `TestContext.Current.CancellationToken` for async calls | pass it everywhere; in bUnit test classes qualify it as `Xunit.TestContext` |
+| Git Bash rewrites `/tmp`, `/data` and `/dev/null` into Windows paths | `MSYS_NO_PATHCONV=1` in scripts; don't use `curl -o /dev/null` there |
