@@ -1,0 +1,8 @@
+{ "data": { "runtime": { "energyCommunityConsumer": {
+  "pageInfo": { "hasNextPage": false, "endCursor": "cursor-2" },
+  "items": [ {
+    "rtId": "6af4ca50c2007f0da0332400", "meteringPointNumber": "AT0099980000000000000000000000081", "name": "Speicher Laden",
+    "state": "NEW", "partitionFactor": null, "meteringDataSource": "SELF_REPORTED", "energyConsumption": null,
+    "parent": { "items": [] },
+    "children": { "items": [] }
+  } ] } } } }

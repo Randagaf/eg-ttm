@@ -81,8 +81,9 @@ The offline dashboard reads tenant `eg-ttm` from `https://assets.machasing.com/t
 | Archives | `ec…a01` `energy-measurements` (15 min, base), `a02` hourly, **`a03` daily** (Vienna calendar days), `a04` weekly, `a05` monthly, `a06` yearly |
 | 15-minute rows (`a01`) | `simple` query, columns `window_start`, `window_end`, `amount.value`, `amount.unit` (`KWh`), `obisCode`, `dataQuality` (`L1`/`L2`/`L3`); row `rtId` = anchor, `timestamp` = slot end |
 | Grouping (`a01`) | `groupingAggregation` with `groupByColumnPaths` (`obisCode`, `window_start`, `dataQuality`) and `columnPaths` `{ attributePath: "amount.value", aggregationType: SUM / COUNT }` → result columns `amountvalue_sum`, `amountvalue_count` |
-| Rollups (`a02`–`a06`) | only `Amount.Value` and `DataQuality` are rolled up (`amountvalue_sum`, `amountvalue_max`, `dataquality_max`), **per anchor**: there is no `obisCode` column, the register comes from the anchor |
+| Rollups (`a02`–`a06`) | only `Amount.Value` and `DataQuality` are rolled up (`amountvalue_sum`, `amountvalue_max`, `dataquality_max`), **per anchor**: there is no `obisCode` column. **Not used by us:** a `simple` query on `a03` ignored the `rtIds` filter, and its sums did not match the 15-minute values (about twice as high for 02.11.2026) |
+| Paging of rows | `rows(first, after)` is only stable with a `sortOrder` on a unique key (`window_start` + `rtId`). Without it, pages overlap: 111 unique rows out of 204 in the test |
 | Errors | execution errors with HTTP 200 in `errors` (e.g. `ASSET1004 Invalid column paths`); schema validation errors with HTTP 400 and `errors` (e.g. `PROVIDED_NON_NULL_ARGUMENTS`) |
-| Data | simulated values have floating-point noise (e.g. `2.2e-16`): round for display |
+| Data | simulated values have floating-point noise (e.g. `2.2e-16`): we round to 6 decimals. On 15.11.2026 the D+1 allocation (G.03, G.01T, P.01T) was missing for 12.11. and 14.11. although both were past the cut-off; earlier days were complete |
 
 **Security note:** the generic interface is coarse. With this client the schema also offers system types (identity users, clients, secrets queries, …). The dashboard only sends the queries listed above, and its client refuses mutations.

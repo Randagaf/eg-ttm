@@ -38,6 +38,8 @@ The client secret lives in .NET user-secrets (`UserSecretsId` `eg-ttm-dashboard`
 
 Test conventions: one test project per `src` project (`tests/<Project>.Tests`) plus `tests/EgDashboard.IntegrationTests`. Create a test project only together with its first tests: under Microsoft.Testing.Platform a test project without tests fails `dotnet test` (exit code 8). Use `TestContext.Current.CancellationToken` for async calls in tests (xUnit v3 analyzers require it).
 
+OctoMesh pitfalls we hit (details in `docu/data-contract.md` § 5): query fields are singular (`energyCommunityConsumer`), associations need `ckTypeIds`, row paging needs a `sortOrder` on `window_start` + `rtId`, the rollup archives are unreliable (use `ec…a01`), validation errors come as HTTP 400 with `errors`.
+
 Package pitfalls on .NET 11: use `Microsoft.*` packages in version 11.x, and don't reference packages the SDK already provides (`NU1510` fails the build because warnings are errors). `dotnet sln add` also adds referenced projects since SDK 10: use `--include-references false` when they are already in the solution.
 
 When projects are added or removed, update the table above in the same change.

@@ -1,0 +1,10 @@
+{ "data": { "runtime": { "energyCommunityConsumer": {
+  "pageInfo": { "hasNextPage": true, "endCursor": "cursor-1" },
+  "items": [ {
+    "rtId": "6af4ca50c2007f0da0332390", "meteringPointNumber": "AT0099990000001021000000000000023", "name": "Haushalt 023",
+    "state": "ACTIVE", "partitionFactor": 100, "meteringDataSource": "SIMULATED", "energyConsumption": 4000,
+    "parent": { "items": [ { "name": "Haus 023", "customer": { "items": [ { "customerNumber": "20023" } ] } } ] },
+    "children": { "items": [
+      { "rtId": "6af4ca50c2007f0da0332391", "obisCode": "1-1:1.9.0 G.01" },
+      { "rtId": "6af4e4f0c2007f0da033246d", "obisCode": "1-1:2.9.0 G.03" } ] }
+  } ] } } } }

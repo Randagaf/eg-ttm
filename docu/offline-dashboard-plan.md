@@ -110,11 +110,10 @@ All read-only. Type and field names follow the OctoMesh tutorials ([Accessing da
 | Need | Query |
 |---|---|
 | Master data and register anchors | `runtime { energyCommunityConsumer / energyCommunityProducer(first, after) { … parent(ckTypeIds: ["Basic.Energy/OperatingFacility"]) { … customer(ckTypeIds: ["EnergyCommunity/Customer"]) } children(ckTypeIds: ["Basic.Energy/EnergyMeasurement"]) { rtId obisCode } } }` |
-| Daily sums for a date range | daily rollup archive `ec…a03` (Vienna calendar days), `simple` query, rows per anchor with `amountvalue_sum`; anchor → register from the master data |
-| Daily sums for one day | `groupingAggregation` on `ec…a01`, grouped by `obisCode` → `amountvalue_sum`, `amountvalue_count` |
+| Daily sums | one `groupingAggregation` per day on `ec…a01`, grouped by `obisCode` → `amountvalue_sum`, `amountvalue_count`. A date range is one query per day (frozen, complete days come from the cache). The rollup archives are **not** used (see data-contract.md) |
 | Day profile (96 slots) | the same, grouped by `window_start` and `obisCode` |
-| Values of one metering point | `simple` query with `rtIds: [anchor]`, columns `window_start`, `window_end`, `amount.value`, `obisCode`, `dataQuality` |
-| Data quality | grouping by `obisCode` + `dataQuality` with `COUNT`; expected count = slots of the day × anchors |
+| Values of one metering point | `simple` query with `rtIds: [anchors]`, columns `window_start`, `amount.value`, `obisCode`, `dataQuality`, **sorted by `window_start` + `rtId`** (paging is unstable without it), pages of 1000 rows |
+| Data quality | grouping by `obisCode` + `dataQuality` with `COUNT`; expected count = slots of the day × anchors of **active** metering points |
 | Provisional balance for today (optional) | adapter `POST https://adapter-eg-ttm.machasing.com/eg-ttm/communityBalance` (role `EnergyCommunityReporting`) |
 
 Rules taken from the course pages and tutorials: always request attributes explicitly and always set `first`; always check `errors` (HTTP 200); time ranges aligned to the 15-minute grid and to Vienna midnight; quality `L1`/`L2`/`L3`.
@@ -171,7 +170,7 @@ Each step ends with `dotnet build` and `dotnet test` green and is committed on `
 | 2 ✅ | Restructure the repo: remove `EnergyManagementGeneral`, new solution `EG-TTM.slnx` with `src/` and `tests/`, `global.json` (SDK 11, Microsoft.Testing.Platform), `Directory.Build.props` (nullable, warnings as errors), central package versions | app starts, smoke test green. Test projects are created together with their first tests |
 | 3 ✅ | Core: domain model, Vienna days, frozen rule, key figures, gaps | unit tests |
 | 4 ✅ | OctoMesh: token and GraphQL client; **spike against `eg-ttm`** to confirm type names, archive IDs and column names; reference responses | unit tests, opt-in live tests |
-| 5 | Queries and mapping: master data, daily sums, day profile, metering point values, data quality | unit tests on reference responses |
+| 5 ✅ | Queries and mapping: master data, daily sums, day profile, metering point values, data quality | unit tests on reference responses, live test |
 | 6 | `EnergyDataService` with read-through and SQLite cache | unit + integration tests |
 | 7 | Web host: configuration validation, stdout logging, health/readiness, metrics | integration tests |
 | 8 | Dashboard pages and charts | bUnit + integration tests |

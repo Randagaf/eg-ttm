@@ -40,7 +40,7 @@ The offline dashboard is being built step by step (see the plan). Solution `EG-T
 | Project | State |
 |---|---|
 | `src/EgDashboard.Core` | domain model and analysis, done (see below) |
-| `src/EgDashboard.OctoMesh` | token client (`client_credentials`, cached, one request at a time) and read-only GraphQL client (errors despite HTTP 200, one retry with a new token on 401, `mutation`/`subscription` refused); `AddOctoMesh` binds the `OctoMesh` section and validates it at start-up |
+| `src/EgDashboard.OctoMesh` | token client (`client_credentials`, cached, one request at a time) and read-only GraphQL client (errors despite HTTP 200, one retry with a new token on 401, `mutation`/`subscription` refused); `AddOctoMesh` binds the `OctoMesh` section and validates it at start-up. `OctoMeshEnergyDataSource` implements `IEnergyDataSource` with the queries in `Queries.cs` (master data, daily sums, day profile, quality counts, values of one metering point), paging with a guard against cursors that do not advance |
 | `src/EgDashboard.Web` | Blazor Server skeleton, starts and serves an empty page; OctoMesh client registered (no start without client secret) |
 
 ### Domain model (`EgDashboard.Core`)
@@ -52,7 +52,9 @@ The offline dashboard is being built step by step (see the plan). Solution `EG-T
 | `MeteringPoint`, `RegisterAnchor` | master data of a consumer/producer and its anchor per register (`Basic.Energy/EnergyMeasurement`) |
 | `DailyBalance`, `BalanceSummary` | community totals per register and day; shortfall = consumption − G.03, net = P.01T − shortfall (offer/demand/zero), coverage ratio D = G.03 / consumption, surplus ratio U = P.01T / G.01T. Ratios over several days come from the sums |
 | `DayProfile` | all 15-minute slots of a day with community totals per register |
-| `DataQuality`, `RegisterQuality`, `DayQuality`, `GapFinder` | L1/L2/L3 counts against expected values (slots × anchors), level complete / estimated / gaps / no data, missing slots merged into gaps | The RabbitMQ library `EnergyManagementGeneral`, copied from an earlier project, was removed: the dashboard reads OctoMesh directly and needs no message broker.
+| `DataQuality`, `RegisterQuality`, `DayQuality`, `GapFinder` | L1/L2/L3 counts against expected values (slots × anchors of active metering points), level complete / estimated / gaps / no data, missing slots merged into gaps |
+| `MeteringPointDay`, `RegisterSeries` | the values of one metering point on one day per register, one value per slot (duplicates count once), with gaps |
+| `IEnergyDataSource` | read access the app needs; implemented by `EgDashboard.OctoMesh` | The RabbitMQ library `EnergyManagementGeneral`, copied from an earlier project, was removed: the dashboard reads OctoMesh directly and needs no message broker.
 
 ## Deployment (planned)
 

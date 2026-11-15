@@ -1,0 +1,1 @@
+{ "data": { "streamData": { "transientStreamDataQuery": { "simple": { "items": [ { "rows": { "pageInfo": { "hasNextPage": false, "endCursor": "x" }, "items": [ { "rtId": "6af4ca50c2007f0da03323a5", "cells": { "items": [ { "attributePath": "window_start", "value": "2026-11-02T10:00:00Z" } ] } } ] } } ] } } } } }

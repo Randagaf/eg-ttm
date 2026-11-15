@@ -1,3 +1,4 @@
+using EgDashboard.Core;
 using EgDashboard.OctoMesh;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -55,6 +56,29 @@ public sealed class OctoMeshLiveTests : IDisposable
         Assert.True(quarterHour.GetProperty("isBase").GetBoolean());
         Assert.Equal(900_000, quarterHour.GetProperty("bucketSizeMs").GetInt64());
         Assert.Contains(archives, a => a.GetProperty("rtWellKnownName").GetString() == "energy-measurements-daily");
+    }
+
+    [Fact]
+    public async Task Data_source_reads_master_data_and_a_consistent_day()
+    {
+        Client(); // skip checks
+        var source = _factory.Services.GetRequiredService<IEnergyDataSource>();
+        var ct = TestContext.Current.CancellationToken;
+        var day = new DateOnly(2026, 11, 2);
+
+        var points = await source.GetMeteringPointsAsync(ct);
+        var balance = await source.GetDailyBalanceAsync(day, ct);
+        var profile = await source.GetDayProfileAsync(day, ct);
+
+        Assert.NotEmpty(points);
+        Assert.All(points, p => Assert.NotEmpty(p.Anchors));
+        Assert.True(balance.Consumption > 0);
+        Assert.Equal(balance.Consumption, profile.Slots.Sum(s => s.Kwh(ObisCodes.ConsumptionMeasured)), 3);
+        if (balance.IsAllocated)
+        {
+            // Σ G.03 = Σ (G.01T − P.01T)
+            Assert.Equal(balance.Covered, balance.Contributed - balance.Surplus, 2);
+        }
     }
 
     [Fact]

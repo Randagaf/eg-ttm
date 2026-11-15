@@ -40,7 +40,16 @@ public sealed record MeteringPoint
     /// <summary>Partition factor in percent (1–100): share of the metering point that belongs to this community.</summary>
     public decimal? PartitionFactorPercent { get; init; }
 
+    /// <summary>Technical state: NEW, ACTIVE, INACTIVE or DELETED (OctoMesh <c>Basic.Energy/State</c>).</summary>
+    public string? State { get; init; }
+
+    /// <summary>Where the values come from: EDA, SIMULATED or SELF_REPORTED.</summary>
+    public string? DataSource { get; init; }
+
     public IReadOnlyList<RegisterAnchor> Anchors { get; init; } = [];
+
+    /// <summary>Active metering points are expected to deliver values. A missing state counts as active.</summary>
+    public bool IsActive => State is null || string.Equals(State, "ACTIVE", StringComparison.OrdinalIgnoreCase);
 
     public RegisterAnchor? AnchorFor(string obisCode) => Anchors.FirstOrDefault(a => a.ObisCode == obisCode);
 }

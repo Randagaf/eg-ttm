@@ -64,6 +64,36 @@ public enum DayQualityLevel
 /// <summary>Data quality of one community day over all registers.</summary>
 public sealed record DayQuality(DateOnly Day, int Slots, IReadOnlyList<RegisterQuality> Registers)
 {
+    /// <summary>
+    /// Compares received counts with what is expected: for every register, slots of the day × number
+    /// of anchors of active metering points. Registers that arrive without any expected anchor are kept.
+    /// </summary>
+    public static DayQuality Build(CommunityCalendar calendar, DateOnly day, IEnumerable<MeteringPoint> points, IEnumerable<RegisterQualityCounts> received)
+    {
+        var slots = calendar.Day(day).Slots;
+        var anchors = points.Where(p => p.IsActive)
+            .SelectMany(p => p.Anchors)
+            .GroupBy(a => a.ObisCode)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var counts = received
+            .GroupBy(r => r.ObisCode)
+            .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<DataQuality, int>)g
+                .SelectMany(r => r.Counts)
+                .GroupBy(kv => kv.Key)
+                .ToDictionary(kv => kv.Key, kv => kv.Sum(x => x.Value)));
+
+        var registers = anchors.Keys.Union(counts.Keys)
+            .OrderBy(code => ObisCodes.All.ToList().IndexOf(code) is var i && i >= 0 ? i : int.MaxValue)
+            .ThenBy(code => code, StringComparer.Ordinal)
+            .Select(code => new RegisterQuality(
+                code,
+                anchors.GetValueOrDefault(code) * slots,
+                counts.TryGetValue(code, out var c) ? c : new Dictionary<DataQuality, int>()))
+            .ToList();
+
+        return new DayQuality(day, slots, registers);
+    }
+
     public int Expected => Registers.Sum(r => r.Expected);
 
     public int Received => Registers.Sum(r => r.Received);

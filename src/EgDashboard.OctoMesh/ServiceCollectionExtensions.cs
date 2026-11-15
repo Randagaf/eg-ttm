@@ -1,3 +1,4 @@
+using EgDashboard.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,6 +32,10 @@ public static class ServiceCollectionExtensions
         services.AddHttpClient<IGraphQlClient, GraphQlClient>()
             .AddStandardResilienceHandler()
             .Configure(ConfigureResilience);
+
+        // Community days in Europe/Vienna with the default 06:00 cut-off, unless the host registered its own.
+        services.TryAddSingleton(_ => CommunityCalendar.Vienna());
+        services.TryAddTransient<IEnergyDataSource, OctoMeshEnergyDataSource>();
 
         return services;
     }

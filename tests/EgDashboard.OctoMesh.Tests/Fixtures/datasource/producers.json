@@ -1,0 +1,11 @@
+{ "data": { "runtime": { "energyCommunityProducer": {
+  "pageInfo": { "hasNextPage": false, "endCursor": "cursor-p" },
+  "items": [ {
+    "rtId": "6af4ca50c2007f0da03323a4", "meteringPointNumber": "AT0099990000001022000000000000002", "name": "PV-Anlage 002",
+    "state": "ACTIVE", "partitionFactor": 100, "meteringDataSource": "SIMULATED", "energyProductionCapacity": 30, "productionType": "SOLAR",
+    "parent": { "items": [ { "name": "PV-Anlage 027", "customer": { "items": [ { "customerNumber": "20027" } ] } } ] },
+    "children": { "items": [
+      { "rtId": "6af4ca50c2007f0da03323a5", "obisCode": "1-1:2.9.0 G.01" },
+      { "rtId": "6af4e4f0c2007f0da0332472", "obisCode": "1-1:2.9.0 G.01T" },
+      { "rtId": "6af4e4f0c2007f0da0332473", "obisCode": "1-1:2.9.0 P.01T" } ] }
+  } ] } } } }
