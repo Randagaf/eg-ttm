@@ -56,6 +56,12 @@ When projects are added or removed, update the table above in the same change.
 
 The shared Rider config under `.idea/.idea.EG-TTM/.idea/` is committed on purpose; Rider's own `.gitignore` in that folder keeps per-user files (`workspace.xml` etc.) out. Don't commit `*.DotSettings.user` or other per-user IDE files.
 
+## Git workflow
+
+- **Every change goes on a feature branch** (`feature/<topic>`), never directly on `master`, and is committed **step by step**: one commit per logical step, each building and passing `dotnet test`, with the matching docs in the same commit.
+- Merge into `master` via a merge request on `its-git.fh-salzburg.ac.at`. Push and open merge requests only when asked.
+- Stage files by path; don't commit stray files in the repo root (downloaded tools, crash dumps) or changes inside the `Infos/ExampleProject` submodule.
+
 ## Documentation
 
 - `README.md` (repo root) is the human-readable overview. Keep it short and current.
