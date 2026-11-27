@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. The **offline dashboard** (`docu/offline-dashboard-plan.md`) is built and merged into `master` (15.11.2026); login and Kubernetes deployment wait until the system-wide authentication is decided. Next course milestone: M2 (20.11.), the role-protected daily-totals interface for AIT (`docu/data-contract.md` § 2).
+The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. The read-only dashboard is built; an opt-in trading-platform HTTP client is tested against WireMock, but no forecast-driven position submission or live platform calls exist yet. Cloud-Lab deployment remains gated on the system-wide authentication/access decision. M2 (20.11.2026) has passed; confirm its delivery status and the next milestone.
 
 | Path | What it is |
 |---|---|
@@ -14,12 +14,12 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `Directory.Packages.props` | Central package versions. Projects reference packages **without** a version |
 | `src/EgDashboard.Core/` | Domain model and analysis of the community, no I/O |
 | `src/EgDashboard.OctoMesh/` | Read-only OctoMesh client (token, GraphQL) |
-| `src/EgDashboard.Web/` | Blazor Server dashboard (the runnable app) |
+| `src/EgDashboard.Web/` | Blazor Server dashboard and opt-in trading-platform client (the runnable app) |
 | `tests/Directory.Build.props` | Shared test settings: xUnit v3 (test projects are executables), code coverage, `using Xunit` |
 | `tests/EgDashboard.Core.Tests/` | Unit tests for Core |
 | `tests/EgDashboard.OctoMesh.Tests/` | Unit tests for the OctoMesh client; reference responses in `Fixtures/` |
 | `tests/EgDashboard.Web.Tests/` | Unit tests for the Web project: cache, read-through service, bUnit component and page tests |
-| `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` against `FakeOctoMesh` (WireMock.Net); process tests of the built app; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
+| `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` against `FakeOctoMesh` and `FakeTradingPlatform` (WireMock.Net); process tests of the built app; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
 | `src/EgDashboard.Web/Dockerfile` | Container image of the dashboard (build context = repo root) |
 | `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |
 | `kind/` | Local Kubernetes (kind): cluster config and kustomize manifests (namespace with lab quota, ConfigMap, PVC, Deployment, Service); no Secret, no Ingress |

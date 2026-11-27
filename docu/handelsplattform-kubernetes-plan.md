@@ -1,6 +1,6 @@
 # Plan: Handelsplattform-Anbindung und Kubernetes-Betrieb
 
-Stand: 27.11.2026. Dieser Plan ist der Vorschlag für die nächsten Arbeitsschritte; die Implementierung beginnt erst nach Abstimmung.
+Stand: 27.11.2026. Schritt 1 ist umgesetzt; die folgenden Schritte bleiben Vorschlag und benötigen die unten genannten Entscheidungen.
 
 ## Kontext
 
@@ -15,18 +15,20 @@ Stand: 27.11.2026. Dieser Plan ist der Vorschlag für die nächsten Arbeitsschri
 
 ## Nächste Schritte
 
-### 1. Handelsplattform-API anbinden und Datenaustausch simulieren
+### 1. Handelsplattform-API anbinden und Datenaustausch simulieren — umgesetzt
 
 **Ziel:** Einen testbaren, austauschbaren Client für die vereinbarten EG-Endpunkte bauen, obwohl der Plattformservice noch nicht verfügbar ist.
 
-1. Vor dem Coding Vertragsversion, API-Basis-URL, Authentifizierungsweg für die EG, `communityCode`/EG-Zuordnung und verfügbare Testmärkte mit dem Kurs bzw. den IMC-Gruppen abgleichen. `0.3.1` bleibt bis zur Bestätigung ein Entwurf.
-2. Einen isolierten Trading-Client nach dem Muster des bestehenden OctoMesh-Clients registrieren: konfigurierbare Basis-URL, typed HTTP-Aufrufe, Startzeit-Validierung der Optionen, Timeouts/Resilienz und strukturierte Fehler ohne Zugangsdaten in Logs.
-3. Für den ersten Ablauf nur die EG-relevanten Vorgänge abdecken: Marktstatus abfragen, Tagesposition einreichen und eigene Position/Zuteilung/Trades lesen. Keine Admin-Funktionen wie Markt schließen oder Tagesergebnis abrufen in den EG-Client aufnehmen.
-4. Einen `WireMock.Net`-Testserver analog zu `FakeOctoMesh` verwenden. Der Fake liefert reproduzierbare Antworten aus dem Vertrag und bleibt auf automatisierte Tests beschränkt; es werden keine echten Handelsrequests ausgelöst.
-5. Den Austausch mit gültigen und ungültigen Referenzantworten testen: Angebot und Bedarf, `Idempotency-Key` bei Wiederholung, Markt nicht gefunden/geschlossen, ungültige Daten, 401/403/409, 429 mit `Retry-After`, 5xx/Timeout sowie Settlement noch nicht abgeschlossen. Unbekannte Antwortfelder sollen toleriert werden; Vertragsfehler sollen sichtbar bleiben.
-6. Dezimalgenauigkeit, `Api-Version` und `X-Request-Id` berücksichtigen. Keine Position aus tatsächlichen Zählerwerten ableiten: Der spätere Handelsbetrag muss aus der AIT-Prognose kommen. Bis dahin testet der Client mit expliziten Fixtures.
+Umgesetzt am 27.11.2026: der Client ist im Web-Projekt registriert und standardmäßig deaktiviert. Er implementiert die authentifizierten Endpunkte der OpenAPI-Spezifikation 0.3.1, die einer `ENERGY_COMMUNITY` zur Verfügung stehen: `/me`, eigenes EG-Profil lesen/ändern, Märkte auflisten/lesen, Positionen einreichen/auflisten/lesen/ändern/stornieren sowie eigene Zuteilungen und Trades lesen. ADMIN-Operationen sowie öffentliche Registrierung, Browser-Login/-Logout und Health-Probes sind keine Funktionen des EG-Maschinenclients. WireMock simuliert alle unterstützten Endpunkte; Tests prüfen Methoden, Pfade, Query-Filter, Dezimalwerte, API-Key, Request-ID, wiederverwendeten Idempotency-Key und strukturierte Fehler inkl. `Retry-After` sowie Timeouts. Es gibt keine automatische Positionsübermittlung, keine automatischen Retries und keine Verbindung zu einer echten Plattform.
 
-**Abnahme:** `dotnet build` und `dotnet test` bestehen; Integrationstests belegen Request-Form, Idempotenz, Fehlerverhalten und das Lesen der eigenen Handelsdaten gegen den Fake. Es gibt keinen aktivierten Live-Endpunkt ohne ausdrücklich konfigurierte Basis-URL und Zugangsdaten.
+1. Vor produktiver Nutzung Vertragsversion, API-Basis-URL, Authentifizierungsweg für die EG, `communityCode`/EG-Zuordnung und verfügbare Testmärkte mit dem Kurs bzw. den IMC-Gruppen abgleichen. `0.3.1` bleibt bis zur Bestätigung ein Entwurf.
+2. Der opt-in Trading-Client ist im Web-Projekt registriert: konfigurierbare Basis-URL, typed HTTP-Aufrufe, Startzeit-Validierung der Optionen, Timeouts und strukturierte Fehler ohne Zugangsdaten in Logs.
+3. Die EG-Rollen-Endpunkte sind implementiert; Admin-Funktionen wie Markt schließen oder Tagesergebnis abrufen sind bewusst ausgeschlossen.
+4. `FakeTradingPlatform` verwendet `WireMock.Net` wie `FakeOctoMesh`; der Fake bleibt auf automatisierte Tests beschränkt und löst keine echten Handelsrequests aus.
+5. Tests prüfen jeden unterstützten Endpunkt und seine Requestform; zusätzlich werden Idempotenzwiederholung, strukturierte Fehler, 429/`Retry-After`, 5xx und Timeout abgedeckt. Unbekannte Antwortfelder werden toleriert.
+6. Dezimalgenauigkeit und Request-IDs sind getestet; Positionen werden nicht automatisch aus tatsächlichen Zählerwerten abgeleitet. Spätere Positionen müssen aus der AIT-Prognose kommen.
+
+**Abnahme:** erfüllt; `dotnet build` und `dotnet test` bestehen. Der echte Host und Zugangsdaten sind weiterhin nicht konfiguriert.
 
 ### 2. Dashboard im Kubernetes-Cluster starten und Zugriff festlegen
 

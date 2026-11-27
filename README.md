@@ -4,7 +4,7 @@ Semester project for the course *Verteilte Systeme und Cloud-Technologien* (FH, 
 
 We build and run our own **energy community**. It manages its metering points and meter readings, works out how much energy it will have spare or need the next day, uses a forecast service, and reports that amount to a trading platform.
 
-> **Status:** the **offline dashboard** (read-only, runs locally) is built and merged. The rest of the EG service is planned; next milestone: the daily-totals interface for AIT (M2, 20.11.2026). See [Application diagrams](#application-diagrams).
+> **Status:** the read-only dashboard is built. A disabled-by-default trading-platform client now implements all authenticated `ENERGY_COMMUNITY` operations in OpenAPI draft 0.3.1 and is tested against a simulated API; forecast-based position submission and Cloud-Lab deployment remain planned. M2 (20.11.2026) has passed; its delivery status and the next milestone need confirmation. See [Application diagrams](#application-diagrams).
 
 ## Contents
 
@@ -217,7 +217,7 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 
 ## Getting started
 
-The dashboard reads our tenant `eg-ttm` with the service client `eg-ttm-api` (both in `appsettings.json`). It needs the client's **secret**, which never goes into the repo. Store it once on your machine with .NET user-secrets (kept in your user profile, outside the repo):
+The dashboard reads our tenant `eg-ttm` with the service client `eg-ttm-api` (both in `appsettings.json`). It needs the client's **secret**, which never goes into the repo. The trading-platform client is disabled by default and does not submit positions automatically. Store the OctoMesh secret once on your machine with .NET user-secrets (kept in your user profile, outside the repo):
 
 ```
 dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web
@@ -304,7 +304,7 @@ All further documentation is in [`docu/`](docu/):
 | [architecture.md](docu/architecture.md) | system context, what is built (projects, domain model, pages, cache), deployment requirements |
 | [operations.md](docu/operations.md) | prerequisites, run locally / as a container, configuration keys, endpoints, logs, metrics, troubleshooting |
 | [testing.md](docu/testing.md) | test projects, opt-in live / browser / container tests, test doubles, pitfalls |
-| [data-contract.md](docu/data-contract.md) | trade contract, AIT interface, OctoMesh adapter and GraphQL as we found it |
+| [data-contract.md](docu/data-contract.md) | trade API draft, AIT interface, OctoMesh adapter and GraphQL as we found it |
 | [lab-platform.md](docu/lab-platform.md) | our tenant and its data, schedules, cluster rules, course timeline |
 | [decisions.md](docu/decisions.md) | decisions and their reasons |
 | [offline-dashboard-plan.md](docu/offline-dashboard-plan.md) | the plan of the offline dashboard and its steps |

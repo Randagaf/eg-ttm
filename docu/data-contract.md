@@ -1,6 +1,6 @@
 # Data contracts
 
-All interfaces leaving the EG are versioned. Field names and formats below are **not final** until the shared trade contract is agreed. When it is, the agreed version is authoritative: link it here and follow it exactly.
+All interfaces leaving the EG are versioned. The trading-platform API reference is `Infos/HandelsplatformAPI.yaml` (OpenAPI draft 0.3.1); its final production version and host still need confirmation.
 
 ## Common conventions
 
@@ -14,7 +14,16 @@ All interfaces leaving the EG are versioned. Field names and formats below are *
 
 Shared by all EGs and all three IMC platforms. Schedule: v0.1 end of October, v1.0 early November (by M1). Source: course repo `docs/10-team-handelsplattform.md`, section "Datenvertrag Handel".
 
-**Status: agreed version not yet recorded here.** Add the version number and a link or copy of the agreed schema.
+**Status: draft implemented as an EG-side client.** `Infos/HandelsplatformAPI.yaml` contains the OpenAPI 3.1.0 draft 0.3.1; the platform hosts and final agreed version still need confirmation. The client follows the authenticated operations available to an `ENERGY_COMMUNITY` role:
+
+- Identity and own community profile: `GET /me`, `GET /energy-communities/{id}`, `PUT /energy-communities/{id}`.
+- Markets: `GET /markets`, `GET /markets/{deliveryDate}`.
+- Positions: `POST /positions`, filtered `GET /positions`, and `GET`, `PUT`, `DELETE /positions/{id}`.
+- Own settlement data: `GET /markets/{deliveryDate}/allocations` and `/trades`, including the contract query filters.
+
+The typed client is disabled by default and tested against a WireMock service. It sends `X-API-Key` and `X-Request-Id`, uses decimal JSON numbers and a caller-provided UUID `Idempotency-Key` for position submissions. It does not retry requests automatically; the dashboard does not yet submit positions and no live platform service is configured.
+
+The EG client intentionally does not implement ADMIN operations, public EG registration, browser login/logout, or unauthenticated health probes. It omits `energyCommunityId` from EG requests and filters because the server derives the caller's community from its credentials. For exact request/response shapes, status codes and error codes, use [the draft](../Infos/HandelsplatformAPI.yaml).
 
 ### Objects named in the course material
 

@@ -33,6 +33,7 @@ They show up as **skipped** in a normal run. Switch them on with an environment 
 | Container | `bash scripts/container-smoke-test.sh` | Docker |
 
 - **Live tests** check token and master data, the archive set, the mutation guard and a real day (allocation invariant Σ G.03 = Σ (G.01T − P.01T), day profile adds up to the daily sum). Run them after OctoMesh upgrades (planned 20.–23.11. and around 11.12.).
+- **Trading-platform tests** run as part of `dotnet test`; they use a local WireMock server and do not contact an actual platform or require an API key.
 - **Browser tests** start the app on Kestrel against the fake OctoMesh and click through it in headless Edge: date presets, previous day, type filter, chart tooltip. They are the only tests that need a working interactive Blazor connection.
 - **Container smoke test** builds the image and checks: non-root user, read-only root filesystem, `/healthz`, `/readyz`, status page incl. the Europe/Vienna calendar, every script/stylesheet of the page loads (incl. `blazor.web.js`), JSON-only logs on stdout, nothing on stderr, no secret in the logs.
 
@@ -41,6 +42,7 @@ They show up as **skipped** in a normal run. Switch them on with an environment 
 | Double | Where | Stands in for |
 |---|---|---|
 | `FakeOctoMesh` | IntegrationTests | identity (token endpoint) and GraphQL of tenant `eg-ttm`, built with WireMock.Net; answers per operation name (`DaySums`, `DayProfile`, …); can fail tokens (503) or queries (GraphQL errors) |
+| `FakeTradingPlatform` | IntegrationTests | all authenticated `ENERGY_COMMUNITY` API operations from OpenAPI draft 0.3.1 (identity/profile, markets, position lifecycle, allocations and trades); verifies methods, paths, query filters, headers, decimal JSON and idempotency, plus structured errors, timeout and `Retry-After` handling |
 | `DashboardFactory` / `FakeOctoMeshFactory` | IntegrationTests | the app in environment `Testing` (no user-secrets), temp cache, fake clock for the app's date logic ("now" = 15.11.2026 10:00 UTC) |
 | `FakeEnergyDataSource`, `ServiceHarness` | Web.Tests | OctoMesh behind `IEnergyDataSource`, counts calls, can fail per day or leave days without allocation |
 | `StubHandler`, `StaticTokenProvider`, `FakeGraphQlClient` | OctoMesh.Tests | HTTP, token and GraphQL layers |
