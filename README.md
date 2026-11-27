@@ -308,6 +308,7 @@ All further documentation is in [`docu/`](docu/):
 | [lab-platform.md](docu/lab-platform.md) | our tenant and its data, schedules, cluster rules, course timeline |
 | [decisions.md](docu/decisions.md) | decisions and their reasons |
 | [offline-dashboard-plan.md](docu/offline-dashboard-plan.md) | the plan of the offline dashboard and its steps |
+| [handelsplattform-kubernetes-plan.md](docu/handelsplattform-kubernetes-plan.md) | next steps: trading API simulation, Kubernetes access, and follow-up milestone |
 
 The original course material (slides and handouts, in German) is in [`Infos/`](Infos/).
 
