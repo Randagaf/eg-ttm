@@ -1,0 +1,9 @@
+Punkte die bis zum nächsten Mal erledigt werden sollen:
+1. Laufendes Dashboard im FH kubernetes deployen
+2. Sicherheit: Threat Model (mit stride - spoofing, tempering, rempadiation, information, ddos, elevation of privilege - impact bestimmen, ob wir die behandeln müssen, ignorieren können oder was anderes) vom Data Flow Diagram erstellen
+3. Handelsplattform Anbindung; daten simulieren über die Schnittstelle (mit claude simulieren lassen, lokal)
+4. Vorläufige Planung der weiteren Schritte
+
+Zusätzliche Aufgaben von Elias zu Punkt 2:
++ Fertiges Applikationsdesign
++ DFD inkl. Threat Model der eigenen Energiegemeinschaft
