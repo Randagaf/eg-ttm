@@ -21,7 +21,7 @@ Shared by all EGs and all three IMC platforms. Schedule: v0.1 end of October, v1
 - Positions: `POST /positions`, filtered `GET /positions`, and `GET`, `PUT`, `DELETE /positions/{id}`.
 - Own settlement data: `GET /markets/{deliveryDate}/allocations` and `/trades`, including the contract query filters.
 
-The typed client is disabled by default and tested against a WireMock service. It sends `X-API-Key` and `X-Request-Id`, uses decimal JSON numbers and a caller-provided UUID `Idempotency-Key` for position submissions. It does not retry requests automatically; the dashboard does not yet submit positions and no live platform service is configured.
+The typed client (`src/EgTtm.TradingPlatform`) is disabled by default and tested against a WireMock fake; every request it sends and every answer of the fake is checked against the OpenAPI file (`OpenApiContract`). It sends `X-API-Key` and `X-Request-Id`, uses decimal JSON numbers and a caller-provided UUID `Idempotency-Key` for position submissions, and sends `intervalStart` as UTC with `Z` on a full quarter hour. Before sending it applies the contract's validation rules (`TradingContractRules`: quantity > 0, ≤ 1,000,000 and at most 3 decimals; prices 0–100 with at most 5 decimals; price expectation only for `OFFER`; profile name 1–120 / description 1–500 characters), so a request the platform would reject with 400 is never sent. It does not retry requests automatically; no live platform service is configured yet.
 
 The EG client intentionally does not implement ADMIN operations, public EG registration, browser login/logout, or unauthenticated health probes. It omits `energyCommunityId` from EG requests and filters because the server derives the caller's community from its credentials. For exact request/response shapes, status codes and error codes, use [the draft](../Infos/HandelsplatformAPI.yaml).
 
@@ -85,6 +85,7 @@ To clarify with the IMC groups; until then the simulator and the trader follow t
 | The examples `beispiele_v0.3/gueltig/` and `ungueltig/` named in the contract | not received yet; will become test fixtures |
 | Version 1.0 (planned for M1) and the `/v1` path prefix | not published; we follow draft 0.3.1 |
 | Is AIT matching part of the platform? (course material, Oct 2026) | no |
+| The check order ("Alle anderen Endpoints: 401 → 429 → 403 …") allows `429` on every endpoint, but only registration and login document a `429` response | the client handles `429` with `Retry-After` on every call; our tests accept an undocumented `429` only on `GET /markets/{deliveryDate}` |
 
 ## 2. Analytics interface (EG ↔ AIT)
 

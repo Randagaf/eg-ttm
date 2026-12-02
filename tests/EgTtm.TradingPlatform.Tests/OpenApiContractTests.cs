@@ -128,6 +128,8 @@ public sealed class OpenApiContractTests
             e => e.Contains("Api-Version", StringComparison.Ordinal));
         Assert.Contains(Contract.CheckResponse("GET", "/markets/2026-11-20", 404, ResponseHeaders(requestId: "other"), error),
             e => e.Contains("differs from the X-Request-Id", StringComparison.Ordinal));
+        Assert.Contains(Contract.CheckResponse("GET", "/markets/2026-11-20", 404, ResponseHeaders(requestId: ""), error.Replace("r-1", "", StringComparison.Ordinal)),
+            e => e.Contains("X-Request-Id", StringComparison.Ordinal));
         Assert.Empty(Contract.CheckResponse("GET", "/markets/2026-11-20", 404, ResponseHeaders(), error));
     }
 

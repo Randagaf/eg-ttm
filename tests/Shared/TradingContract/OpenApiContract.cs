@@ -155,19 +155,27 @@ public sealed partial class OpenApiContract
 
         if (response["headers"] is JsonObject documentedHeaders)
         {
-            foreach (var (name, _) in documentedHeaders)
+            foreach (var (name, definition) in documentedHeaders)
             {
                 if (!TryGetHeader(headers, name, out var value))
                 {
                     errors.Add($"{where}: header '{name}' is missing");
                 }
+                else if (name == "Retry-After")
+                {
+                    // Integer seconds, sent as header text.
+                    if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) || seconds < 1)
+                    {
+                        errors.Add($"{where}: Retry-After must be whole seconds ≥ 1, was '{value}'");
+                    }
+                }
                 else if (name == "Api-Version" && value != Version)
                 {
                     errors.Add($"{where}: Api-Version is '{value}', the contract is {Version}");
                 }
-                else if (name == "Retry-After" && (!int.TryParse(value, out var seconds) || seconds < 1))
+                else if (definition!["$ref"]?.GetValue<string>() is { } headerRef)
                 {
-                    errors.Add($"{where}: Retry-After must be whole seconds ≥ 1, was '{value}'");
+                    errors.AddRange(Validate($"{headerRef.TrimStart('#')}/schema", JsonValue.Create(value), $"{where} header {name}"));
                 }
             }
         }

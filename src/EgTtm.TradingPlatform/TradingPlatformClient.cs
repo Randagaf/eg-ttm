@@ -42,7 +42,7 @@ public sealed class TradingPlatformClient : ITradingPlatformClient
         TradingEnergyCommunityUpdate profile,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(profile);
+        TradingContractRules.EnsureValid(profile);
         var request = CreateRequest(HttpMethod.Put, $"energy-communities/{energyCommunityId:D}");
         request.Content = JsonContent.Create(profile, options: JsonOptions);
         return SendAsync<TradingEnergyCommunity>(request, "update-energy-community", cancellationToken);
@@ -67,7 +67,7 @@ public sealed class TradingPlatformClient : ITradingPlatformClient
         Guid idempotencyKey,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(position);
+        TradingContractRules.EnsureValid(position);
         if (idempotencyKey == Guid.Empty)
         {
             throw new ArgumentException("The idempotency key must be a non-empty UUID.", nameof(idempotencyKey));
@@ -106,7 +106,7 @@ public sealed class TradingPlatformClient : ITradingPlatformClient
         TradingPositionUpdate position,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(position);
+        TradingContractRules.EnsureValid(position);
         var request = CreateRequest(HttpMethod.Put, $"positions/{positionId:D}");
         request.Content = JsonContent.Create(position, options: JsonOptions);
         return SendAsync<TradingPosition>(request, "update-position", cancellationToken);
@@ -260,8 +260,12 @@ public sealed class TradingPlatformClient : ITradingPlatformClient
 
     private static string FormatDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    private static string FormatTimestamp(DateTimeOffset timestamp) =>
-        timestamp.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+    // Contract pattern for intervalStart: UTC with "Z" on a full quarter hour (not "+00:00").
+    private static string FormatTimestamp(DateTimeOffset timestamp)
+    {
+        TradingContractRules.EnsureQuarterHour(timestamp);
+        return timestamp.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+    }
 
     private static JsonSerializerOptions CreateJsonOptions()
     {
