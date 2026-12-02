@@ -1,0 +1,110 @@
+namespace EgTtm.DataCache.Contracts;
+
+/// <summary>
+/// Internal API of the data cache, version 1 (docu/data-contract.md § 5). Every request needs the
+/// header <see cref="ApiKeyHeader"/> with the key of the calling service; each endpoint allows only
+/// some callers. Community aggregates for <see cref="Callers.Trader"/>; per-meter (personal) data only
+/// for <see cref="Callers.Dashboard"/>.
+/// </summary>
+public static class DataCacheApi
+{
+    public const string Version = "v1";
+    public const string BasePath = "/api/v1";
+    public const string ApiKeyHeader = "X-Api-Key";
+    public const string RequestIdHeader = "X-Request-Id";
+
+    /// <summary>GET ?from=YYYY-MM-DD&amp;to=YYYY-MM-DD (Vienna days) → <see cref="DayRangeDto{T}"/> of <see cref="DailyBalanceDto"/>.</summary>
+    public const string DailyBalances = BasePath + "/community/daily-balances";
+
+    /// <summary>GET ?date=YYYY-MM-DD → <see cref="DayProfileDto"/>.</summary>
+    public const string DayProfile = BasePath + "/community/day-profile";
+
+    /// <summary>GET ?from=&amp;to= → <see cref="DayRangeDto{T}"/> of <see cref="DayQualityDto"/>.</summary>
+    public const string Quality = BasePath + "/community/quality";
+
+    /// <summary>GET → list of <see cref="MeteringPointDto"/> (personal data).</summary>
+    public const string MeteringPoints = BasePath + "/metering-points";
+
+    /// <summary>GET {rtId}/values?date= → <see cref="MeteringPointDayDto"/> (personal data).</summary>
+    public const string MeteringPointValues = BasePath + "/metering-points/{rtId}/values";
+
+    /// <summary>Names of the calling services; each has its own key.</summary>
+    public static class Callers
+    {
+        public const string Dashboard = "dashboard";
+        public const string Trader = "trader";
+    }
+
+    /// <summary>Error codes in <see cref="ApiErrorDto.Code"/>.</summary>
+    public static class Errors
+    {
+        public const string Unauthorized = "UNAUTHORIZED";
+        public const string Forbidden = "FORBIDDEN";
+        public const string ValidationFailed = "VALIDATION_FAILED";
+        public const string NotFound = "NOT_FOUND";
+        public const string UpstreamError = "UPSTREAM_ERROR";
+    }
+}
+
+public sealed record ApiErrorDto(string Code, string Message, string RequestId);
+
+/// <summary>Where a value came from: the OctoMesh platform now (Live), the in-memory cache or the day cache on disk.</summary>
+public sealed record SourceDto(string Origin, DateTimeOffset RetrievedAt);
+
+public sealed record DayResultDto<T>(DateOnly Day, T? Data, SourceDto? Source, string? Error);
+
+public sealed record DayRangeDto<T>(DateOnly From, DateOnly To, string TimeZone, IReadOnlyList<DayResultDto<T>> Days);
+
+public sealed record RegisterTotalDto(string ObisCode, decimal Kwh, int ValueCount);
+
+public sealed record AllocationCheckDto(bool Checked, bool Consistent, decimal DifferenceKwh, decimal ToleranceKwh);
+
+/// <summary>Community totals of one Vienna day (actuals). Net = surplus − shortfall; positive could have been offered.</summary>
+public sealed record DailyBalanceDto(
+    DateOnly Day,
+    int Slots,
+    bool Frozen,
+    bool Allocated,
+    decimal ConsumptionKwh,
+    decimal ProductionKwh,
+    decimal CoveredKwh,
+    decimal ContributedKwh,
+    decimal SurplusKwh,
+    decimal ShortfallKwh,
+    decimal NetKwh,
+    decimal? CoverageRatio,
+    decimal? SurplusRatio,
+    AllocationCheckDto AllocationCheck,
+    IReadOnlyList<RegisterTotalDto> Registers);
+
+public sealed record ProfileSlotDto(DateTimeOffset StartUtc, IReadOnlyDictionary<string, decimal> KwhByRegister);
+
+public sealed record DayProfileDto(DateOnly Day, string TimeZone, bool Frozen, SourceDto Source, IReadOnlyList<ProfileSlotDto> Slots);
+
+public sealed record RegisterQualityDto(string ObisCode, int Expected, int Received, int Missing, IReadOnlyDictionary<string, int> ReceivedByQuality);
+
+public sealed record DayQualityDto(DateOnly Day, int Slots, string Level, int Expected, int Received, int Missing, IReadOnlyList<RegisterQualityDto> Registers);
+
+public sealed record MeteringPointDto(
+    string RtId,
+    string Number,
+    string Name,
+    string Kind,
+    string? FacilityName,
+    string? CustomerNumber,
+    string? ProductionType,
+    decimal? CapacityKwp,
+    decimal? YearlyConsumptionKwh,
+    decimal? PartitionFactorPercent,
+    string? State,
+    string? DataSource,
+    bool Active,
+    IReadOnlyList<string> Registers);
+
+public sealed record MeterValueDto(DateTimeOffset StartUtc, decimal Kwh, string Quality);
+
+public sealed record GapDto(DateTimeOffset StartUtc, DateTimeOffset EndUtc, int Slots);
+
+public sealed record RegisterSeriesDto(string ObisCode, decimal TotalKwh, IReadOnlyList<MeterValueDto> Values, IReadOnlyList<GapDto> Gaps);
+
+public sealed record MeteringPointDayDto(MeteringPointDto Point, DateOnly Day, int Slots, SourceDto Source, IReadOnlyList<RegisterSeriesDto> Registers);

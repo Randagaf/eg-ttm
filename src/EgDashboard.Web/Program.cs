@@ -1,4 +1,5 @@
 using EgDashboard.OctoMesh;
+using EgDashboard.Web.Api;
 using EgDashboard.Web.Components;
 using EgDashboard.Web.Data;
 using EgDashboard.Web.Hosting;
@@ -23,6 +24,9 @@ builder.Services.AddDashboardData(builder.Configuration);
 // Login via OctoMesh Identity (OIDC), off by default (section "Authentication").
 builder.Services.AddDashboardAuthentication(builder.Configuration);
 
+// Internal API of the data cache (/api/v1) for the trader and later the dashboard service.
+builder.Services.AddDataCacheApi(builder.Configuration);
+
 builder.Services.AddDashboardHealthChecks();
 builder.Services.AddDashboardTelemetry(builder.Configuration);
 
@@ -41,6 +45,7 @@ app.UseAntiforgery();
 
 app.MapOperationsEndpoints();
 app.MapDashboardLogout();
+app.MapDataCacheApi();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

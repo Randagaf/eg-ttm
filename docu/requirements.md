@@ -17,7 +17,7 @@ Sources:
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
 | R-SB-1 | Smart meters talk only to their own EG; analytics and trading get no access to single meters | PDF 3, 16 | partial | meters report to OctoMesh in our tenant; the trader sends only community totals (planned trader service, [architecture.md](architecture.md#target-design-three-services)) |
-| R-SB-2 | Analytics and trading receive **only the agreed aggregated data** (data minimisation) | PDF 11, 16 | open | data cache API for AIT and trader returns community totals only; test that no per-meter field leaves the namespace (planned) |
+| R-SB-2 | Analytics and trading receive **only the agreed aggregated data** (data minimisation) | PDF 11, 16 | partial | data cache API gives the trader community totals only, per-meter endpoints are dashboard-only (`Per_meter_data_is_only_for_the_dashboard_and_a_trader_attempt_is_logged`); the trader's outgoing data follows with step 9 |
 | R-SB-3 | Not our job: market pricing, allocation between communities, cluster operation, analytics model, trading of single members | PDF 16 | n/a | done by IMC, infra team, AIT |
 
 ## 2. Metering points and readings
@@ -80,7 +80,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
-| R-SE-1 | **Mandatory test:** access to another EG's data is rejected and logged | PDF 11 | open | internal APIs reject foreign/unknown callers with 401/403 and log them (planned); access matrix test (C08 M3) |
+| R-SE-1 | **Mandatory test:** access to another EG's data is rejected and logged | PDF 11 | partial | data cache API: unknown callers 401, callers outside the endpoint's list 403, both logged without the key (`DataCacheApiTests`); still open: the AIT interface (M2) and the access matrix test protocol (C08 M3) |
 | R-SE-2 | Interfaces authenticated, encrypted, versioned | PDF 11, 12 | partial | OctoMesh via HTTPS + `client_credentials`; trading HTTPS + API key; internal APIs planned with per-caller keys, `/api/v1` |
 | R-SE-3 | Secrets outside source code; restrictive service accounts | PDF 11, 12; INF | partial | user-secrets / Kubernetes Secrets; `automountServiceAccountToken: false`; the OctoMesh client can also write (decision #5: the app refuses mutations) |
 | R-SE-4 | Document roles, trust boundaries and allowed data flows (DFD, threat model) | PDF 11; C08; LAB 2 | done | [security.md](security.md): data classification, DFD with trust boundaries, STRIDE table (T1–T32), OWASP checklist; role concept see R-SE-7 |
@@ -102,7 +102,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
-| R-TE-1 | Documented API or data products; versioned data contracts | PDF 12 | partial | [data-contract.md](data-contract.md); own APIs under `/api/v1` planned |
+| R-TE-1 | Documented API or data products; versioned data contracts | PDF 12 | partial | [data-contract.md](data-contract.md): trade contract 0.3.1, data cache API v1 (§ 5, `/api/v1`, shapes in `EgTtm.DataCache.Contracts`); AIT contract open |
 | R-TE-2 | Persistent storage | PDF 12 | done | SQLite cache on a PVC (`deploy/base/pvc.yaml`) |
 | R-TE-3 | Containerised app deployed on Kubernetes | PDF 12; LAB 1 | partial | image, kind rehearsal and overlay `deploy/cloud-lab` with steps ([operations.md](operations.md#deploy-to-cloud-lab)); running in cloud-lab to be confirmed |
 | R-TE-4 | Health and readiness endpoints | PDF 12 | done | `/healthz`, `/readyz` (`OperationsEndpointTests`) |

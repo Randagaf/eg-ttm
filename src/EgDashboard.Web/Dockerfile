@@ -11,6 +11,7 @@ COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/EgDashboard.Core/EgDashboard.Core.csproj src/EgDashboard.Core/
 COPY src/EgDashboard.OctoMesh/EgDashboard.OctoMesh.csproj src/EgDashboard.OctoMesh/
 COPY src/EgDashboard.Web/EgDashboard.Web.csproj src/EgDashboard.Web/
+COPY src/EgTtm.DataCache.Contracts/EgTtm.DataCache.Contracts.csproj src/EgTtm.DataCache.Contracts/
 RUN dotnet restore src/EgDashboard.Web/EgDashboard.Web.csproj
 
 # No --no-restore here: the SDK adds the package with blazor.web.js

@@ -3,6 +3,7 @@
     <Project Path="src/EgDashboard.Core/EgDashboard.Core.csproj" />
     <Project Path="src/EgDashboard.OctoMesh/EgDashboard.OctoMesh.csproj" />
     <Project Path="src/EgDashboard.Web/EgDashboard.Web.csproj" />
+    <Project Path="src/EgTtm.DataCache.Contracts/EgTtm.DataCache.Contracts.csproj" />
     <Project Path="src/EgTtm.TradingPlatform/EgTtm.TradingPlatform.csproj" />
   </Folder>
   <Folder Name="/tests/">

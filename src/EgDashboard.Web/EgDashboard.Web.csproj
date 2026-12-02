@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\EgDashboard.Core\EgDashboard.Core.csproj" />
     <ProjectReference Include="..\EgDashboard.OctoMesh\EgDashboard.OctoMesh.csproj" />
+    <ProjectReference Include="..\EgTtm.DataCache.Contracts\EgTtm.DataCache.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

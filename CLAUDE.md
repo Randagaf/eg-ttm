@@ -15,6 +15,7 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `src/EgDashboard.Core/` | Domain model and analysis of the community, no I/O |
 | `src/EgDashboard.OctoMesh/` | Read-only OctoMesh client (token, GraphQL) |
 | `src/EgDashboard.Web/` | Blazor Server dashboard (the runnable app) |
+| `src/EgTtm.DataCache.Contracts/` | Routes, callers and JSON shapes of the data cache's internal API v1 (`/api/v1`, per-caller `X-Api-Key`); the API itself is in `src/EgDashboard.Web/Api/` until the data cache is its own service |
 | `src/EgTtm.TradingPlatform/` | Client library of the shared trade contract (draft 0.3.1, `ENERGY_COMMUNITY` role), for the trader service |
 | `tests/Directory.Build.props` | Shared test settings: xUnit v3 (test projects are executables), code coverage, `using Xunit` |
 | `tests/EgDashboard.Core.Tests/` | Unit tests for Core |

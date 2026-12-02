@@ -153,3 +153,19 @@ The offline dashboard reads tenant `eg-ttm` from `https://assets.machasing.com/t
 The queries the dashboard sends are in `src/EgDashboard.OctoMesh/Queries.cs`.
 
 **Security note:** the generic interface is coarse. With this client the schema also offers system types (identity users, clients, secrets queries, …). The dashboard only sends the queries listed above, and its client refuses mutations. For the AIT interface (§ 2) this means: give AIT a curated, role-protected endpoint, never direct GraphQL access.
+
+## 5. Internal API of the data cache (v1)
+
+Between our own services ([architecture.md](architecture.md#internal-apis-version-1)); implemented in today's web app (`src/EgDashboard.Web/Api/`), shapes and routes in `src/EgTtm.DataCache.Contracts` (shared by the callers). Base path `/api/v1`, JSON (camelCase), days are Vienna days (`YYYY-MM-DD`), times UTC (RFC 3339), energy in kWh.
+
+**Authentication:** header `X-Api-Key` with the key of the calling service (`InternalApi:Callers:<caller>`, one key per service, at least 24 characters, from a Kubernetes Secret). Missing or unknown key: `401 UNAUTHORIZED`; a known caller on an endpoint it may not use: `403 FORBIDDEN`. Both are logged (category `EgDashboard.Web.Api.Access`: status, request ID, caller, endpoint, remote address; never the key). The user login (OIDC) does not apply to these endpoints. `X-Request-Id` (1–128 characters) is taken over or created and returned in the header and in every error body `{ code, message, requestId }`.
+
+| Endpoint | Callers | Answer |
+|---|---|---|
+| `GET /api/v1/community/daily-balances?from=&to=` | dashboard, trader | `DayRangeDto<DailyBalanceDto>`: per day community totals (consumption, production, G.03, G.01T, P.01T, shortfall, net, D, U), `frozen`, `allocated`, the allocation check, register totals with value counts; per day either `data` + `source` (`Live`/`Memory`/`Cache`, `retrievedAt`) or `error` |
+| `GET /api/v1/community/day-profile?date=` | dashboard, trader | `DayProfileDto`: every quarter hour of the day (92/96/100) with community totals per register |
+| `GET /api/v1/community/quality?from=&to=` | dashboard | `DayRangeDto<DayQualityDto>`: expected/received/missing values per register and quality level |
+| `GET /api/v1/metering-points` | **dashboard only** | master data of all metering points (personal data) |
+| `GET /api/v1/metering-points/{rtId}/values?date=` | **dashboard only** | 15-minute values per register of one metering point, with gaps (personal data); `404 NOT_FOUND` for an unknown rtId |
+
+Errors: `400 VALIDATION_FAILED` (missing or invalid day, range end before start, more than `Data:MaxRangeDays` days), `502 UPSTREAM_ERROR` when OctoMesh fails for a single-value request (ranges report failed days per day in `error`). Changes that break callers need a new version (`/api/v2`).

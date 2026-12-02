@@ -234,6 +234,7 @@ How it behaves (all from the contract, details and tests in [testing.md](testing
 | `Authentication:ClientSecret` | — | **secret**: user-secrets locally, Kubernetes Secret `eg-ttm-dashboard-oidc`; required when the login is on |
 | `Authentication:Scopes` | `openid profile` | requested scopes |
 | `DataProtection:KeysPath` | — (in Kubernetes `/data/keys`) | folder for the keys of the login cookie and Blazor circuits; on the volume they survive pod restarts |
+| `InternalApi:Callers:dashboard` / `InternalApi:Callers:trader` | — (no caller: every API request 401) | **secret**: key of each service that calls the internal API `/api/v1` (at least 24 characters, each different); Kubernetes Secret or user-secrets, never in a repo file. Generate e.g. with `openssl rand -base64 32` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | — | when set, metrics and traces are also exported via OTLP (e.g. dash0) |
 
 The dashboard no longer contains the trading-platform client: it is the library `src/EgTtm.TradingPlatform`, which the trader service will host ([architecture.md](architecture.md#target-design-three-services)). Its settings (section `TradingPlatform`: `Enabled` default `false`, `BaseUrl` HTTPS except loopback, `ApiKey` **secret**, `RequestTimeout` default `00:00:30`, at most five minutes) are validated at start-up of the hosting service; the API key comes from user-secrets or a Kubernetes Secret and is never logged. The client does not retry by itself; a caller that retries a position submission must reuse the same `Idempotency-Key`.
@@ -246,6 +247,7 @@ The dashboard no longer contains the trading-platform client: it is the library 
 | `/readyz` | readiness: the local cache can be used | 200, or 503 if the SQLite file cannot be opened; no login needed |
 | `/health` | all checks for people | includes `octomesh`: outcome of the **last** call (Degraded after a failure); never calls OctoMesh itself |
 | `/metrics` | Prometheus text format | see Metrics |
+| `/api/v1/...` | internal API of the data cache for the trader and the dashboard ([data-contract.md § 5](data-contract.md#5-internal-api-of-the-data-cache-v1)) | needs `X-Api-Key` of a caller allowed on the endpoint; 401/403 otherwise |
 | `/signin-oidc`, `/signout-callback-oidc` | OIDC callbacks | only with the login on |
 | `POST /logout` | ends the session here and at OctoMesh Identity | only with the login on (button in the header) |
 
@@ -266,6 +268,7 @@ Worth knowing:
 | `EgDashboard.OctoMesh.GraphQlClient` | failed queries with operation, HTTP status, GraphQL error code |
 | `EgDashboard.Web.Data.EnergyDataService` | failed reads; frozen days that stay live because they are incomplete |
 | `EgDashboard.Web.Data.SqliteDayCache` | cache opened, cleared, unreadable entries |
+| `EgDashboard.Web.Api.Access` | every rejected internal API request (401/403) with request ID, caller, endpoint and remote address, never the key: evidence for the security test "foreign access is rejected and logged" |
 
 Tokens, OctoMesh client secret and trading-platform API key are never logged.
 
