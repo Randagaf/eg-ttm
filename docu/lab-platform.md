@@ -90,7 +90,7 @@ The course staff upgrades the platform in a window around **11.12.**, followed b
 From the team's notes (`Infos/27112026/`):
 
 1. Deploy the running dashboard into the FH Kubernetes cluster (the AAA rules above apply: no Ingress without a login).
-2. Security: a **threat model with STRIDE** (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege) on the **data flow diagram**: rate the impact of each threat and decide whether we handle it, accept it or something else. Additionally asked for: the finished application design, and the DFD including the threat model of our own community. Work in progress: [security.md](security.md).
+2. Security: a **threat model with STRIDE** (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege) on the **data flow diagram**: rate the impact of each threat and decide whether we handle it, accept it or something else. Additionally asked for: the finished application design, and the DFD including the threat model of our own community. Done: [security.md](security.md) (DFD, STRIDE table) and [architecture.md](architecture.md#target-design-three-services) (application design).
 3. Trading platform connection: simulate the data exchange locally against the interface (`Infos/HandelsplatformAPI.yaml`).
 4. Preliminary planning of the next steps.
 

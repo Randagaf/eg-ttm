@@ -289,7 +289,7 @@ All further documentation is in [`docu/`](docu/):
 | Page | Content |
 |---|---|
 | [architecture.md](docu/architecture.md) | system context, what is built (projects, domain model, pages, cache), deployment requirements |
-| [security.md](docu/security.md) | data flow diagram, STRIDE threat model (in progress), OWASP review checklist |
+| [security.md](docu/security.md) | data classification, data flow diagram, STRIDE threat model, OWASP review checklist |
 | [operations.md](docu/operations.md) | prerequisites, run locally / as a container, configuration keys, endpoints, logs, metrics, troubleshooting |
 | [testing.md](docu/testing.md) | test projects, opt-in live / browser / container tests, test doubles, pitfalls |
 | [data-contract.md](docu/data-contract.md) | trade API draft, AIT interface, OctoMesh adapter and GraphQL as we found it |

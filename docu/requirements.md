@@ -81,7 +81,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | R-SE-1 | **Mandatory test:** access to another EG's data is rejected and logged | PDF 11 | open | internal APIs reject foreign/unknown callers with 401/403 and log them (planned); access matrix test (C08 M3) |
 | R-SE-2 | Interfaces authenticated, encrypted, versioned | PDF 11, 12 | partial | OctoMesh via HTTPS + `client_credentials`; trading HTTPS + API key; internal APIs planned with per-caller keys, `/api/v1` |
 | R-SE-3 | Secrets outside source code; restrictive service accounts | PDF 11, 12; INF | partial | user-secrets / Kubernetes Secrets; `automountServiceAccountToken: false`; the OctoMesh client can also write (decision #5: the app refuses mutations) |
-| R-SE-4 | Document roles, trust boundaries and allowed data flows (DFD, threat model) | PDF 11; C08; LAB 2 | partial | [security.md](security.md): DFD and STRIDE threat model |
+| R-SE-4 | Document roles, trust boundaries and allowed data flows (DFD, threat model) | PDF 11; C08; LAB 2 | done | [security.md](security.md): data classification, DFD with trust boundaries, STRIDE table (T1–T32), OWASP checklist; role concept see R-SE-7 |
 | R-SE-5 | Integrity through validation, idempotency, audit history | PDF 11 | partial | read side validated; trader idempotency and audit log planned |
 | R-SE-6 | 15-minute load profiles are personal data (data classification) | C08 | done | treated as personal in [security.md](security.md); dashboard only behind login once it has an Ingress |
 | R-SE-7 | Role concept in the tenant (persons, services, clients) | C08 M1 | open | to be written with the security board |
