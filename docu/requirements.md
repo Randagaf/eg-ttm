@@ -101,8 +101,8 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
 | R-TE-1 | Documented API or data products; versioned data contracts | PDF 12 | partial | [data-contract.md](data-contract.md); own APIs under `/api/v1` planned |
-| R-TE-2 | Persistent storage | PDF 12 | done | SQLite cache on a PVC (`kind/pvc.yaml`) |
-| R-TE-3 | Containerised app deployed on Kubernetes | PDF 12; LAB 1 | partial | image + kind rehearsal done; cloud-lab deployment in progress |
+| R-TE-2 | Persistent storage | PDF 12 | done | SQLite cache on a PVC (`deploy/base/pvc.yaml`) |
+| R-TE-3 | Containerised app deployed on Kubernetes | PDF 12; LAB 1 | partial | image, kind rehearsal and overlay `deploy/cloud-lab` with steps ([operations.md](operations.md#deploy-to-cloud-lab)); running in cloud-lab to be confirmed |
 | R-TE-4 | Health and readiness endpoints | PDF 12 | done | `/healthz`, `/readyz` (`OperationsEndpointTests`) |
 | R-TE-5 | Structured logs and metrics | PDF 12 | done | JSON on stdout, `/metrics`, OTLP (`StdoutLoggingProcessTests`, `OperationsEndpointTests`) |
 | R-TE-6 | Configurable external endpoints | PDF 12 | done | `OctoMesh:*`, `TradingPlatform:*` ([operations.md](operations.md#configuration)) |
@@ -116,7 +116,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | R-IN-1 | Nothing public without a login: every Ingress needs a login via OctoMesh Identity (OIDC); only health checks exempt | INF (AAA) | partial | no Ingress yet (access via `kubectl port-forward`); OIDC login prepared and switched off until an OIDC client exists |
 | R-IN-2 | Service to service: tokens from OctoMesh Identity (`client_credentials`); every person and service has its own access | INF (AAA) | partial | OctoMesh access per `client_credentials`; internal APIs use one key per caller until per-service OIDC clients exist ([decisions.md](decisions.md)) |
 | R-IN-3 | Least privilege: Kubernetes rights only in our namespace; OctoMesh roles via the lab group, never User/Tenant/SecretManagement | INF (AAA) | done | no extra roles requested; no RoleBindings |
-| R-IN-4 | Every pod has `resources.limits`; quota 4 CPU / 8 GiB / 20 GiB / 30 pods | INF | done | `kind/deployment.yaml`; kind namespace mirrors the quota |
+| R-IN-4 | Every pod has `resources.limits`; quota 4 CPU / 8 GiB / 20 GiB / 30 pods | INF | done | `deploy/base/deployment.yaml`; the kind namespace mirrors the quota |
 | R-IN-5 | PodSecurity `baseline` (enforced), `restricted` warned; no privileged, hostPath, hostNetwork | INF | done | non-root, read-only root fs, no capabilities, seccomp `RuntimeDefault` |
 | R-IN-6 | Ingress host `<gruppe>-<dienst>.machasing.com`, no `tls:` block | INF | open | prepared Ingress (not applied) |
 | R-IN-7 | Community data only via the OctoMesh API; OctoMesh databases off limits | INF | done | GraphQL only |

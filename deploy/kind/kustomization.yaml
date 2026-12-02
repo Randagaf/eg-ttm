@@ -1,0 +1,13 @@
+# Everything the dashboard needs in the local kind cluster:  kubectl apply -k deploy/kind
+# The Secret is deliberately missing: create it by hand first (README, "Run in local Kubernetes").
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: grp-eg-ttm
+resources:
+  - namespace.yaml
+  - ../base
+images:
+  # Built locally and loaded with "kind load docker-image" (no registry). A fixed tag
+  # (not "latest") plus imagePullPolicy IfNotPresent keeps Kubernetes from pulling it.
+  - name: eg-ttm-dashboard
+    newTag: local

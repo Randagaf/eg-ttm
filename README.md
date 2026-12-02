@@ -63,7 +63,7 @@ Our community is the tenant **`eg-ttm`** on the lab platform OctoMesh. Our own s
 
 ### Now: offline dashboard (built)
 
-A read-only web app. It reads the data of our community from OctoMesh GraphQL, works out daily balances, key figures and data quality, and shows them. "Offline" means it is not connected to the forecast service or the trading platforms yet. Days that can no longer change are cached. For now it runs **only locally** (`dotnet run`, `docker run` or a local kind cluster) and has no login. It goes to Kubernetes once the system's authentication is decided. Details: [docu/offline-dashboard-plan.md](docu/offline-dashboard-plan.md).
+A read-only web app. It reads the data of our community from OctoMesh GraphQL, works out daily balances, key figures and data quality, and shows them. "Offline" means it is not connected to the forecast service or the trading platforms yet. Days that can no longer change are cached. It runs locally (`dotnet run`, `docker run`, kind) and in the FH cluster, there reached only with `kubectl port-forward`: it has no active login yet, so it gets no public Ingress. Details: [docu/offline-dashboard-plan.md](docu/offline-dashboard-plan.md).
 
 ```mermaid
 flowchart LR
@@ -241,20 +241,20 @@ Pages: overview (daily totals, key figures), day profile, metering points, data 
 
 ### Run in local Kubernetes (kind)
 
-[kind](https://kind.sigs.k8s.io/) runs a Kubernetes cluster inside Docker on your machine. All files are in [`kind/`](kind/): the cluster (`cluster.yaml`) and the manifests (namespace `grp-eg-ttm` with the same quota and pod security as the lab cluster, ConfigMap, 1 GiB PVC for the cache, Deployment, Service), bundled by `kustomization.yaml`. There is no Ingress: the dashboard has no login, so you reach it through `kubectl port-forward` on `localhost` only.
+[kind](https://kind.sigs.k8s.io/) runs a Kubernetes cluster inside Docker on your machine. The manifests are in [`deploy/`](deploy/): `deploy/base` (ConfigMap, 1 GiB PVC for the cache, Deployment, Service) and the overlay [`deploy/kind`](deploy/kind/) (cluster config, namespace `grp-eg-ttm` with the same quota and pod security as the lab cluster, local image). There is no Ingress: the dashboard has no login, so you reach it through `kubectl port-forward` on `localhost` only.
 
 You need Docker, [kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) (`winget install Kubernetes.kind`) and kubectl (comes with Docker Desktop). From the repo root:
 
 ```
 # 1 cluster (1–2 minutes)
-kind create cluster --name eg-ttm --config kind/cluster.yaml
+kind create cluster --name eg-ttm --config deploy/kind/cluster.yaml
 
 # 2 build the image and load it into the cluster (no registry needed)
 docker build -f src/EgDashboard.Web/Dockerfile -t eg-ttm-dashboard:local .
 kind load docker-image eg-ttm-dashboard:local --name eg-ttm
 
 # 3 namespace
-kubectl apply -f kind/namespace.yaml
+kubectl apply -f deploy/kind/namespace.yaml
 kubectl config set-context --current --namespace=grp-eg-ttm
 ```
 
@@ -273,7 +273,7 @@ kubectl create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSe
 
 ```
 # 4 everything else, wait until READY 1/1
-kubectl apply -k kind/
+kubectl apply -k deploy/kind
 kubectl rollout status deploy/eg-ttm-dashboard
 
 # 5 open http://localhost:8080
@@ -281,6 +281,10 @@ kubectl port-forward svc/eg-ttm-dashboard 8080:80
 ```
 
 If the pod crashes with `The ClientSecret field is required`, the secret is empty: create it again as above, then `kubectl rollout restart deploy/eg-ttm-dashboard`. After rebuilding the image, repeat `kind load …` and run `kubectl rollout restart deploy/eg-ttm-dashboard`. If the pod does not get ready: `kubectl describe pod -l app=eg-ttm-dashboard` and `kubectl logs deploy/eg-ttm-dashboard`. Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
+
+### Run in the FH cluster (cloud-lab)
+
+Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): image from `ghcr.io`, Secrets created by hand, no Ingress (reached with `kubectl port-forward` until the login is switched on). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
 
 ## Documentation
 

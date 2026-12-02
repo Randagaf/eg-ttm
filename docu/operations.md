@@ -1,6 +1,6 @@
 # Operations: offline dashboard
 
-How to run, configure and observe the dashboard (`src/EgDashboard.Web`). For now it runs **only locally** (also in a local kind cluster); the lab Kubernetes cluster follows once authentication is decided (see [offline-dashboard-plan.md](offline-dashboard-plan.md) and the deployment requirements in [architecture.md](architecture.md#deployment-planned)). Tests: [testing.md](testing.md).
+How to run, configure and observe the dashboard (`src/EgDashboard.Web`): locally, as a container, in a local kind cluster and in the FH cluster `cloud-lab` (reached with `kubectl port-forward`, no Ingress while the login is off; [decisions.md](decisions.md) #26). Deployment requirements: [architecture.md](architecture.md#deployment-planned). Tests: [testing.md](testing.md).
 
 ## Prerequisites
 
@@ -54,15 +54,17 @@ At start the container logs two Data Protection warnings (keys stored in the con
 
 A rehearsal of the later deployment in a Kubernetes cluster running in Docker on your own machine. Step-by-step commands: [README](../README.md#run-in-local-kubernetes-kind). Extra tool: [kind](https://kind.sigs.k8s.io/) (`kind version`; tried with v0.33.0, node image Kubernetes v1.37).
 
-| File in `kind/` | What it is |
+The manifests are split into a base and one overlay per cluster (kustomize):
+
+| File | What it is |
 |---|---|
-| `cluster.yaml` | kind cluster with one node (`kind create cluster --name eg-ttm --config kind/cluster.yaml`) |
-| `kustomization.yaml` | applies everything below into namespace `grp-eg-ttm`: `kubectl apply -k kind/` |
-| `namespace.yaml` | namespace `grp-eg-ttm` with the lab cluster's quota and PodSecurity labels (`enforce: baseline`, `warn: restricted`); only for kind, the lab namespace already exists |
-| `configmap.yaml` | the non-secret settings as environment variables (`OctoMesh__*`, `Data__CachePath=/data/…`) |
-| `pvc.yaml` | 1 GiB `ReadWriteOnce` volume for the SQLite cache, default StorageClass (`standard` in kind, `local-path` in the lab) |
-| `deployment.yaml` | one replica, strategy `Recreate`, image `eg-ttm-dashboard:local` (`IfNotPresent`), UID 1654, read-only root filesystem with `emptyDir` `/tmp`, no capabilities, no service account token; requests 100m/256Mi, limits 500m/512Mi; startup and liveness probe `/healthz`, readiness `/readyz` |
-| `service.yaml` | `ClusterIP` `eg-ttm-dashboard`, port 80 → 8080 |
+| `deploy/kind/cluster.yaml` | kind cluster with one node (`kind create cluster --name eg-ttm --config deploy/kind/cluster.yaml`) |
+| `deploy/kind/kustomization.yaml` | namespace + `deploy/base` into namespace `grp-eg-ttm`, image `eg-ttm-dashboard:local`: `kubectl apply -k deploy/kind` |
+| `deploy/kind/namespace.yaml` | namespace `grp-eg-ttm` with the lab cluster's quota and PodSecurity labels (`enforce: baseline`, `warn: restricted`); only for kind, the lab namespace already exists |
+| `deploy/base/configmap.yaml` | the non-secret settings as environment variables (`OctoMesh__*`, `Data__CachePath=/data/…`) |
+| `deploy/base/pvc.yaml` | 1 GiB `ReadWriteOnce` volume for the SQLite cache, default StorageClass (`standard` in kind, `local-path` in the lab) |
+| `deploy/base/deployment.yaml` | one replica, strategy `Recreate`, image set by the overlay (`IfNotPresent`), UID 1654, read-only root filesystem with `emptyDir` `/tmp`, no capabilities, no service account token; requests 100m/256Mi, limits 500m/512Mi; startup and liveness probe `/healthz`, readiness `/readyz` |
+| `deploy/base/service.yaml` | `ClusterIP` `eg-ttm-dashboard`, port 80 → 8080 |
 
 - **Secret:** `eg-ttm-dashboard` with the key `OctoMesh__ClientSecret`, created by hand with `kubectl create secret generic …` and never stored as a file. Without it the pod stays in `CreateContainerConfigError`; create it and the pod starts by itself.
 - **Image:** there is no registry; `kind load docker-image eg-ttm-dashboard:local --name eg-ttm` copies the local image onto the node. After a rebuild: load again, then `kubectl rollout restart deploy/eg-ttm-dashboard`.
@@ -78,6 +80,75 @@ A rehearsal of the later deployment in a Kubernetes cluster running in Docker on
 | `ErrImagePull` / `ImagePullBackOff` for `eg-ttm-dashboard:local` | image not loaded into this cluster: `kind load docker-image …` (with `--name eg-ttm`) |
 | `exceeded quota` / `must specify limits` | every container needs `resources.limits`, as in the lab cluster |
 | `kind` not found right after installing it | open a new terminal (winget changes `PATH` only for new shells) |
+
+## Deploy to cloud-lab
+
+The FH cluster `cloud-lab` (rules: [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab)). Overlay `deploy/cloud-lab`: `deploy/base` into namespace `grp-eg-ttm`, image from `ghcr.io` with the pull secret `ghcr-pull`, **no Ingress** (the dashboard has no active login yet, so it is reached with `kubectl port-forward` only; AAA rule, [decisions.md](decisions.md) #26). Done by a team member with their own kubeconfig; nothing here needs or stores a secret in the repo.
+
+You need: the personal kubeconfig from the infra team saved as `~/.kube/cloud-lab` (never commit or share it), FH VPN or eduroam, Docker, and a GitHub account with access to the image repository.
+
+**1 Image to ghcr.io** (until the infra CI/CD template, [decisions.md](decisions.md) #27). Use a GitHub token (classic) with `write:packages`; type it at the prompt:
+
+```
+docker login ghcr.io -u <github-user>
+docker build -f src/EgDashboard.Web/Dockerfile -t ghcr.io/<owner>/eg-ttm-dashboard:<tag> .
+docker push ghcr.io/<owner>/eg-ttm-dashboard:<tag>
+```
+
+Use a new tag per version (e.g. `0.1.0`, or the short commit hash), never `latest`. The package stays **private**. Then set `newName` and `newTag` under `images:` in `deploy/cloud-lab/kustomization.yaml` to the pushed image and commit that change.
+
+**2 Connect to the cluster:**
+
+```
+# PowerShell
+$env:KUBECONFIG = "$HOME\.kube\cloud-lab"
+# Git Bash
+export KUBECONFIG=~/.kube/cloud-lab
+
+kubectl config view --minify -o jsonpath='{..namespace}'   # our namespace, expected grp-eg-ttm
+kubectl auth can-i create deployments -n grp-eg-ttm        # yes
+```
+
+If the namespace is not `grp-eg-ttm`, change `namespace:` in `deploy/cloud-lab/kustomization.yaml` (and in this page and [lab-platform.md](lab-platform.md)).
+
+**3 Secrets** (by hand, once; running the commands again replaces them). The pull secret uses a GitHub token with **only** `read:packages`:
+
+```
+# PowerShell
+$s = Read-Host -AsSecureString "client secret"
+$env:OctoMesh__ClientSecret = [System.Net.NetworkCredential]::new('', $s).Password
+kubectl -n grp-eg-ttm create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret" --dry-run=client -o yaml | kubectl apply -f -
+$t = Read-Host -AsSecureString "ghcr read token"
+$env:GHCR_TOKEN = [System.Net.NetworkCredential]::new('', $t).Password
+kubectl -n grp-eg-ttm create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username=<github-user> --docker-password="$env:GHCR_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
+
+# Git Bash
+read -rs -p "client secret: " OctoMesh__ClientSecret && export OctoMesh__ClientSecret
+kubectl -n grp-eg-ttm create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret" --dry-run=client -o yaml | kubectl apply -f -
+read -rs -p "ghcr read token: " GHCR_TOKEN && export GHCR_TOKEN
+kubectl -n grp-eg-ttm create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username=<github-user> --docker-password="$GHCR_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
+```
+
+**4 Deploy and open:**
+
+```
+kubectl apply -k deploy/cloud-lab
+kubectl -n grp-eg-ttm rollout status deploy/eg-ttm-dashboard
+kubectl -n grp-eg-ttm port-forward svc/eg-ttm-dashboard 8080:80     # http://localhost:8080
+```
+
+`kubectl kustomize deploy/cloud-lab` shows what will be applied. Watch it with `k9s --readonly` (pod, events, logs; don't open `:secrets` on a shared screen). **Check:** pod `1/1 Running`, `curl http://localhost:8080/readyz` gives 200 through the port-forward, the overview page shows data, `kubectl -n grp-eg-ttm get pvc` shows `Bound`.
+
+**Update:** push a new tag, change `newTag`, `kubectl apply -k deploy/cloud-lab` (strategy `Recreate`: short downtime). **Remove:** `kubectl delete -k deploy/cloud-lab` (also deletes the PVC and so the cache; it fills again from OctoMesh). The Secrets stay until deleted by hand.
+
+| Symptom | Cause / fix |
+|---|---|
+| `Unable to connect to the server` | VPN / eduroam missing, or `KUBECONFIG` not set in this shell |
+| `forbidden … in the namespace` | wrong namespace name, see step 2 |
+| `ErrImagePull` / `ImagePullBackOff`, `unauthorized` | `ghcr-pull` missing, wrong user/token, or the token lacks `read:packages`; `newName` must match the pushed image exactly (lower case) |
+| `exceeded quota` | the namespace quota (4 CPU, 8 GiB, 20 GiB, 30 pods) is used up by other pods of the group |
+| `CreateContainerConfigError` / `The ClientSecret field is required` | Secret `eg-ttm-dashboard` missing or empty: step 3, then `kubectl -n grp-eg-ttm rollout restart deploy/eg-ttm-dashboard` |
+| PVC `Pending` | `local-path` binds when the pod is scheduled (`WaitForFirstConsumer`); check the pod's events |
 
 ## Configuration
 
