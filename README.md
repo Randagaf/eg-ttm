@@ -240,7 +240,7 @@ EG_LIVE_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filte
 
 In PowerShell set the variable first: `$env:EG_LIVE_TESTS = "1"`. Browser tests work the same way with `EG_E2E_TESTS=1` and `Category=E2E` (they need Microsoft Edge). All kinds of tests: [docu/testing.md](docu/testing.md).
 
-Pages: overview (daily totals, key figures), day profile, metering points, data quality, status. Health, metrics, logs and all settings: [docu/operations.md](docu/operations.md).
+Pages: overview (daily totals, key figures), day profile, metering points, data quality, trading (forecast, position and result per delivery day, from the trader), status. Health, metrics, logs and all settings: [docu/operations.md](docu/operations.md).
 
 ### Run in local Kubernetes (kind)
 

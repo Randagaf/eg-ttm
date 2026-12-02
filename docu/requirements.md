@@ -61,7 +61,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
 | R-TP-1 | Outgoing message: EG ID, delivery day, type offer/demand, forecast kWh, unique message ID, created/modified time | PDF 9 | done | trader sends `TradingPositionRequest` (EG from the API key, `Idempotency-Key` as message ID); platform `id`, `createdAt`/`updatedAt` stored ([data-contract.md](data-contract.md#where-the-assignments-fields-are-in-draft-031)) |
-| R-TP-2 | Incoming result: accepted amount, uncovered/unsold amount, price, status, market-close reference, error or rejection reason | PDF 9 | done (trader) | stored per delivery day: allocation (requested, allocated, not allocated, reason), trades with price and amount, market status and times, rejection reason, last error with request ID (`After_settlement_allocation_and_trades_are_stored`); display: step 10 |
+| R-TP-2 | Incoming result: accepted amount, uncovered/unsold amount, price, status, market-close reference, error or rejection reason | PDF 9 | done | stored by the trader per delivery day (`After_settlement_allocation_and_trades_are_stored`) and shown on the page `/trading` (allocated of requested kWh, unsold/uncovered, trades with price and amount, market status and close time, rejection reason, last error with request ID; `TradingPageTests`) |
 | R-TP-3 | Follow the shared contract exactly; test version 1.0 with reference data | PDF 9; C10 | partial | client per draft 0.3.1; `OpenApiContract` checks requests and responses against the OpenAPI file (`OpenApiContractTests`, all 100+ examples of the draft validate); every client test checks all exchanges with it; reference examples `beispiele_v0.3/` still to be obtained; v1.0 not published yet |
 | R-TP-4 | JSON UTF-8, camelCase, UUIDs, `deliveryDate` = Vienna day, RFC 3339 times, kWh max. 3 / EUR/kWh max. 5 decimals, decimal types | API "Allgemeine Konventionen", "Validierung" | done (client) | `decimal` everywhere; `TradingContractRules` refuses what the contract forbids before sending (`Positions_the_contract_forbids_are_not_sent`); every request checked with `OpenApiContract`. Rounding of forecast values: trader (planned) |
 | R-TP-5 | Authentication with `X-API-Key`; API key is a secret | API "Allgemeine Konventionen", securitySchemes | done | `TradingPlatformClient` header; key only from user-secrets / Secret (never logged; `TradingPlatformClientTests`) |
@@ -73,7 +73,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | R-TP-11 | `priceExpectationEurPerKwh` optional, only for `OFFER`, not a minimum price | API "Handelslogik", schema `PositionRequest` | done | client omits it for `DEMAND` (`TradingPlatformClientTests`) |
 | R-TP-12 | Results (`/allocations`, `/trades`) only after `SETTLED`; `409 MARKET_NOT_SETTLED` means wait | API "Statusübergänge" | done | trader asks for results only when the market is `SETTLED`; `CLOSED`/`FAILED` are kept and polled |
 | R-TP-13 | Handle rate limits: `429` with `Retry-After` | API "Mandantentrennung" | done | 429 counts as transient: nothing is booked, the request is repeated with the same key on a later run (interval ≥ Retry-After in practice); the wait time is in `lastError` |
-| R-TP-14 | Trade rejection: status and cause are stored and shown | PDF 13 | partial | stored: status `REJECTED` + `rejectionReason` (`Trade_rejection_stores_status_and_reason`); shown: dashboard page step 10 |
+| R-TP-14 | Trade rejection: status and cause are stored and shown | PDF 13 | done | stored: status `REJECTED` + `rejectionReason` (`Trade_rejection_stores_status_and_reason`); shown on `/trading` (`Shows_rejection_reason_zero_position_and_errors_with_request_id`) |
 | R-TP-15 | Simulate the platform exchange locally (lab task) | LAB 3 | done | `tools/TradingPlatformSimulator`: whole contract, stateful, settlement by the reference rule of group 1 ([operations.md](operations.md#local-trading-platform-simulator)); `TradingPlatformSimulator.Tests` cover every documented status of every operation and our client through a market day |
 
 ## 5. Security
@@ -95,8 +95,8 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 |---|---|---|---|---|
 | R-DB-1 | Operations view: active/inactive metering points, current consumption and production, gaps and quality, last import time, technical errors | PDF 10 | partial | pages `/`, `/metering-points`, `/quality`, `/status`; "last import time" open |
 | R-DB-2 | Domain view: day and quarter-hour profiles, consumption vs. production | PDF 10 | done | pages `/` and `/day` |
-| R-DB-3 | Forecast for the next delivery day, offer or demand, trade result and price | PDF 10 | open | page "Trading" reading the trader API (planned) |
-| R-DB-4 | Usable web UI for metering point management, data quality, profiles, forecasts and trade results | PDF 10 | partial | see R-MP-2, R-DB-3 |
+| R-DB-3 | Forecast for the next delivery day, offer or demand, trade result and price | PDF 10 | done | page `/trading`: forecast (source, production, consumption), E_net, offer/demand, platform and market status, allocation, trades with price, errors and history per delivery day; tile for the next delivery day |
+| R-DB-4 | Usable web UI for metering point management, data quality, profiles, forecasts and trade results | PDF 10 | partial | data quality, profiles, forecasts and trade results: done; metering point management: see R-MP-2 |
 
 ## 7. Technical minimums and operations
 
@@ -141,7 +141,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | Analytics outage | defined fallback or traceable error | done | `Analytics_outage_gives_a_traceable_status_and_no_position` |
 | Correction before close | position updated as the contract allows | done | `Correction_before_close_updates_the_one_position`, type change and drop to zero |
 | Correction after close | actuals versioned, trade unchanged | partial | trade unchanged: `Correction_after_close_leaves_the_trade_unchanged`; versioned actuals: open (ingestion) |
-| Trade rejection | status and cause stored and shown | partial | stored: `Trade_rejection_stores_status_and_reason`; shown: step 10 |
+| Trade rejection | status and cause stored and shown | done | `Trade_rejection_stores_status_and_reason` (trader), `Shows_rejection_reason_zero_position_and_errors_with_request_id` (page) |
 
 ## 10. Final acceptance (PDF slide 15)
 

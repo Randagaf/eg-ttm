@@ -11,6 +11,7 @@
     <ProjectReference Include="..\EgDashboard.Core\EgDashboard.Core.csproj" />
     <ProjectReference Include="..\EgDashboard.OctoMesh\EgDashboard.OctoMesh.csproj" />
     <ProjectReference Include="..\EgTtm.DataCache.Contracts\EgTtm.DataCache.Contracts.csproj" />
+    <ProjectReference Include="..\EgTtm.Trader.Contracts\EgTtm.Trader.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

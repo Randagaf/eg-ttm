@@ -1,0 +1,229 @@
+@page "/trading"
+@using EgDashboard.Web.Trading
+@using EgTtm.Trader.Contracts
+@inject ITraderClient Trader
+@inject EnergyDataService Data
+@inject NavigationManager Nav
+
+<PageTitle>Trading · EG eg-ttm</PageTitle>
+
+<h1>Trading</h1>
+<p class="subtitle">Day-ahead position per delivery day: forecast → E_net = production − consumption → one offer or demand on the trading platform, and the result after market close. Times in Europe/Vienna.</p>
+
+<DateRangeFilter First="_first" Last="_last" Latest="Data.Today.AddDays(1)" OnChange="ChangeRange" />
+
+@if (!Trader.Configured)
+{
+    <div class="banner info" role="status">
+        <strong>No trader connected</strong>
+        <span>Set <code>TraderApi:BaseUrl</code> and <code>TraderApi:ApiKey</code> (docu/operations.md).</span>
+    </div>
+}
+else
+{
+    <ErrorBanner Message="@_message" Heading="Trading data could not be loaded" />
+}
+
+@if (_days is not null)
+{
+    <div class="@(_loading ? "is-loading" : null)">
+        @if (_days.Any(d => d.Forecast?.Source == "SIMULATED"))
+        {
+            <div class="banner info" role="status">
+                <strong>Simulated forecast</strong>
+                <span>Until the AIT forecast is connected, the forecast for a day is the community's actuals of the same weekday one week earlier.</span>
+            </div>
+        }
+
+        <section class="tiles" aria-label="Summary">
+            <StatTile Label="Next delivery day" Value="@(_next is null ? "–" : Label(_next.Status))" Note="@Fmt.Day(Data.Today.AddDays(1))" />
+            <StatTile Label="Settled days" Value="@_days.Count(d => d.Status == TraderStatus.Settled).ToString()" Note="@($"of {_days.Count} days with a state")" />
+            <StatTile Label="Sold to the platform" Value="@Fmt.Kwh(Sum("PLATFORM_BUYS", t => t.QuantityKwh))" Note="@Eur(Sum("PLATFORM_BUYS", t => t.AmountEur))" />
+            <StatTile Label="Bought from the platform" Value="@Fmt.Kwh(Sum("PLATFORM_SELLS", t => t.QuantityKwh))" Note="@Eur(Sum("PLATFORM_SELLS", t => t.AmountEur))" />
+            <StatTile Label="Days needing attention" Value="@_days.Count(NeedsAttention).ToString()" Note="rejected, failed, error, no forecast, too late" />
+        </section>
+
+        @if (_days.Count == 0)
+        {
+            <p class="muted">The trader has nothing for these days yet.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data trading">
+                    <thead>
+                        <tr>
+                            <th>Delivery day</th>
+                            <th>Status</th>
+                            <th>Forecast</th>
+                            <th class="num">E_net</th>
+                            <th>Position</th>
+                            <th>Market</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in _days.OrderByDescending(d => d.DeliveryDate))
+                        {
+                            var (kind, label) = Badge(d.Status);
+                            <tr>
+                                <td>@Fmt.Day(d.DeliveryDate)</td>
+                                <td>
+                                    <StatusBadge Status="kind" Label="@label" />
+                                    @if (!string.IsNullOrEmpty(d.StatusReason))
+                                    {
+                                        <div class="muted small">@d.StatusReason</div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (d.Forecast is { } f)
+                                    {
+                                        <div>@Fmt.Kwh(f.ProductionKwh) production</div>
+                                        <div>@Fmt.Kwh(f.ConsumptionKwh) consumption</div>
+                                        <div class="muted small">@f.Source@(f.BasedOn is { } b ? $", actuals of {Fmt.Iso(b)}" : "")</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="muted">–</span>
+                                    }
+                                </td>
+                                <td class="num">@(d.NetKwh is { } net ? Fmt.Number(net, 3) + " kWh" : "–")</td>
+                                <td>
+                                    @if (d.PositionType is not null)
+                                    {
+                                        <div>@(d.PositionType == "OFFER" ? "Offer" : "Demand") @Fmt.Number(d.QuantityKwh ?? 0, 3) kWh</div>
+                                    }
+                                    else if (d.Status == TraderStatus.ZeroPosition)
+                                    {
+                                        <div>No trade message</div>
+                                    }
+
+                                    @if (d.Platform is { } p)
+                                    {
+                                        <div class="muted small">platform: @p.Status@(p.RejectionReason is { } r ? $" ({r})" : "")</div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (d.Market is { } m)
+                                    {
+                                        <div>@m.Status</div>
+                                        <div class="muted small">closes @Fmt.Local(m.ClosesAt, Data.Calendar)</div>
+                                        @if (m.FailureReason is { } fr)
+                                        {
+                                            <div class="muted small">@fr</div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="muted">–</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (d.Settlement is { } s)
+                                    {
+                                        <div>@Fmt.Number(s.AllocatedKwh, 3) of @Fmt.Number(s.RequestedKwh, 3) kWh</div>
+                                        <div class="muted small">@s.Reason@(s.NotAllocatedKwh > 0 ? $", {Fmt.Number(s.NotAllocatedKwh, 3)} kWh {(d.PositionType == "OFFER" ? "unsold" : "uncovered")}" : "")</div>
+                                        @foreach (var t in s.Trades)
+                                        {
+                                            <div class="small">@(t.Direction == "PLATFORM_BUYS" ? "sold" : "bought") @Fmt.Number(t.QuantityKwh, 3) kWh × @Fmt.Number(t.PriceEurPerKwh, 5) EUR/kWh = @Eur(t.AmountEur)@(t.FromReserve ? " (reserve)" : "")</div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="muted">–</span>
+                                    }
+                                    @if (d.LastError is { } e)
+                                    {
+                                        <div class="error-text small">@e.Code: @e.Message@(e.RequestId is null ? "" : $" (request {e.RequestId})")</div>
+                                    }
+                                </td>
+                            </tr>
+                            <tr class="history-row">
+                                <td colspan="7">
+                                    <details>
+                                        <summary>History (@d.History.Count steps)</summary>
+                                        <ol class="history">
+                                            @foreach (var h in d.History)
+                                            {
+                                                <li><span class="muted">@Fmt.Local(h.At, Data.Calendar, "yyyy-MM-dd HH:mm:ss")</span> <strong>@h.Event</strong> @h.Detail</li>
+                                            }
+                                        </ol>
+                                    </details>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
+
+    private DateOnly _first;
+    private DateOnly _last;
+    private IReadOnlyList<DeliveryDayDto>? _days;
+    private DeliveryDayDto? _next;
+    private string? _message;
+    private bool _loading;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _last = Overview.ParseDay(To) ?? Data.Today.AddDays(1);
+        _first = Overview.ParseDay(From) ?? _last.AddDays(-13);
+        _message = null;
+        if (!Trader.Configured)
+        {
+            _days = null;
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            _days = await Trader.GetDeliveryDaysAsync(_first, _last, CancellationToken.None);
+            _next = _days.FirstOrDefault(d => d.DeliveryDate == Data.Today.AddDays(1));
+        }
+        catch (TraderUnavailableException ex)
+        {
+            _message = ex.Message;
+            _days = null;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private decimal Sum(string direction, Func<TradeDto, decimal> value) =>
+        (_days ?? []).Where(d => d.Settlement is not null).SelectMany(d => d.Settlement!.Trades).Where(t => t.Direction == direction).Sum(value);
+
+    private static string Eur(decimal amount) => Fmt.Number(amount, 2) + " EUR";
+
+    private static bool NeedsAttention(DeliveryDayDto d) => d.Status is TraderStatus.Rejected or TraderStatus.MarketFailed or TraderStatus.Error
+        or TraderStatus.ForecastUnavailable or TraderStatus.TooLate;
+
+    private static string Label(string status) => Badge(status).Label;
+
+    /// <summary>Status as icon + label (never color alone).</summary>
+    public static (StatusBadge.Kind Kind, string Label) Badge(string status) => status switch
+    {
+        TraderStatus.Settled => (StatusBadge.Kind.Good, "Settled"),
+        TraderStatus.Submitted => (StatusBadge.Kind.Good, "Submitted"),
+        TraderStatus.ZeroPosition => (StatusBadge.Kind.Good, "No trade (0 kWh)"),
+        TraderStatus.Closed => (StatusBadge.Kind.Warning, "Closed, waiting for result"),
+        TraderStatus.PendingSubmission => (StatusBadge.Kind.Warning, "Sending (retry)"),
+        TraderStatus.NoMarket => (StatusBadge.Kind.Warning, "No market"),
+        TraderStatus.TooLate => (StatusBadge.Kind.Serious, "Too late"),
+        TraderStatus.ForecastUnavailable => (StatusBadge.Kind.Serious, "No forecast"),
+        TraderStatus.MarketFailed => (StatusBadge.Kind.Serious, "Settlement failed"),
+        TraderStatus.Rejected => (StatusBadge.Kind.Critical, "Rejected"),
+        _ => (StatusBadge.Kind.Critical, "Error"),
+    };
+
+    private void ChangeRange((DateOnly First, DateOnly Last) range) =>
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["from"] = Fmt.Iso(range.First), ["to"] = Fmt.Iso(range.Last) }));
+}

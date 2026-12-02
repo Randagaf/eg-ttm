@@ -176,6 +176,7 @@ Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --pro
 ```
 dotnet run --project tools/TradingPlatformSimulator                       # :5080
 InternalApi__Callers__trader=local-trader-key-0123456789abcdef \
+TraderApi__BaseUrl=http://localhost:8090 TraderApi__ApiKey=local-dashboard-key-0123456789ab \
   dotnet run --project src/EgDashboard.Web                                 # :8080, also the data cache API
 DataCache__ApiKey=local-trader-key-0123456789abcdef TradingPlatform__ApiKey=dev-eg-ttm-api-key \
 Trader__Callers__operator=local-operator-key-0123456789abc Trader__Callers__dashboard=local-dashboard-key-0123456789ab \
@@ -267,6 +268,9 @@ How it behaves (all from the contract, details and tests in [testing.md](testing
 | `Authentication:Scopes` | `openid profile` | requested scopes |
 | `DataProtection:KeysPath` | — (in Kubernetes `/data/keys`) | folder for the keys of the login cookie and Blazor circuits; on the volume they survive pod restarts |
 | `InternalApi:Callers:dashboard` / `InternalApi:Callers:trader` | — (no caller: every API request 401) | **secret**: key of each service that calls the internal API `/api/v1` (at least 24 characters, each different); Kubernetes Secret or user-secrets, never in a repo file. Generate e.g. with `openssl rand -base64 32` |
+| `TraderApi:BaseUrl` | — (page "Trading" says: no trader connected) | trader service, e.g. `http://localhost:8090` or the trader's Kubernetes service |
+| `TraderApi:ApiKey` | — | **secret**: the trader's key for caller `dashboard` (at least 24 characters; required when `BaseUrl` is set) |
+| `TraderApi:RequestTimeout` | `00:00:15` | timeout of the trader API |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | — | when set, metrics and traces are also exported via OTLP (e.g. dash0) |
 
 The dashboard no longer contains the trading-platform client: it is the library `src/EgTtm.TradingPlatform`, which the trader service will host ([architecture.md](architecture.md#target-design-three-services)). Its settings (section `TradingPlatform`: `Enabled` default `false`, `BaseUrl` HTTPS except loopback, `ApiKey` **secret**, `RequestTimeout` default `00:00:30`, at most five minutes) are validated at start-up of the hosting service; the API key comes from user-secrets or a Kubernetes Secret and is never logged. The client does not retry by itself; a caller that retries a position submission must reuse the same `Idempotency-Key`.
@@ -300,6 +304,7 @@ Worth knowing:
 | `EgDashboard.OctoMesh.GraphQlClient` | failed queries with operation, HTTP status, GraphQL error code |
 | `EgDashboard.Web.Data.EnergyDataService` | failed reads; frozen days that stay live because they are incomplete |
 | `EgDashboard.Web.Data.SqliteDayCache` | cache opened, cleared, unreadable entries |
+| `EgDashboard.Web.Trading.TraderClient` | trader API refused or not reachable, with the request ID |
 | `EgDashboard.Web.Api.Access` | every rejected internal API request (401/403) with request ID, caller, endpoint and remote address, never the key: evidence for the security test "foreign access is rejected and logged" |
 
 Tokens, OctoMesh client secret and trading-platform API key are never logged.

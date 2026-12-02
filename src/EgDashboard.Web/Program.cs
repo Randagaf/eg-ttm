@@ -3,6 +3,7 @@ using EgDashboard.Web.Api;
 using EgDashboard.Web.Components;
 using EgDashboard.Web.Data;
 using EgDashboard.Web.Hosting;
+using EgDashboard.Web.Trading;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -26,6 +27,9 @@ builder.Services.AddDashboardAuthentication(builder.Configuration);
 
 // Internal API of the data cache (/api/v1) for the trader and later the dashboard service.
 builder.Services.AddDataCacheApi(builder.Configuration);
+
+// Read client of the trader service (page "Trading"); without TraderApi:BaseUrl the page says so.
+builder.Services.AddTraderClient(builder.Configuration);
 
 builder.Services.AddDashboardHealthChecks();
 builder.Services.AddDashboardTelemetry(builder.Configuration);

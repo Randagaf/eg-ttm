@@ -76,6 +76,13 @@ h1:focus { outline: none; }
 h2 { font-size: 1.1rem; margin: 1.5rem 0 .5rem; font-weight: 600; }
 .subtitle { color: var(--text-secondary); margin: 0 0 1rem; }
 .muted { color: var(--text-muted); }
+.small { font-size: .8rem; }
+.error-text { color: var(--text-primary); border-left: 3px solid var(--status-critical, #d03b3b); padding-left: .4rem; margin-top: .25rem; }
+table.trading td { vertical-align: top; }
+table.trading td:first-child { white-space: nowrap; }
+.history-row td { padding-top: 0; }
+.history { margin: .25rem 0 .5rem 1.25rem; padding: 0; font-size: .8rem; }
+.history li { margin: .1rem 0; }
 .report {
     white-space: pre-wrap; font-size: .85rem; background: var(--surface-1); border: 1px solid var(--border);
     border-radius: 6px; padding: .75rem; overflow-x: auto;

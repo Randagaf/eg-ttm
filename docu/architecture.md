@@ -153,7 +153,7 @@ Solution `EG-TTM.slnx` (.NET 11). The RabbitMQ library `EnergyManagementGeneral`
 |---|---|
 | `src/EgDashboard.Core` | domain model and analysis, done (see below) |
 | `src/EgDashboard.OctoMesh` | token client (`client_credentials`, cached, one request at a time) and read-only GraphQL client (errors despite HTTP 200, one retry with a new token on 401, `mutation`/`subscription` refused); token endpoint 5xx counts as an outage, and after a failed token request no new attempt for `TokenFailureCooldown`; `AddOctoMesh` binds the `OctoMesh` section and validates it at start-up. `OctoMeshEnergyDataSource` implements `IEnergyDataSource` with the queries in `Queries.cs` (master data, daily sums, day profile, quality counts, values of one metering point), paging with a guard against cursors that do not advance |
-| `src/EgDashboard.Web` | Blazor Server dashboard (pages below); OctoMesh client registered (no start without client secret); read-through layer in `Data/` (see below); stdout logging, `/healthz`, `/readyz`, `/health`, `/metrics` in `Hosting/` ([operations.md](operations.md)) |
+| `src/EgDashboard.Web` | Blazor Server dashboard (pages below); OctoMesh client registered (no start without client secret); read-through layer in `Data/` (see below); trader API client in `Trading/` (page "Trading"); stdout logging, `/healthz`, `/readyz`, `/health`, `/metrics` in `Hosting/` ([operations.md](operations.md)) |
 
 ### Domain model (`EgDashboard.Core`)
 
@@ -180,6 +180,7 @@ All pages are interactive on the server (Blazor Server, prerendered), read only 
 | Metering points | `/metering-points` | master data table with filter by type and search |
 | Metering point | `/metering-points/{rtId}?date=` | master data, 15-minute chart per register, value counts per quality, gaps with times |
 | Data quality | `/quality?from=&to=` (default: last 14 frozen days) | per day: status (complete / estimated / gaps / no data, icon + label), expected/received/missing, L1/L2/L3, registers with gaps, allocation check per frozen day (consistent / Δ kWh, linked to the day page); tile with the number of inconsistent days |
+| Trading | `/trading?from=&to=` (default: 13 days up to the next delivery day) | per delivery day from the trader API: status (icon + label), forecast with its source (banner while it is `SIMULATED`), E_net, offer/demand, platform and market status with close time, allocation, trades with price and amount, rejection reason, last error with request ID, history; tiles: next delivery day, settled days, kWh and EUR sold/bought, days needing attention. Without `TraderApi:BaseUrl` it says that no trader is connected |
 | Status | `/status` | OctoMesh state (last success/failure), settings without the secret, cache statistics, clear cache (with confirmation) |
 
 Charts (`Components/Charts/LineChart.razor`) are server-rendered SVG without a JS library: 2px lines with gaps for missing values, legend plus direct end labels when they don't collide, crosshair and one tooltip for every series on hover or keyboard focus, and a table view with every value. Colors: categorical slots 1-3 (blue, orange, aqua), fixed per meaning, checked with the dataviz palette validator in light and dark mode; text never uses series colors; status uses icon + label.
