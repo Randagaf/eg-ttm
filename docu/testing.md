@@ -43,6 +43,7 @@ They show up as **skipped** in a normal run. Switch them on with an environment 
 | Double | Where | Stands in for |
 |---|---|---|
 | `FakeOctoMesh` | IntegrationTests | identity (token endpoint) and GraphQL of tenant `eg-ttm`, built with WireMock.Net; answers per operation name (`DaySums`, `DayProfile`, …); can fail tokens (503) or queries (GraphQL errors) |
+| `OpenApiContract` (`tests/Shared/TradingContract`, linked as source) | TradingPlatform.Tests, later the simulator tests | the trade contract itself: checks a request (path, method, path/query/header parameters, credentials, body) or a response (status documented for the operation, documented headers incl. `Api-Version` and `Retry-After`, body schema, `requestId` = `X-Request-Id`) against `Infos/HandelsplatformAPI.yaml`; JSON Schema 2020-12 with formats, plus the contract keyword `x-maxDecimals`. Its own tests use valid and invalid samples and check that every one of the 100+ examples in the contract matches its schema |
 | `FakeTradingPlatform` | TradingPlatform.Tests | all authenticated `ENERGY_COMMUNITY` API operations from OpenAPI draft 0.3.1 (identity/profile, markets, position lifecycle, allocations and trades); verifies methods, paths, query filters, headers, decimal JSON and idempotency, plus structured errors, timeout and `Retry-After` handling |
 | `FakeIdentity`, `LoginEnabledFactory` | IntegrationTests | OctoMesh Identity's discovery document (WireMock) and the app with the login on; `LoginTests` check the redirect (client, `acr_values`, PKCE, https behind the Ingress), anonymous probes, login for `/health` and `/metrics`, and that a missing client secret stops the start |
 | `DashboardFactory` / `FakeOctoMeshFactory` | IntegrationTests | the app in environment `Testing` (no user-secrets), temp cache, fake clock for the app's date logic ("now" = 15.11.2026 10:00 UTC) |
@@ -58,6 +59,8 @@ Line coverage per production project (best value over the test projects): Core 1
 | Pitfall | What to do |
 |---|---|
 | A test project without tests fails `dotnet test` (exit code 8 under Microsoft.Testing.Platform) | create a test project together with its first tests |
+| `JsonSchema.Net` 8+ pulls `Humanizer.Core` 3, WireMock.Net needs 2.14.1 (`NU1608`, an error here) | stay on `JsonSchema.Net` 7.4.0 while WireMock is in the same project |
+| A custom JSON Schema keyword fails with `JsonTypeInfo metadata … was not provided` or `must implement IWeaklyTypedJsonConverter` | register it with a source-generated `JsonSerializerContext` and derive the converter from `WeaklyTypedJsonConverter<T>` (see `MaxDecimalsKeyword`) |
 | WireMock's `localhost` URL: on Windows the first connection tries IPv6 and takes about a second, so short client timeouts fail at random | use `127.0.0.1` (as `FakeTradingPlatform.Url` does) and give only the timeout test a short timeout |
 | Settings from `WebApplicationFactory.ConfigureAppConfiguration` are not visible while `Program` registers its services | for switches read at registration (`Authentication:Enabled`) use `builder.UseSetting(...)`, as `LoginEnabledFactory` does |
 | Replacing the global `TimeProvider` with a fake clock makes tests **hang**: Polly's retry delays wait on fake time | replace only the keyed clock `DataServiceCollectionExtensions.ClockKey` (as `DashboardFactory` does) |

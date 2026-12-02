@@ -20,7 +20,8 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `tests/EgDashboard.Core.Tests/` | Unit tests for Core |
 | `tests/EgDashboard.OctoMesh.Tests/` | Unit tests for the OctoMesh client; reference responses in `Fixtures/` |
 | `tests/EgDashboard.Web.Tests/` | Unit tests for the Web project: cache, read-through service, bUnit component and page tests |
-| `tests/EgTtm.TradingPlatform.Tests/` | Unit tests for the trading client against `FakeTradingPlatform` (WireMock.Net) |
+| `tests/EgTtm.TradingPlatform.Tests/` | Unit tests for the trading client against `FakeTradingPlatform` (WireMock.Net); tests of the contract checker |
+| `tests/Shared/TradingContract/` | `OpenApiContract`: checks requests/responses against `Infos/HandelsplatformAPI.yaml` (linked as source into test projects, not a project) |
 | `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` against `FakeOctoMesh` (WireMock.Net); process tests of the built app; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
 | `src/EgDashboard.Web/Dockerfile` | Container image of the dashboard (build context = repo root) |
 | `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |

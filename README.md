@@ -201,6 +201,8 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 | bunit | 2.15.2 | EgDashboard.Web.Tests | Blazor component and page tests |
 | Microsoft.AspNetCore.Mvc.Testing | 11.0.0 | EgDashboard.IntegrationTests | whole app in memory (`WebApplicationFactory`) |
 | WireMock.Net | 2.31.0 | IntegrationTests, TradingPlatform.Tests | fake OctoMesh (identity, GraphQL, OIDC discovery), fake trading platform |
+| JsonSchema.Net | 7.4.0 | EgTtm.TradingPlatform.Tests | validates requests and responses against the trade contract (JSON Schema 2020-12) |
+| YamlDotNet | 18.1.0 | EgTtm.TradingPlatform.Tests | reads the OpenAPI file of the trade contract |
 | Microsoft.Playwright | 1.64.1 | EgDashboard.IntegrationTests | browser tests; uses the installed Edge, so no `playwright install` is needed |
 
 ## Getting started
