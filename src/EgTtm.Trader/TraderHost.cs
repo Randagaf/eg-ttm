@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using EgTtm.Trader.Contracts;
+using EgTtm.TradingPlatform;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 
@@ -12,11 +13,29 @@ namespace EgTtm.Trader;
 /// day is planned from <c>Trader:RunAtLocalTime</c> (Vienna) on, again on later ticks so a changed
 /// forecast still corrects the position before close. Failures are logged and retried on the next tick.
 /// </summary>
-public sealed class TraderScheduler(TraderService trader, IOptions<TraderOptions> options, [FromKeyedServices(TraderClock.Key)] TimeProvider clock, ILogger<TraderScheduler> logger)
+public sealed partial class TraderScheduler(
+    TraderService trader,
+    IOptions<TraderOptions> options,
+    IOptions<DataCacheOptions> dataCache,
+    IOptions<TradingPlatformOptions> platform,
+    [FromKeyedServices(TraderClock.Key)] TimeProvider clock,
+    ILogger<TraderScheduler> logger)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var settings = options.Value;
+        LogConfiguration(logger, settings.RunAtLocalTime.ToString("HH:mm", CultureInfo.InvariantCulture), settings.Interval, settings.SchedulerEnabled,
+            settings.Forecast, dataCache.Value.BaseUrl?.ToString() ?? "-", platform.Value.Enabled ? platform.Value.BaseUrl?.ToString() ?? "-" : "(none)",
+            string.Join(", ", settings.Callers.Keys.Order(StringComparer.Ordinal)));
+
+        if (!platform.Value.Enabled)
+        {
+            // Without a platform there is no market: a run would only produce errors. Say so once.
+            LogNoPlatform(logger);
+            return;
+        }
+
         if (!options.Value.SchedulerEnabled)
         {
             logger.LogInformation("Trader scheduler is off (Trader:SchedulerEnabled); runs only via POST /api/v1/runs.");
@@ -37,6 +56,23 @@ public sealed class TraderScheduler(TraderService trader, IOptions<TraderOptions
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Trader plans from {RunAt} Europe/Vienna every {Interval} (scheduler {SchedulerEnabled}), forecast {Forecast}, data cache {DataCacheUrl}, trading platform {PlatformUrl}, API callers [{Callers}]")]
+    private static partial void LogConfiguration(ILogger logger, string runAt, TimeSpan interval, bool schedulerEnabled, string forecast, string dataCacheUrl, string platformUrl, string callers);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "No trading platform configured (TradingPlatform:Enabled is false): the trader plans and sends nothing, POST /api/v1/runs answers 409 PLATFORM_NOT_CONFIGURED")]
+    private static partial void LogNoPlatform(ILogger logger);
+}
+
+/// <summary>Whether a trading platform is configured; never takes the trader out of service.</summary>
+public sealed class TradingPlatformHealthCheck(IOptions<TradingPlatformOptions> platform) : IHealthCheck
+{
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
+        Task.FromResult(platform.Value.Enabled
+            ? HealthCheckResult.Healthy($"Trading platform {platform.Value.BaseUrl?.Host}")
+            : HealthCheckResult.Degraded("No trading platform configured (TradingPlatform:Enabled is false)"));
 }
 
 public sealed class TraderStoreHealthCheck(TraderStore store) : IHealthCheck
@@ -73,10 +109,12 @@ public static class TraderApiEndpoints
                 : trader.Describe(day) is { } dto ? Results.Json(dto) : Error(context, 404, TraderApi.Errors.NotFound, "The trader has nothing for this delivery day."))
             .WithMetadata(Allow(TraderApi.Callers.Dashboard, TraderApi.Callers.Operator));
 
-        api.MapPost("/runs", async (HttpContext context, TraderService trader, string? deliveryDate, CancellationToken ct) =>
+        api.MapPost("/runs", async (HttpContext context, TraderService trader, IOptions<TradingPlatformOptions> platform, string? deliveryDate, CancellationToken ct) =>
             deliveryDate is not null && Day(deliveryDate) is null
                 ? Error(context, 400, TraderApi.Errors.ValidationFailed, "deliveryDate must be a day (YYYY-MM-DD).")
-                : Results.Json(await trader.RunAsync(Day(deliveryDate), plan: true, ct)))
+                : !platform.Value.Enabled
+                    ? Error(context, 409, TraderApi.Errors.PlatformNotConfigured, "No trading platform is configured (TradingPlatform:Enabled is false); nothing was planned or sent.")
+                    : Results.Json(await trader.RunAsync(Day(deliveryDate), plan: true, ct)))
             .WithMetadata(Allow(TraderApi.Callers.Operator));
         return app;
     }

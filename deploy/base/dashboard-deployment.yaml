@@ -38,7 +38,7 @@ spec:
             - configMapRef:
                 name: eg-ttm-dashboard
             - secretRef:
-                name: eg-ttm-dashboard      # DataCache__ApiKey, created by hand (docu/operations.md)
+                name: eg-ttm-dashboard      # DataCache__ApiKey, TraderApi__ApiKey, created by hand (docu/operations.md)
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

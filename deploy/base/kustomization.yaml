@@ -12,3 +12,7 @@ resources:
   - dashboard-pvc.yaml
   - dashboard-deployment.yaml
   - dashboard-service.yaml
+  - trader-configmap.yaml
+  - trader-pvc.yaml
+  - trader-deployment.yaml
+  - trader-service.yaml

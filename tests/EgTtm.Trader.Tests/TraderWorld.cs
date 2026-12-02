@@ -35,10 +35,11 @@ public sealed class TraderWorld : IDisposable
     private readonly SimulatorApp _simulator;
     private readonly TraderApp _trader;
 
-    public TraderWorld()
+    /// <param name="traderSettings">Settings that replace the trader's defaults below (e.g. no trading platform).</param>
+    public TraderWorld(IReadOnlyDictionary<string, string?>? traderSettings = null)
     {
         _simulator = new SimulatorApp(Clock);
-        _trader = new TraderApp(this);
+        _trader = new TraderApp(this, traderSettings);
         // The simulator creates its markets when it starts: start it at "now", before a test moves the clock.
         _simulator.Services.GetRequiredService<TradingPlatformSimulator.Platform>();
     }
@@ -129,7 +130,7 @@ public sealed class TraderWorld : IDisposable
         public HttpMessageHandler Handler() => Server.CreateHandler();
     }
 
-    private sealed class TraderApp(TraderWorld world) : WebApplicationFactory<TraderService>
+    private sealed class TraderApp(TraderWorld world, IReadOnlyDictionary<string, string?>? overrides) : WebApplicationFactory<TraderService>
     {
         private readonly string _store = Path.Combine(Path.GetTempPath(), "eg-ttm-trader-tests", Guid.NewGuid().ToString("N"), "trader.db");
 
@@ -147,7 +148,7 @@ public sealed class TraderWorld : IDisposable
                 ["TradingPlatform:Enabled"] = "true",
                 ["TradingPlatform:BaseUrl"] = "http://localhost",
                 ["TradingPlatform:ApiKey"] = TtmKey,
-            }));
+            }).AddInMemoryCollection(overrides ?? new Dictionary<string, string?>()));
             builder.ConfigureLogging(l => l.AddProvider(new FakeLoggerProvider(world.TraderLogs)));
             builder.ConfigureTestServices(services =>
             {

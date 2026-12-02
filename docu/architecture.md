@@ -125,6 +125,7 @@ sequenceDiagram
 | position `REJECTED` (e.g. `ENERGY_COMMUNITY_NOT_ACTIVE`) | status and `rejectionReason` stored and shown |
 | market `FAILED` | status and `failureReason` stored; the trader keeps polling (the platform admin retries) |
 | data cache down | no position for now, error status; the next run retries |
+| no trading platform configured (cloud-lab until an IMC host exists) | the scheduler plans and sends nothing and says so once in the log; `POST /api/v1/runs` answers `409 PLATFORM_NOT_CONFIGURED`; `/health` shows `trading-platform` Degraded; readiness stays green ([decisions.md](decisions.md) #35) |
 
 ### Migration path from the single app
 
@@ -135,7 +136,7 @@ Each step keeps the system working ([roadmap.md](roadmap.md)):
 3. The trader is built as its own service against that API and the local trading simulator. **Done.**
 4. The dashboard gets the page "Trading" (reads the trader). **Done.**
 5. The data cache moves into its own service; the dashboard then reads only through the API. **Done** (02.12.2026, [decisions.md](decisions.md) #34).
-6. Kubernetes manifests for all three services. Data cache and dashboard **done**; the trader is open (roadmap WP-17).
+6. Kubernetes manifests for all three services. **Done** (02.12.2026, rehearsed in kind with the simulator as the trader's sidecar; cloud-lab by the team).
 
 ## Offline dashboard (built, first building block)
 
@@ -155,8 +156,8 @@ Solution `EG-TTM.slnx` (.NET 11). The RabbitMQ library `EnergyManagementGeneral`
 | `src/EgTtm.TradingPlatform` | typed client for all authenticated `ENERGY_COMMUNITY` operations of trade contract draft 0.3.1 (`/me`, own profile, markets, positions, allocations, trades); `X-API-Key`, `X-Request-Id`, caller-supplied `Idempotency-Key`, decimal JSON, structured errors (`TradingPlatformException` with code, request ID, `Retry-After`), no automatic retries; `AddTradingPlatform` binds and validates section `TradingPlatform` (off by default) |
 | `src/EgTtm.DataCache.Contracts` | routes, caller names and JSON shapes of the data cache API v1, shared by the API and its callers |
 | `src/EgTtm.Trader.Contracts` | routes, callers, status values and JSON shapes of the trader API v1 |
-| `tools/TradingPlatformSimulator` | local trading platform with the whole contract, in memory (`Platform`: state and every operation behind one gate in the contract's check order; `Settlement`: reference rule of group 1 as a pure function; markets seeded at start); for development and the trader's tests, not deployed publicly ([operations.md](operations.md#local-trading-platform-simulator)) |
-| `src/EgTtm.Trader` | the trader service (built, runs locally; Kubernetes next, roadmap WP-17): `TraderService` (daily flow, error behaviour above), `PositionPlanner` (E_net, offer/demand/zero, which action on the platform), `SimulatedForecastSource` (actuals of d − 7 via the data cache API), `TraderStore` (SQLite: state per delivery day as JSON + append-only history), `TraderScheduler` (interval, planning from `RunAtLocalTime`), API with per-caller keys |
+| `tools/TradingPlatformSimulator` | local trading platform with the whole contract, in memory (`Platform`: state and every operation behind one gate in the contract's check order; `Settlement`: reference rule of group 1 as a pure function; markets seeded at start); for development and the trader's tests; in Kubernetes only as the trader's sidecar on `127.0.0.1` (component `deploy/components/trading-simulator`, kind only by default), never behind a Service or Ingress ([operations.md](operations.md#local-trading-platform-simulator)) |
+| `src/EgTtm.Trader` | the trader service (built; deployed with `deploy/base/trader-*.yaml`): `TraderService` (daily flow, error behaviour above), `PositionPlanner` (E_net, offer/demand/zero, which action on the platform), `SimulatedForecastSource` (actuals of d − 7 via the data cache API), `TraderStore` (SQLite: state per delivery day as JSON + append-only history), `TraderScheduler` (interval, planning from `RunAtLocalTime`; nothing without a configured platform), API with per-caller keys, health checks `store` (readiness) and `trading-platform` |
 
 ### Domain model (`EgDashboard.Core`)
 
@@ -212,16 +213,17 @@ The date logic uses its own clock registrations (keyed `TimeProvider` `data-cach
 
 ## Deployment (planned)
 
-Container image deployed to our team namespace on the cluster `cloud-lab` (presumably `grp-eg-ttm`, to be confirmed). Lab rules are collected in [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab). The manifests in `deploy/` (base + overlays `kind` and `cloud-lab`) deploy the data cache and the dashboard and follow the points below except the Ingress and dash0; the trader follows (roadmap WP-17). Steps: [operations.md](operations.md#deploy-to-cloud-lab). This means:
+Container image deployed to our team namespace on the cluster `cloud-lab` (presumably `grp-eg-ttm`, to be confirmed). Lab rules are collected in [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab). The manifests in `deploy/` (base + overlays `kind` and `cloud-lab`) deploy the three services and follow the points below except the Ingress and dash0. Steps: [operations.md](operations.md#deploy-to-cloud-lab). This means:
 
-- **Access now:** Services of type `ClusterIP` without Ingress; the dashboard is reached with `kubectl port-forward` ([decisions.md](decisions.md) #26). The data cache never gets an Ingress: only the dashboard and the trader call it, each with its own key. The OIDC login is prepared but switched off until the infra team provides an OIDC client; only then the dashboard gets an Ingress.
+- **Access now:** Services of type `ClusterIP` without Ingress; the dashboard is reached with `kubectl port-forward` ([decisions.md](decisions.md) #26). Data cache and trader never get an Ingress: only our own services (and the operator via port-forward) call them, each with its own key. The OIDC login is prepared but switched off until the infra team provides an OIDC client; only then the dashboard gets an Ingress.
 - **Only with a login.** An Ingress is reachable from the internet, and the dashboard shows personal data (15-minute values per metering point).
 - Ingress host following the scheme `<gruppe>-<dienst>.machasing.com`, e.g. `eg-ttm-dashboard.machasing.com`; HTTPS comes from the wildcard certificate (no `tls:` block).
-- **One replica** per service, deployment strategy `Recreate`: the SQLite cache (data cache) and the Data Protection keys (dashboard) live on `local-path` PVCs (ReadWriteOnce, one node). A 1 GiB PVC mounted at `/data` each is plenty.
-- `resources.requests`/`limits` set (namespace quota: 4 CPU, 8 GiB RAM, 20 GiB storage, 30 pods); each service starts with requests 100m/256Mi, limits 500m/512Mi.
+- **One replica** per service, deployment strategy `Recreate`: the SQLite cache (data cache), the Data Protection keys (dashboard) and the store with the history (trader) live on `local-path` PVCs (ReadWriteOnce, one node). A 1 GiB PVC mounted at `/data` each is plenty. For the trader one replica is also a rule: two would plan the same delivery day twice.
+- `resources.requests`/`limits` set (namespace quota: 4 CPU, 8 GiB RAM, 20 GiB storage, 30 pods); each service starts with requests 100m/256Mi, limits 500m/512Mi (all three: limits 1.5 CPU / 1.5 GiB, 3 GiB storage; quota check in [operations.md](operations.md#deploy-to-cloud-lab)).
 - `securityContext`: `runAsNonRoot`, UID 1654, `readOnlyRootFilesystem: true` with an `emptyDir` for `/tmp`; no privileges (namespace enforces PodSecurity `baseline`).
 - Probes: liveness `/healthz`, readiness `/readyz`.
-- Configuration via one ConfigMap per service (data cache: `OctoMesh__*`, `Data__*`; dashboard: `DataCache__*`, `DataProtection__KeysPath`), secrets via one Kubernetes Secret per service, created by hand with `kubectl create secret`, never as a file in the repo: `eg-ttm-data-cache` (`OctoMesh__ClientSecret`, `InternalApi__Callers__*`), `eg-ttm-dashboard` (`DataCache__ApiKey`). The OctoMesh secret is only in the data cache pod.
+- Configuration via one ConfigMap per service (data cache: `OctoMesh__*`, `Data__*`; dashboard: `DataCache__*`, `TraderApi__BaseUrl`, `DataProtection__KeysPath`; trader: `DataCache__BaseUrl`, `Trader__*`, later `TradingPlatform__Enabled`/`BaseUrl`), secrets via one Kubernetes Secret per service, created by hand with `kubectl create secret`, never as a file in the repo: `eg-ttm-data-cache` (`OctoMesh__ClientSecret`, `InternalApi__Callers__*`), `eg-ttm-dashboard` (`DataCache__ApiKey`, `TraderApi__ApiKey`), `eg-ttm-trader` (`DataCache__ApiKey`, `Trader__Callers__*`, later `TradingPlatform__ApiKey`). The OctoMesh secret is only in the data cache pod, the trading API key only in the trader pod.
+- The trading platform simulator is never deployed on its own: the optional component `deploy/components/trading-simulator` adds it as a second container to the trader pod, listening on `127.0.0.1:5080` only, and points the trader at it over loopback (so the trader's "HTTPS except loopback" rule holds and nothing outside the pod can reach the simulator's dev accounts; [decisions.md](decisions.md) #35).
 - ASP.NET Core Data Protection keys (login cookie, Blazor circuits, antiforgery) are stored on the PVC (`DataProtection__KeysPath=/data/keys`), so a pod restart does not log users out; they are not encrypted at rest (the container warns about it), which is accepted like the cache itself ([security.md](security.md#threat-model-stride) T14).
 - Logs and metrics go to dash0 via the infra team's setup (stdout and OTLP).
 - External endpoints (AIT, trading platform, adapter) are configurable, secrets come from Kubernetes Secrets.

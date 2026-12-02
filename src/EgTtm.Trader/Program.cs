@@ -32,7 +32,9 @@ builder.Services.AddSingleton<TraderService>();
 builder.Services.AddHostedService<TraderScheduler>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 
-builder.Services.AddHealthChecks().AddCheck<TraderStoreHealthCheck>("store", tags: [ServiceHosting.ReadyTag]);
+builder.Services.AddHealthChecks()
+    .AddCheck<TraderStoreHealthCheck>("store", tags: [ServiceHosting.ReadyTag])
+    .AddCheck<TradingPlatformHealthCheck>("trading-platform");
 builder.Services.AddServiceTelemetry(builder.Configuration, "eg-ttm-trader");
 
 var app = builder.Build();

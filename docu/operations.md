@@ -6,8 +6,8 @@ How to run, configure and observe our services: locally, as containers, in a loc
 |---|---|---|---|---|
 | **data cache** | `src/EgTtm.DataCache` | 8081 | OctoMesh (the only service with the OctoMesh secret) | `eg-ttm-data-cache` (PVC with the SQLite day cache) |
 | **dashboard** | `src/EgDashboard.Web` | 8080 | data cache API, trader API | `eg-ttm-dashboard` (PVC with the Data Protection keys) |
-| **trader** | `src/EgTtm.Trader` | 8090 | data cache API, trading platform | not deployed yet (roadmap WP-17) |
-| trading platform simulator | `tools/TradingPlatformSimulator` | 5080 | — | local only |
+| **trader** | `src/EgTtm.Trader` | 8090 | data cache API, trading platform | `eg-ttm-trader` (PVC with the store and its history) |
+| trading platform simulator | `tools/TradingPlatformSimulator` | 5080 | — | optional sidecar of the trader, bound to `127.0.0.1` (kind: on; cloud-lab: off) |
 
 ## Prerequisites
 
@@ -64,7 +64,9 @@ Then open http://localhost:8080. Only the dashboard publishes a port, on the loc
 
 The images (`src/EgTtm.DataCache/Dockerfile`, `src/EgDashboard.Web/Dockerfile`): multi-stage build with the .NET 11 SDK; runtime `mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra` (Ubuntu chiseled: no shell, no package manager; "extra" brings ICU and tzdata for Europe/Vienna); non-root UID 1654; port 8080; JSON logs on stdout; `/data` as a volume (data cache: `/data/eg-ttm-data-cache.db`; dashboard: Data Protection keys in `/data/keys`). Both work with a read-only root filesystem (`--read-only --tmpfs /tmp`), as Kubernetes runs them. `.dockerignore` keeps `Infos/` (course material and credential files), tests, docs and local caches out of the build context.
 
-**Check the images** without real credentials: `bash scripts/container-smoke-test.sh` builds both, runs them on a Docker network and checks that the dashboard reads the data cache over its API (what else it checks: [testing.md](testing.md#opt-in-tests)). After rebuilding an image, stop the running old containers first and reload the browser page (Ctrl+F5).
+The trader and the simulator have their own images (`src/EgTtm.Trader/Dockerfile`, store at `/data/eg-ttm-trader.db`; `tools/TradingPlatformSimulator/Dockerfile`, environment `Development` = dev accounts, listens on `127.0.0.1:5080` only). Run the simulator in the trader's network namespace (`docker run --network container:<trader>`), as the smoke test does; that is the sidecar layout of Kubernetes.
+
+**Check the images** without real credentials: `bash scripts/container-smoke-test.sh` builds all four, runs them on a Docker network and checks that the dashboard reads the data cache and the trader, and that the trader reaches the data cache and the simulator (what else it checks: [testing.md](testing.md#opt-in-tests)). After rebuilding an image, stop the running old containers first and reload the browser page (Ctrl+F5).
 
 ## Run in local Kubernetes (kind)
 
@@ -75,29 +77,44 @@ The manifests are split into a base and one overlay per cluster (kustomize):
 | File | What it is |
 |---|---|
 | `deploy/kind/cluster.yaml` | kind cluster with one node (`kind create cluster --name eg-ttm --config deploy/kind/cluster.yaml`) |
-| `deploy/kind/kustomization.yaml` | namespace + `deploy/base` into namespace `grp-eg-ttm`, images `eg-ttm-data-cache:local` and `eg-ttm-dashboard:local`: `kubectl apply -k deploy/kind` |
+| `deploy/kind/kustomization.yaml` | namespace + `deploy/base` into namespace `grp-eg-ttm`, images `eg-ttm-data-cache:local`, `eg-ttm-dashboard:local`, `eg-ttm-trader:local`, `eg-ttm-trading-simulator:local`, component `trading-simulator`: `kubectl apply -k deploy/kind` |
 | `deploy/kind/namespace.yaml` | namespace `grp-eg-ttm` with the lab cluster's quota and PodSecurity labels (`enforce: baseline`, `warn: restricted`); only for kind, the lab namespace already exists |
 | `deploy/base/data-cache-configmap.yaml` | data cache settings without secrets (`OctoMesh__*`, `Data__CachePath=/data/eg-ttm-data-cache.db`) |
 | `deploy/base/data-cache-pvc.yaml` | `eg-ttm-data-cache-data`, 1 GiB `ReadWriteOnce` for the SQLite day cache, default StorageClass (`standard` in kind, `local-path` in the lab) |
 | `deploy/base/data-cache-deployment.yaml` | one replica, strategy `Recreate`; Secret `eg-ttm-data-cache`; readiness `/readyz` = cache usable |
 | `deploy/base/data-cache-service.yaml` | `ClusterIP` `eg-ttm-data-cache`, port 80 → 8080; cluster-internal only, never behind an Ingress |
-| `deploy/base/dashboard-configmap.yaml` | dashboard settings without secrets (`DataCache__BaseUrl=http://eg-ttm-data-cache`, `DataCache__Tenant`, `DataProtection__KeysPath=/data/keys`) |
+| `deploy/base/dashboard-configmap.yaml` | dashboard settings without secrets (`DataCache__BaseUrl=http://eg-ttm-data-cache`, `DataCache__Tenant`, `TraderApi__BaseUrl=http://eg-ttm-trader`, `DataProtection__KeysPath=/data/keys`) |
 | `deploy/base/dashboard-pvc.yaml` | `eg-ttm-dashboard-data`, the Data Protection keys (it held the day cache before the split; a PVC cannot shrink) |
 | `deploy/base/dashboard-deployment.yaml` | one replica, strategy `Recreate`; Secret `eg-ttm-dashboard`; readiness without external checks |
 | `deploy/base/dashboard-service.yaml` | `ClusterIP` `eg-ttm-dashboard`, port 80 → 8080 |
+| `deploy/base/trader-configmap.yaml` | trader settings without secrets (`DataCache__BaseUrl`, `Trader__StorePath=/data/eg-ttm-trader.db`, `Trader__RunAtLocalTime`, `Trader__Interval`); no trading platform (see [Trader in Kubernetes](#trader-in-kubernetes)) |
+| `deploy/base/trader-pvc.yaml` | `eg-ttm-trader-data`, 1 GiB for the trader's SQLite store and history (not rebuildable: deleting it loses the audit trail) |
+| `deploy/base/trader-deployment.yaml` | exactly one replica (two would plan the same day twice), strategy `Recreate`; Secret `eg-ttm-trader`; readiness = store usable |
+| `deploy/base/trader-service.yaml` | `ClusterIP` `eg-ttm-trader`, port 80 → 8080; cluster-internal only |
+| `deploy/components/trading-simulator/` | optional kustomize component: the simulator as a second container in the trader pod on `127.0.0.1:5080`, and the trader's `TradingPlatform__*` pointing at it with the simulator's fake dev key |
 
-Both Deployments: image set by the overlay (`IfNotPresent`), UID 1654, read-only root filesystem with `emptyDir` `/tmp`, no capabilities, no service account token; requests 100m/256Mi, limits 500m/512Mi; startup and liveness probe `/healthz`, readiness `/readyz`.
+All three Deployments: image set by the overlay (`IfNotPresent`), UID 1654, read-only root filesystem with `emptyDir` `/tmp`, no capabilities, no service account token; requests 100m/256Mi, limits 500m/512Mi; startup and liveness probe `/healthz`, readiness `/readyz`.
 
-- **Secrets** (by hand with `kubectl create secret generic …`, never stored as a file): `eg-ttm-data-cache` with `OctoMesh__ClientSecret` and `InternalApi__Callers__dashboard`; `eg-ttm-dashboard` with `DataCache__ApiKey` (the same key as `InternalApi__Callers__dashboard`). Without a Secret the pod stays in `CreateContainerConfigError`; create it and the pod starts by itself.
+- **Secrets** (by hand with `kubectl create secret generic …`, never stored as a file), three internal keys, each known to two services:
+
+  | Secret | Keys | Same value as |
+  |---|---|---|
+  | `eg-ttm-data-cache` | `OctoMesh__ClientSecret`; `InternalApi__Callers__dashboard`; `InternalApi__Callers__trader` | —; dashboard's `DataCache__ApiKey`; trader's `DataCache__ApiKey` |
+  | `eg-ttm-dashboard` | `DataCache__ApiKey`; `TraderApi__ApiKey` | data cache's `…dashboard`; trader's `Trader__Callers__dashboard` |
+  | `eg-ttm-trader` | `DataCache__ApiKey`; `Trader__Callers__dashboard`; `Trader__Callers__operator`; later `TradingPlatform__ApiKey` | data cache's `…trader`; dashboard's `TraderApi__ApiKey`; your own (for `POST /api/v1/runs`) |
+
+  Without a Secret the pod stays in `CreateContainerConfigError`; create it and the pod starts by itself.
 - **Images:** there is no registry; `kind load docker-image <image>:local --name eg-ttm` copies a local image onto the node. After a rebuild: load again, then `kubectl rollout restart deploy/<name>`.
-- **Access:** no Ingress and no NodePort (no login yet). `kubectl port-forward svc/eg-ttm-dashboard 8080:80` listens on `localhost` only.
+- **Access:** no Ingress and no NodePort (no login yet). `kubectl port-forward svc/eg-ttm-dashboard 8080:80` listens on `localhost` only; the trader's API with `kubectl port-forward svc/eg-ttm-trader 8090:80`, the simulator with `kubectl port-forward deploy/eg-ttm-trader 5080:5080`.
 - The pods meet PodSecurity `restricted`, so applying gives no warnings. The day cache survives pod restarts (PVC) but not `kind delete cluster`.
 
 | Symptom | Cause / fix |
 |---|---|
 | `CreateContainerConfigError`, `secret "…" not found` | create the named secret (in namespace `grp-eg-ttm`) |
 | data cache `CrashLoopBackOff`, log `The ClientSecret field is required` | the secret exists but the value is empty. Typical in PowerShell: `"$OctoMesh__ClientSecret"` is an unset PowerShell variable, the environment variable is `"$env:OctoMesh__ClientSecret"`. Create the secret again (the README's command replaces it), then `kubectl rollout restart deploy/eg-ttm-data-cache` |
-| dashboard `CrashLoopBackOff`, log `Invalid configuration … DataCache:ApiKey` | `eg-ttm-dashboard` lacks `DataCache__ApiKey` or the key is shorter than 24 characters |
+| dashboard `CrashLoopBackOff`, log `Invalid configuration … DataCache:ApiKey` or `TraderApi` | `eg-ttm-dashboard` lacks `DataCache__ApiKey` or `TraderApi__ApiKey`, or a key is shorter than 24 characters |
+| trader pod `1/2` with the simulator component | the simulator container has no probes; `kubectl logs deploy/eg-ttm-trader -c trading-simulator` |
+| trading page shows "No forecast" for the next day | the data cache has no final actuals of the same weekday last week (OctoMesh down, or not allocated yet); the trader tries again on the next run |
 | dashboard pages say "The data cache refused the request" | `DataCache__ApiKey` differs from `InternalApi__Callers__dashboard`; fix one Secret, restart that Deployment |
 | a removed key is still in a Secret | `kubectl apply` of a `--dry-run` Secret merges and keeps old keys; `kubectl delete secret <name>` first, then create it again |
 | `secrets "…" already exists` | plain `kubectl create secret` does not overwrite; use the README's form with `--dry-run=client -o yaml \| kubectl apply -f -` |
@@ -108,7 +125,7 @@ Both Deployments: image set by the overlay (`IfNotPresent`), UID 1654, read-only
 
 ## Deploy to cloud-lab
 
-The FH cluster `cloud-lab` (rules: [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab)). Overlay `deploy/cloud-lab`: `deploy/base` into namespace `grp-eg-ttm`, images from `ghcr.io` with the pull secret `ghcr-pull` (patched into every Deployment), **no Ingress** (the dashboard has no active login yet, so it is reached with `kubectl port-forward` only; AAA rule, [decisions.md](decisions.md) #26). Done by a team member with their own kubeconfig; nothing here needs or stores a secret in the repo.
+The FH cluster `cloud-lab` (rules: [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab)). Overlay `deploy/cloud-lab`: `deploy/base` (data cache, dashboard, trader) into namespace `grp-eg-ttm`, images from `ghcr.io` with the pull secret `ghcr-pull` (patched into every Deployment), no trading platform and no simulator (the trader runs but plans nothing until an IMC host and key exist; [Trader in Kubernetes](#trader-in-kubernetes)), **no Ingress** (the dashboard has no active login yet, so it is reached with `kubectl port-forward` only; AAA rule, [decisions.md](decisions.md) #26). Done by a team member with their own kubeconfig; nothing here needs or stores a secret in the repo.
 
 You need: the personal kubeconfig from the infra team saved as `~/.kube/cloud-lab` (never commit or share it), FH VPN or eduroam, Docker, and a GitHub account with access to the image repository.
 
@@ -118,11 +135,13 @@ You need: the personal kubeconfig from the infra team saved as `~/.kube/cloud-la
 docker login ghcr.io -u <github-user>
 docker build -f src/EgTtm.DataCache/Dockerfile -t ghcr.io/<owner>/eg-ttm-data-cache:<tag> .
 docker build -f src/EgDashboard.Web/Dockerfile -t ghcr.io/<owner>/eg-ttm-dashboard:<tag> .
+docker build -f src/EgTtm.Trader/Dockerfile -t ghcr.io/<owner>/eg-ttm-trader:<tag> .
 docker push ghcr.io/<owner>/eg-ttm-data-cache:<tag>
 docker push ghcr.io/<owner>/eg-ttm-dashboard:<tag>
+docker push ghcr.io/<owner>/eg-ttm-trader:<tag>
 ```
 
-Use a new tag per version (e.g. `0.2.0`, or the short commit hash), never `latest`. The packages stay **private**. Then set `newName` and `newTag` of both images under `images:` in `deploy/cloud-lab/kustomization.yaml` to the pushed images and commit that change.
+Use a new tag per version (e.g. `0.2.0`, or the short commit hash), never `latest`. The packages stay **private**. Then set `newName` and `newTag` of the three images under `images:` in `deploy/cloud-lab/kustomization.yaml` to the pushed images and commit that change.
 
 **2 Connect to the cluster:**
 
@@ -138,25 +157,28 @@ kubectl auth can-i create deployments -n grp-eg-ttm        # yes
 
 If the namespace is not `grp-eg-ttm`, change `namespace:` in `deploy/cloud-lab/kustomization.yaml` (and in this page and [lab-platform.md](lab-platform.md)).
 
-**3 Secrets** (by hand, once; running the commands again replaces them). The internal key is generated here and never typed or shown. The pull secret uses a GitHub token with **only** `read:packages`:
+**3 Secrets** (by hand, once; running the commands again replaces them). The four internal keys are generated here and never typed or shown; keep `OPERATOR_KEY` in the shell (or a password manager) to start trader runs. The pull secret uses a GitHub token with **only** `read:packages`:
 
 ```
 # PowerShell
 $s = Read-Host -AsSecureString "client secret"
 $env:OctoMesh__ClientSecret = [System.Net.NetworkCredential]::new('', $s).Password
-$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
-$env:DASHBOARD_KEY = [Convert]::ToBase64String($b)
-kubectl -n grp-eg-ttm create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$env:DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n grp-eg-ttm create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$env:DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
+function New-Key { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) }
+$env:DASHBOARD_KEY = New-Key; $env:TRADER_KEY = New-Key; $env:DASHBOARD_TRADER_KEY = New-Key; $env:OPERATOR_KEY = New-Key
+kubectl -n grp-eg-ttm create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$env:DASHBOARD_KEY" --from-literal=InternalApi__Callers__trader="$env:TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n grp-eg-ttm create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$env:DASHBOARD_KEY" --from-literal=TraderApi__ApiKey="$env:DASHBOARD_TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n grp-eg-ttm create secret generic eg-ttm-trader --from-literal=DataCache__ApiKey="$env:TRADER_KEY" --from-literal=Trader__Callers__dashboard="$env:DASHBOARD_TRADER_KEY" --from-literal=Trader__Callers__operator="$env:OPERATOR_KEY" --dry-run=client -o yaml | kubectl apply -f -
 $t = Read-Host -AsSecureString "ghcr read token"
 $env:GHCR_TOKEN = [System.Net.NetworkCredential]::new('', $t).Password
 kubectl -n grp-eg-ttm create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username=<github-user> --docker-password="$env:GHCR_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 
 # Git Bash
 read -rs -p "client secret: " OctoMesh__ClientSecret && export OctoMesh__ClientSecret
-DASHBOARD_KEY="$(openssl rand -base64 32)"
-kubectl -n grp-eg-ttm create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n grp-eg-ttm create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
+DASHBOARD_KEY="$(openssl rand -base64 32)" TRADER_KEY="$(openssl rand -base64 32)"
+DASHBOARD_TRADER_KEY="$(openssl rand -base64 32)" OPERATOR_KEY="$(openssl rand -base64 32)"
+kubectl -n grp-eg-ttm create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$DASHBOARD_KEY" --from-literal=InternalApi__Callers__trader="$TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n grp-eg-ttm create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$DASHBOARD_KEY" --from-literal=TraderApi__ApiKey="$DASHBOARD_TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n grp-eg-ttm create secret generic eg-ttm-trader --from-literal=DataCache__ApiKey="$TRADER_KEY" --from-literal=Trader__Callers__dashboard="$DASHBOARD_TRADER_KEY" --from-literal=Trader__Callers__operator="$OPERATOR_KEY" --dry-run=client -o yaml | kubectl apply -f -
 read -rs -p "ghcr read token: " GHCR_TOKEN && export GHCR_TOKEN
 kubectl -n grp-eg-ttm create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username=<github-user> --docker-password="$GHCR_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 ```
@@ -169,12 +191,21 @@ Upgrading from the single-service deployment: the old Secret `eg-ttm-dashboard` 
 kubectl apply -k deploy/cloud-lab
 kubectl -n grp-eg-ttm rollout status deploy/eg-ttm-data-cache
 kubectl -n grp-eg-ttm rollout status deploy/eg-ttm-dashboard
+kubectl -n grp-eg-ttm rollout status deploy/eg-ttm-trader
 kubectl -n grp-eg-ttm port-forward svc/eg-ttm-dashboard 8080:80     # http://localhost:8080
 ```
 
-`kubectl kustomize deploy/cloud-lab` shows what will be applied. Watch it with `k9s --readonly` (pods, events, logs; don't open `:secrets` on a shared screen). **Check:** both pods `1/1 Running`, `curl http://localhost:8080/readyz` gives 200 through the port-forward, the overview page shows data, the status page says the last OctoMesh call succeeded, `kubectl -n grp-eg-ttm get pvc` shows both PVCs `Bound`. Resources: the two services request 200m CPU / 512 MiB and are limited to 1 CPU / 1 GiB together, well inside the namespace quota (4 CPU, 8 GiB, 20 GiB storage).
+`kubectl kustomize deploy/cloud-lab` shows what will be applied. Watch it with `k9s --readonly` (pods, events, logs; don't open `:secrets` on a shared screen). **Check:** three pods `1/1 Running`, `curl http://localhost:8080/readyz` gives 200 through the port-forward, the overview page shows data, the status page says the last OctoMesh call succeeded, the trading page shows no error about the trader (without a platform it lists no delivery days), `kubectl -n grp-eg-ttm get pvc` shows three PVCs `Bound`, and the trader logs `No trading platform configured` once.
 
-**Update:** push new tags, change `newTag`, `kubectl apply -k deploy/cloud-lab` (strategy `Recreate`: short downtime). **Remove:** `kubectl delete -k deploy/cloud-lab` (also deletes the PVCs and so the cache; it fills again from OctoMesh). The Secrets stay until deleted by hand.
+**Quota check** (namespace quota 4 CPU, 8 GiB RAM, 20 GiB storage, 30 pods): `kubectl -n grp-eg-ttm describe resourcequota` shows what the group uses. Ours:
+
+| | CPU requests / limits | Memory requests / limits | Storage | Pods |
+|---|---|---|---|---|
+| data cache, dashboard, trader (each 100m/500m, 256/512 MiB, 1 GiB) | 300m / 1.5 | 768 MiB / 1.5 GiB | 3 GiB | 3 |
+| + simulator sidecar (optional) | +50m / +250m | +128 / +256 MiB | — | — |
+| **total with simulator** | 350m / 1.75 | 896 MiB / 1.75 GiB | 3 GiB | 3 |
+
+**Update:** push new tags, change `newTag`, `kubectl apply -k deploy/cloud-lab` (strategy `Recreate`: short downtime). **Remove:** `kubectl delete -k deploy/cloud-lab` (also deletes the PVCs: the cache fills again from OctoMesh, but the **trader's history is lost**). The Secrets stay until deleted by hand.
 
 | Symptom | Cause / fix |
 |---|---|
@@ -183,7 +214,8 @@ kubectl -n grp-eg-ttm port-forward svc/eg-ttm-dashboard 8080:80     # http://loc
 | `ErrImagePull` / `ImagePullBackOff`, `unauthorized` | `ghcr-pull` missing, wrong user/token, or the token lacks `read:packages`; `newName` must match the pushed image exactly (lower case) |
 | `exceeded quota` | the namespace quota (4 CPU, 8 GiB, 20 GiB, 30 pods) is used up by other pods of the group |
 | `CreateContainerConfigError` / `The ClientSecret field is required` | Secret `eg-ttm-data-cache` missing or empty: step 3, then `kubectl -n grp-eg-ttm rollout restart deploy/eg-ttm-data-cache` |
-| dashboard says "The data cache refused the request" | the two Secrets hold different keys: create both again in one go (step 3) and restart both Deployments |
+| dashboard says "The data cache refused the request" | the Secrets hold different keys: create all three again in one go (step 3) and restart the Deployments |
+| dashboard `CrashLoopBackOff` after the update to three services | `eg-ttm-dashboard` lacks `TraderApi__ApiKey` (the ConfigMap now sets `TraderApi__BaseUrl`): step 3 |
 | PVC `Pending` | `local-path` binds when the pod is scheduled (`WaitForFirstConsumer`); check the pod's events |
 
 ## Switch on the login
@@ -206,6 +238,29 @@ Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --pro
 ## Trader
 
 `src/EgTtm.Trader` ([architecture.md](architecture.md#daily-flow-of-the-trader)): every `Trader:Interval` it fetches the results of unfinished delivery days and, from `Trader:RunAtLocalTime` (Vienna) on, plans the next delivery day: forecast (simulated: actuals of the same weekday one week earlier from the data cache API), `E_net`, at most one position on the trading platform, corrections only before `closesAt`. Every step is stored with its reason in the SQLite file `Trader:StorePath` (one state per day plus an append-only history).
+
+### Trader in Kubernetes
+
+Deployed with data cache and dashboard (`deploy/base/trader-*.yaml`, Secret `eg-ttm-trader`, see the tables above).
+
+- **Without a trading platform** (cloud-lab until an IMC host and key exist): the trader starts and stays ready, logs `No trading platform configured …` once, its scheduler plans and sends nothing, `POST /api/v1/runs` answers `409 PLATFORM_NOT_CONFIGURED`, and `/health` shows `trading-platform` as Degraded. Nothing fails silently and no request goes anywhere.
+- **With a platform:** add `TradingPlatform__Enabled: "true"` and `TradingPlatform__BaseUrl: https://<host>` to `deploy/base/trader-configmap.yaml` (or an overlay patch) and `TradingPlatform__ApiKey` to the Secret `eg-ttm-trader`, then `kubectl rollout restart deploy/eg-ttm-trader`.
+- **With the simulator** (kind by default; cloud-lab only for a rehearsal: add `components: [../components/trading-simulator]` and the image `eg-ttm-trading-simulator` to `deploy/cloud-lab/kustomization.yaml`): the simulator runs as a second container in the trader pod on `127.0.0.1:5080` only, so neither other pods nor other namespaces reach it; its dev keys are fake values. Its state is lost with every pod restart.
+
+Demo in kind (`OPERATOR_KEY` is still set in the shell where you created the Secrets; otherwise type it at the hidden prompt):
+
+```
+kubectl -n grp-eg-ttm port-forward svc/eg-ttm-trader 8090:80 &              # trader API
+kubectl -n grp-eg-ttm port-forward deploy/eg-ttm-trader 5080:5080 &         # simulator in the pod
+[ -n "$OPERATOR_KEY" ] || read -rs -p "operator key: " OPERATOR_KEY
+curl -X POST -H "X-Api-Key: $OPERATOR_KEY" http://localhost:8090/api/v1/runs                      # plan the next day
+curl -X POST -H "X-API-Key: dev-admin-api-key" http://localhost:5080/markets/<day>/close            # settle it
+curl -X POST -H "X-Api-Key: $OPERATOR_KEY" "http://localhost:8090/api/v1/runs?deliveryDate=<day>"  # fetch the result
+```
+
+Then the dashboard's trading page shows the day as settled (tried on 02.12.2026: demand 94.195 kWh, 13.19 EUR).
+
+### Locally, settings, endpoints and logs
 
 **All four locally** (Git Bash; the data cache and dashboard user-secrets from [Run locally](#run-locally) stay in place; the other keys are local throw-away values, at least 24 characters):
 
@@ -232,14 +287,14 @@ curl -X POST -H "X-Api-Key: local-operator-key-0123456789abc" "http://localhost:
 | `Trader:Forecast` / `SimulatedForecastLagDays` | `Simulated` / `7` | forecast source until the AIT contract exists (decision #29) |
 | `Trader:Callers:dashboard` / `operator` | — | **secret**: keys of the callers of the trader API |
 | `DataCache:BaseUrl` / `ApiKey` / `RequestTimeout` | `http://localhost:8081` / — / `00:00:30` | data cache API; the key is **secret** (the data cache's key for caller `trader`) |
-| `TradingPlatform:*` | off | trading platform client (`Enabled`, `BaseUrl`, `ApiKey` **secret**, `RequestTimeout`); Development: the local simulator |
+| `TradingPlatform:*` | off | trading platform client (`Enabled`, `BaseUrl` HTTPS except loopback, `ApiKey` **secret**, `RequestTimeout`); Development: the local simulator. Off: the trader plans nothing (see above) |
 | `Logging:Format` | `json` (`simple` in Development) | log format on stdout |
 
-Endpoints: `/healthz`, `/readyz` (store usable), `/metrics`, the API in [data-contract.md § 6](data-contract.md#6-internal-api-of-the-trader-v1). Logs: category `EgTtm.Trader.TraderService` (every step per delivery day with status), `EgTtm.Trader.Access` (refused API calls), `EgTtm.TradingPlatform.TradingPlatformClient` (failed platform calls with request ID). Missing or invalid settings stop the start with one critical log line (exit code 1).
+Endpoints: `/healthz`, `/readyz` (store usable), `/health` (also `trading-platform`: configured or not), `/metrics`, the API in [data-contract.md § 6](data-contract.md#6-internal-api-of-the-trader-v1). Logs: category `EgTtm.Trader.TraderScheduler` (effective configuration at start, without keys; the warning when no platform is configured), `EgTtm.Trader.TraderService` (every step per delivery day with status), `EgTtm.Trader.Access` (refused API calls), `EgTtm.TradingPlatform.TradingPlatformClient` (failed platform calls with request ID). Missing or invalid settings stop the start with one critical log line (exit code 1).
 
 ## Local trading platform simulator
 
-`tools/TradingPlatformSimulator` is a trading platform for development and tests that implements the **whole** shared trade contract (`Infos/HandelsplatformAPI.yaml`, draft 0.3.1): login and logout with Bearer tokens, `/me`, registration and the admin's community management (status, credentials, delete), positions, markets, market close with settlement, result, allocations, trades and `/health/*`. It keeps everything in memory: a restart starts again with the configured markets and communities. Never deploy it behind a public Ingress (dev credentials, no persistence).
+`tools/TradingPlatformSimulator` is a trading platform for development and tests that implements the **whole** shared trade contract (`Infos/HandelsplatformAPI.yaml`, draft 0.3.1): login and logout with Bearer tokens, `/me`, registration and the admin's community management (status, credentials, delete), positions, markets, market close with settlement, result, allocations, trades and `/health/*`. It keeps everything in memory: a restart starts again with the configured markets and communities. Never deploy it behind an Ingress or a Service (dev credentials, no persistence); in Kubernetes it only runs as the trader's sidecar on `127.0.0.1` ([Trader in Kubernetes](#trader-in-kubernetes)).
 
 ```
 dotnet run --project tools/TradingPlatformSimulator        # http://localhost:5080 (environment Development)
@@ -335,8 +390,8 @@ Every service has the same operations endpoints (shared library `src/EgTtm.Hosti
 | Path | Purpose | Answer |
 |---|---|---|
 | `/healthz` | liveness: the process answers | always 200, no checks; no login needed |
-| `/readyz` | readiness | data cache: 200, or 503 if the SQLite file cannot be opened; dashboard: no checks (an outage of the data cache shows as a banner, not as an unready pod); trader: store usable |
-| `/health` | all checks for people | data cache: `cache`, `octomesh` (outcome of the **last** call, Degraded after a failure; never calls OctoMesh itself); dashboard: `data-cache` (outcome of the last call) |
+| `/readyz` | readiness | data cache: 200, or 503 if the SQLite file cannot be opened; dashboard: no checks (an outage of the data cache shows as a banner, not as an unready pod); trader: store usable (not the platform, not the data cache) |
+| `/health` | all checks for people | data cache: `cache`, `octomesh` (outcome of the **last** call, Degraded after a failure; never calls OctoMesh itself); dashboard: `data-cache` (outcome of the last call); trader: `store`, `trading-platform` (Degraded when none is configured) |
 | `/metrics` | Prometheus text format | see Metrics |
 
 Service-specific:
@@ -369,6 +424,8 @@ Worth knowing:
 | dashboard | `EgDashboard.Web.Hosting.StartupConfigurationLogger` | at start: tenant, data cache URL, trader URL, login on/off (never a key) |
 | dashboard | `EgDashboard.Web.Data.DataCacheClient` | data cache refused a call or is not reachable, with the request ID |
 | dashboard | `EgDashboard.Web.Trading.TraderClient` | trader API refused or not reachable, with the request ID |
+| trader | `EgTtm.Trader.TraderScheduler`, `…TraderService`, `…Access` | see [Trader](#trader) |
+| simulator | `TradingPlatformSimulator.Access` | every 401/403 of the simulator, see below |
 
 Tokens, the OctoMesh client secret, the internal API keys and the trading-platform API key are never logged. The request ID that the dashboard sends (`X-Request-Id`) appears in the data cache's log too, so a failed page can be followed into the data cache.
 

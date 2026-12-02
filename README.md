@@ -4,14 +4,14 @@ Semester project for the course *Verteilte Systeme und Cloud-Technologien* (FH, 
 
 We build and run our own **energy community**. It manages its metering points and meter readings, works out how much energy it will have spare or need the next day, uses a forecast service, and reports that amount to a trading platform.
 
-> **Status (02.12.2026):** the target design has three services (data cache, trader, dashboard). The **data cache** (the only OctoMesh reader) and the read-only **dashboard** run as two services and deploy to the FH cluster (port-forward, login prepared). The **trader** and the trading-platform client library (contract draft 0.3.1) run locally against the trading platform simulator; its Kubernetes deployment is next. Next steps in [docu/roadmap.md](docu/roadmap.md). See [Application diagrams](#application-diagrams).
+> **Status (02.12.2026):** the three services of the target design are built and deploy together to Kubernetes (kind rehearsed; FH cluster with port-forward, login prepared): the **data cache** (the only OctoMesh reader), the read-only **dashboard** and the **trader** (forecast simulated until the AIT contract, at most one position per day, trade contract draft 0.3.1). There is no real trading platform yet: in kind the trader trades with our contract simulator as a sidecar; in the FH cluster it plans nothing until an IMC host exists. Next steps in [docu/roadmap.md](docu/roadmap.md). See [Application diagrams](#application-diagrams).
 
 ## Contents
 
 - [What the application does](#what-the-application-does)
   - [How the daily position is calculated](#how-the-daily-position-is-calculated)
 - [Application diagrams](#application-diagrams)
-  - [Now: data cache and dashboard (built)](#now-data-cache-and-dashboard-built)
+  - [Now: three services (built)](#now-three-services-built)
   - [Final application: three services](#final-application-three-services)
 - [Technology](#technology)
 - [Prerequisites](#prerequisites)
@@ -61,9 +61,9 @@ There is at most one position per day. It can be changed until the market closes
 
 Our community is the tenant **`eg-ttm`** on the lab platform OctoMesh. Our own services will run in our Kubernetes namespace (presumably `grp-eg-ttm`).
 
-### Now: data cache and dashboard (built)
+### Now: three services (built)
 
-Two services. The **data cache** is the only one that reads OctoMesh: it reads the data of our community from GraphQL, works out daily balances, key figures and data quality, keeps days that can no longer change in SQLite and serves everything over its internal API v1 (per-caller keys). The **dashboard** is the read-only web UI on top of it; it has no OctoMesh access of its own. Both run locally (`dotnet run`, `docker run`, kind) and in the FH cluster, there reached only with `kubectl port-forward`: the dashboard has no active login yet, so it gets no public Ingress. The trader (forecast, position, trade result) runs locally so far and appears on the dashboard's trading page when connected. Details: [docu/architecture.md](docu/architecture.md).
+The **data cache** is the only service that reads OctoMesh: it reads the data of our community from GraphQL, works out daily balances, key figures and data quality, keeps days that can no longer change in SQLite and serves everything over its internal API v1 (per-caller keys). The **trader** gets community totals from it, makes a simulated forecast (same weekday last week, until the AIT contract), works out `E_net` and reports at most one position per delivery day to a trading platform, then fetches the result. The **dashboard** is the read-only web UI on top of both; it has no OctoMesh or trading access of its own. All run locally (`dotnet run`, `docker run`, kind) and in the FH cluster, there reached only with `kubectl port-forward`: the dashboard has no active login yet, so it gets no public Ingress. Details: [docu/architecture.md](docu/architecture.md).
 
 ```mermaid
 flowchart LR
@@ -77,12 +77,21 @@ flowchart LR
         OC["OctoMesh client<br/>token + GraphQL (read-only)"]
         CACHE[("SQLite cache<br/>frozen days")]
     end
+    subgraph TR["Trader pod"]
+        TRADER["Trader (.NET 11)<br/>forecast, E_net,<br/>one position per day"]
+        TDB[("SQLite store<br/>+ history")]
+        TPS["Trading platform simulator<br/>127.0.0.1 only (kind)"]
+    end
     subgraph OM["OctoMesh lab platform, tenant eg-ttm"]
         ID["Identity<br/>connect.machasing.com"]
         GQL["GraphQL API<br/>master data + 15-min archives"]
         SIM["Simulation and<br/>allocation D+1"]
     end
     UI -->|"HTTP, key of caller dashboard"| API
+    UI -->|"positions, results"| TRADER
+    TRADER -->|"community totals,<br/>key of caller trader"| API
+    TRADER --- TDB
+    TRADER -->|"contract 0.3.1"| TPS
     API --> SVC
     SVC --> CACHE
     SVC --> OC
@@ -91,11 +100,12 @@ flowchart LR
     SIM --> GQL
     DASH -->|"logs on stdout"| LOG["terminal / kubectl logs"]
     DC -->|"logs on stdout"| LOG
+    TR -->|"logs on stdout"| LOG
 ```
 
 ### Final application: three services
 
-The target at the end of the semester (milestones M3 to M5), decided on 02.12.2026. The EG becomes three services in our namespace; data cache and dashboard above are the first two. Details, internal APIs and the daily flow: [docu/architecture.md](docu/architecture.md#target-design-three-services).
+The target at the end of the semester (milestones M3 to M5), decided on 02.12.2026. The EG becomes three services in our namespace (built above); what is still missing is the AIT forecast, a real trading platform, the login, own meters and billing. Details, internal APIs and the daily flow: [docu/architecture.md](docu/architecture.md#target-design-three-services).
 
 ```mermaid
 flowchart LR
@@ -245,7 +255,7 @@ Pages: overview (daily totals, key figures), day profile, metering points, data 
 
 ### Run in local Kubernetes (kind)
 
-[kind](https://kind.sigs.k8s.io/) runs a Kubernetes cluster inside Docker on your machine. The manifests are in [`deploy/`](deploy/): `deploy/base` (per service a ConfigMap, a 1 GiB PVC, a Deployment and a ClusterIP Service: `eg-ttm-data-cache` and `eg-ttm-dashboard`) and the overlay [`deploy/kind`](deploy/kind/) (cluster config, namespace `grp-eg-ttm` with the same quota and pod security as the lab cluster, local images). There is no Ingress: the dashboard has no login, so you reach it through `kubectl port-forward` on `localhost` only.
+[kind](https://kind.sigs.k8s.io/) runs a Kubernetes cluster inside Docker on your machine. The manifests are in [`deploy/`](deploy/): `deploy/base` (per service a ConfigMap, a 1 GiB PVC, a Deployment and a ClusterIP Service: `eg-ttm-data-cache`, `eg-ttm-dashboard`, `eg-ttm-trader`) and the overlay [`deploy/kind`](deploy/kind/) (cluster config, namespace `grp-eg-ttm` with the same quota and pod security as the lab cluster, local images, the trading platform simulator as a sidecar of the trader). There is no Ingress: the dashboard has no login, so you reach it through `kubectl port-forward` on `localhost` only.
 
 You need Docker, [kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) (`winget install Kubernetes.kind`) and kubectl (comes with Docker Desktop). From the repo root:
 
@@ -256,46 +266,54 @@ kind create cluster --name eg-ttm --config deploy/kind/cluster.yaml
 # 2 build the images and load them into the cluster (no registry needed)
 docker build -f src/EgTtm.DataCache/Dockerfile -t eg-ttm-data-cache:local .
 docker build -f src/EgDashboard.Web/Dockerfile -t eg-ttm-dashboard:local .
-kind load docker-image eg-ttm-data-cache:local eg-ttm-dashboard:local --name eg-ttm
+docker build -f src/EgTtm.Trader/Dockerfile -t eg-ttm-trader:local .
+docker build -f tools/TradingPlatformSimulator/Dockerfile -t eg-ttm-trading-simulator:local .
+kind load docker-image eg-ttm-data-cache:local eg-ttm-dashboard:local eg-ttm-trader:local eg-ttm-trading-simulator:local --name eg-ttm
 
 # 3 namespace
 kubectl apply -f deploy/kind/namespace.yaml
 kubectl config set-context --current --namespace=grp-eg-ttm
 ```
 
-Then create the two secrets by hand (never as files in the repo): the data cache gets the OctoMesh secret and the dashboard's key, the dashboard gets the same key. Type the client secret at the hidden prompt; the key is generated. The commands differ per shell; running them again replaces existing secrets:
+Then create the three secrets by hand (never as files in the repo): the data cache gets the OctoMesh secret, every service gets the keys of the services it calls or that call it (which key goes where: [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind)). Type the client secret at the hidden prompt; the keys are generated and never shown. The commands differ per shell; running them again replaces existing secrets:
 
 ```
 # PowerShell (5.1 and 7; note $env: — a plain $OctoMesh__ClientSecret is an empty PowerShell variable)
 $s = Read-Host -AsSecureString "client secret"
 $env:OctoMesh__ClientSecret = [System.Net.NetworkCredential]::new('', $s).Password
-$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
-$env:DASHBOARD_KEY = [Convert]::ToBase64String($b)
-kubectl create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$env:DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
-kubectl create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$env:DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
+function New-Key { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) }
+$env:DASHBOARD_KEY = New-Key; $env:TRADER_KEY = New-Key; $env:DASHBOARD_TRADER_KEY = New-Key; $env:OPERATOR_KEY = New-Key
+kubectl create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$env:DASHBOARD_KEY" --from-literal=InternalApi__Callers__trader="$env:TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$env:DASHBOARD_KEY" --from-literal=TraderApi__ApiKey="$env:DASHBOARD_TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic eg-ttm-trader --from-literal=DataCache__ApiKey="$env:TRADER_KEY" --from-literal=Trader__Callers__dashboard="$env:DASHBOARD_TRADER_KEY" --from-literal=Trader__Callers__operator="$env:OPERATOR_KEY" --dry-run=client -o yaml | kubectl apply -f -
 
 # Git Bash
 read -rs -p "client secret: " OctoMesh__ClientSecret && export OctoMesh__ClientSecret
-DASHBOARD_KEY="$(openssl rand -base64 32)"
-kubectl create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
-kubectl create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
+DASHBOARD_KEY="$(openssl rand -base64 32)" TRADER_KEY="$(openssl rand -base64 32)"
+DASHBOARD_TRADER_KEY="$(openssl rand -base64 32)" OPERATOR_KEY="$(openssl rand -base64 32)"
+kubectl create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$DASHBOARD_KEY" --from-literal=InternalApi__Callers__trader="$TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$DASHBOARD_KEY" --from-literal=TraderApi__ApiKey="$DASHBOARD_TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic eg-ttm-trader --from-literal=DataCache__ApiKey="$TRADER_KEY" --from-literal=Trader__Callers__dashboard="$DASHBOARD_TRADER_KEY" --from-literal=Trader__Callers__operator="$OPERATOR_KEY" --dry-run=client -o yaml | kubectl apply -f -
 ```
 
+`OPERATOR_KEY` stays in this shell: you need it to start a trader run by hand ([demo](docu/operations.md#trader-in-kubernetes)).
+
 ```
-# 4 everything else, wait until both are READY 1/1
+# 4 everything else, wait until all are ready (the trader pod has two containers: 2/2)
 kubectl apply -k deploy/kind
 kubectl rollout status deploy/eg-ttm-data-cache
 kubectl rollout status deploy/eg-ttm-dashboard
+kubectl rollout status deploy/eg-ttm-trader
 
 # 5 open http://localhost:8080
 kubectl port-forward svc/eg-ttm-dashboard 8080:80
 ```
 
-If the data cache crashes with `The ClientSecret field is required`, its secret is empty: create it again as above, then `kubectl rollout restart deploy/eg-ttm-data-cache`. After rebuilding an image, repeat `kind load …` and run `kubectl rollout restart deploy/<name>`. If a pod does not get ready: `kubectl describe pod -l app=<name>` and `kubectl logs deploy/<name>` (`<name>` = `eg-ttm-data-cache` or `eg-ttm-dashboard`). Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
+If the data cache crashes with `The ClientSecret field is required`, its secret is empty: create it again as above, then `kubectl rollout restart deploy/eg-ttm-data-cache`. After rebuilding an image, repeat `kind load …` and run `kubectl rollout restart deploy/<name>`. If a pod does not get ready: `kubectl describe pod -l app=<name>` and `kubectl logs deploy/<name>` (`<name>` = `eg-ttm-data-cache`, `eg-ttm-dashboard` or `eg-ttm-trader`). Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
 
 ### Run in the FH cluster (cloud-lab)
 
-Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): images from `ghcr.io`, Secrets created by hand, no Ingress (reached with `kubectl port-forward` until the login is switched on). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
+Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): the three services with images from `ghcr.io`, Secrets created by hand, no Ingress (reached with `kubectl port-forward` until the login is switched on), no trading platform yet (the trader plans nothing until an IMC host and key exist). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
 
 ## Documentation
 
@@ -326,4 +344,4 @@ The original course material (slides and handouts, in German) is in [`Infos/`](I
 
 ## Security
 
-Never commit passwords, tokens, client secrets or kubeconfig files. They belong in user-secrets, environment variables or Kubernetes Secrets. Each community may only access its own data. The dashboard has no login yet and shows per-meter data, so it must only be reachable on your own machine (`localhost` / `-p 127.0.0.1:…`); the data cache is never published at all (only the dashboard and the trader call it, each with its own key).
+Never commit passwords, tokens, client secrets or kubeconfig files. They belong in user-secrets, environment variables or Kubernetes Secrets. Each community may only access its own data. The dashboard has no login yet and shows per-meter data, so it must only be reachable on your own machine (`localhost` / `-p 127.0.0.1:…`); the data cache and the trader are never published at all (only our own services call them, each with its own key), and the trading platform simulator listens on `127.0.0.1` inside the trader pod only.

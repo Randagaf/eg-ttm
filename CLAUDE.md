@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. Target design (02.12.2026): **three services** (data cache, trader, dashboard; `docu/architecture.md`), built step by step along `docu/roadmap.md`. Data cache (only OctoMesh reader) and read-only dashboard are separate services and deploy to cloud-lab without Ingress (`kubectl port-forward`); the trader runs locally against the trading platform simulator (its Kubernetes deployment is next); the OIDC login is built but off until the infra team issues an OIDC client. M1 role concept and the M2 AIT daily-totals interface are still open; next milestone M3 (~11.12.).
+The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. Target design (02.12.2026): **three services** (data cache, trader, dashboard; `docu/architecture.md`), built step by step along `docu/roadmap.md`. All three are built and deploy together (kind rehearsed; cloud-lab without Ingress, `kubectl port-forward`); no real trading platform yet: in kind the trader trades with the simulator as a sidecar, in cloud-lab it plans nothing until an IMC host exists; the OIDC login is built but off until the infra team issues an OIDC client. M1 role concept and the M2 AIT daily-totals interface are still open; next milestone M3 (~11.12.).
 
 | Path | What it is |
 |---|---|
@@ -28,15 +28,15 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `tests/EgTtm.DataCache.Tests/` | Unit tests for the data cache: read-through service, short-term and SQLite cache, OctoMesh status |
 | `tests/Shared/DataSupport/` | Test doubles of the read-through layer (`FakeEnergyDataSource`, `ServiceHarness`, samples), linked as source into the DataCache and Web tests |
 | `tests/EgTtm.TradingPlatform.Tests/` | Unit tests for the trading client against `FakeTradingPlatform` (WireMock.Net); tests of the contract checker |
-| `tools/TradingPlatformSimulator/` | Local, stateful trading platform implementing the whole trade contract (in memory, dev credentials; never behind a public Ingress) |
+| `tools/TradingPlatformSimulator/` | Local, stateful trading platform implementing the whole trade contract (in memory, dev credentials; in Kubernetes only as the trader's sidecar on `127.0.0.1`, never behind a Service or Ingress) |
 | `tests/TradingPlatformSimulator.Tests/` | Simulator tests: settlement golden tests and invariants, every documented status of every operation, contract rules, our trading client against it |
 | `tests/EgTtm.Trader.Tests/` | Trader: PositionPlanner, and the service against the simulator (mandatory scenarios, retries, API) |
 | `tests/Shared/TradingContract/` | `OpenApiContract`: checks requests/responses against `Infos/HandelsplatformAPI.yaml` (linked as source into test projects, not a project) |
 | `tests/EgDashboard.IntegrationTests/` | Data cache (`DataCacheFactory`) and dashboard (`DashboardFactory`, talks to an in-memory data cache) via `WebApplicationFactory` against `FakeOctoMesh` (WireMock.Net); process tests of the built data cache; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
-| `src/EgTtm.DataCache/Dockerfile`, `src/EgDashboard.Web/Dockerfile` | Container images of the data cache and the dashboard (build context = repo root) |
+| `src/EgTtm.DataCache/Dockerfile`, `src/EgDashboard.Web/Dockerfile`, `src/EgTtm.Trader/Dockerfile`, `tools/TradingPlatformSimulator/Dockerfile` | Container images of the three services and the simulator (build context = repo root) |
 | `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |
-| `deploy/` | Kubernetes manifests (kustomize): `base/` (per service `data-cache-*` and `dashboard-*`: ConfigMap, PVC, Deployment, Service), overlays `kind/` (local cluster config, namespace with lab quota, local images) and `cloud-lab/` (FH cluster, images from `ghcr.io`, pull secret; optional component `cloud-lab/login` = OIDC login + Ingress, off until an OIDC client exists); no Secret in Git |
-| `scripts/container-smoke-test.sh` | Builds the data cache and dashboard images and checks them together (non-root, read-only, health, dashboard → data cache API, JSON logs, no secret) |
+| `deploy/` | Kubernetes manifests (kustomize): `base/` (per service `data-cache-*`, `dashboard-*`, `trader-*`: ConfigMap, PVC, Deployment, Service), component `components/trading-simulator` (simulator as the trader's sidecar on `127.0.0.1`), overlays `kind/` (local cluster config, namespace with lab quota, local images, simulator component) and `cloud-lab/` (FH cluster, images from `ghcr.io`, pull secret; optional component `cloud-lab/login` = OIDC login + Ingress, off until an OIDC client exists); no Secret in Git |
+| `scripts/container-smoke-test.sh` | Builds all four images and checks them together (non-root, read-only, health, dashboard → data cache and trader, trader → data cache and simulator, JSON logs, no secret) |
 | `.gitattributes` | `*.sh` keep LF line endings |
 | `docu/` | Project documentation, see Documentation |
 | `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule. Also material the team adds: `HandelsplatformAPI.yaml` (trade API, OpenAPI draft 0.3.1), `service-katalog.pdf` (infra services and AAA rules), `k9s.pdf`, `dfd_scetch.png` (DFD sketch), lab notes per date (`27112026/`) |
@@ -55,7 +55,7 @@ dotnet run --project src/EgTtm.DataCache             # data cache on http://loca
 dotnet run --project src/EgDashboard.Web             # dashboard on http://localhost:8080 (reads the data cache)
 dotnet run --project tools/TradingPlatformSimulator  # trading platform simulator on http://localhost:5080 (docu/operations.md)
 dotnet run --project src/EgTtm.Trader                # trader on http://localhost:8090 (keys: docu/operations.md#trader)
-bash scripts/container-smoke-test.sh                 # build + check the container images (needs Docker)
+bash scripts/container-smoke-test.sh                 # build + check all container images together (needs Docker)
 kubectl apply -k deploy/kind                         # deploy into a local kind cluster (steps in README)
 kubectl apply -k deploy/cloud-lab                    # deploy into the FH cluster (steps in docu/operations.md)
 ```

@@ -13,3 +13,10 @@ images:
     newTag: local
   - name: eg-ttm-data-cache
     newTag: local
+  - name: eg-ttm-trader
+    newTag: local
+  - name: eg-ttm-trading-simulator
+    newTag: local
+# The trader trades with the local simulator (sidecar, dev credentials): only in kind.
+components:
+  - ../components/trading-simulator

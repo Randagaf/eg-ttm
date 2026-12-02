@@ -31,6 +31,9 @@ public static class TraderApi
         public const string Forbidden = "FORBIDDEN";
         public const string ValidationFailed = "VALIDATION_FAILED";
         public const string NotFound = "NOT_FOUND";
+
+        /// <summary>409 on <c>POST /runs</c>: no trading platform configured (<c>TradingPlatform:Enabled=false</c>).</summary>
+        public const string PlatformNotConfigured = "PLATFORM_NOT_CONFIGURED";
     }
 }
 

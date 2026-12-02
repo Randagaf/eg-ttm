@@ -1,0 +1,84 @@
+# The trader: forecast, E_net, at most one position per delivery day. Exactly one replica: two
+# would plan the same day twice (SQLite on a ReadWriteOnce PVC, "Recreate" instead of a rolling update).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eg-ttm-trader
+  labels:
+    app: eg-ttm-trader
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: eg-ttm-trader
+  template:
+    metadata:
+      labels:
+        app: eg-ttm-trader
+    spec:
+      automountServiceAccountToken: false   # the app does not talk to the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654                     # user "app" of the chiseled image
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: trader
+          # Name and tag are set by the overlay (deploy/kind: local image, deploy/cloud-lab: ghcr.io).
+          image: eg-ttm-trader
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: eg-ttm-trader
+            - secretRef:
+                name: eg-ttm-trader         # DataCache__ApiKey, Trader__Callers__*, created by hand
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          # Give the process time to start before liveness counts.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          # Only the store: data cache or trading platform down must not take the trader out.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: eg-ttm-trader-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using EgTtm.Trader.Contracts;
+using Microsoft.Extensions.Logging;
 
 namespace EgTtm.Trader.Tests;
 
@@ -262,5 +263,53 @@ public sealed class TraderApiTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal(2, _world.TraderLogs.GetSnapshot().Count(r => r.Category == "EgTtm.Trader.Access"));
         Assert.Empty(_world.SentIdempotencyKeys); // the refused run did nothing
+    }
+}
+
+/// <summary>
+/// The trader deployed without a trading platform (cloud-lab until an IMC host and key exist):
+/// a defined, traceable state instead of failing runs.
+/// </summary>
+public sealed class NoTradingPlatformTests : IDisposable
+{
+    private readonly TraderWorld _world = new(new Dictionary<string, string?>
+    {
+        ["TradingPlatform:Enabled"] = "false",
+        ["Trader:SchedulerEnabled"] = "true",
+    });
+
+    public void Dispose() => _world.Dispose();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Runs_are_refused_with_409_and_nothing_is_sent()
+    {
+        _world.Forecast(500m, 400m);
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{TraderApi.Runs}?deliveryDate=2026-12-03");
+        request.Headers.Add(TraderApi.ApiKeyHeader, TraderWorld.OperatorKey);
+
+        var response = await _world.TraderApi().SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(TraderApi.Errors.PlatformNotConfigured, (await response.Content.ReadFromJsonAsync<ApiErrorDto>(Ct))!.Code);
+        Assert.Null(_world.Trader.Describe(TraderWorld.NextDay));
+        Assert.Empty(_world.SentIdempotencyKeys);
+    }
+
+    [Fact]
+    public async Task The_scheduler_says_so_once_and_health_shows_it_while_the_trader_stays_ready()
+    {
+        using var client = _world.TraderApi();
+
+        var ready = await client.GetAsync("/readyz", Ct);
+        var health = await client.GetStringAsync("/health", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+        Assert.Contains("trading-platform", health, StringComparison.Ordinal);
+        Assert.Contains("Degraded", health, StringComparison.Ordinal);
+        var warning = Assert.Single(_world.TraderLogs.GetSnapshot(), r => r.Level == LogLevel.Warning && r.Category == "EgTtm.Trader.TraderScheduler");
+        Assert.Contains("PLATFORM_NOT_CONFIGURED", warning.Message, StringComparison.Ordinal);
+        Assert.Contains(_world.TraderLogs.GetSnapshot(), r => r.Message.Contains("trading platform (none)", StringComparison.Ordinal));
     }
 }

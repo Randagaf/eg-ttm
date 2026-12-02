@@ -1,0 +1,13 @@
+# Cluster-internal only (ClusterIP): the dashboard reads positions here, the operator starts runs
+# (kubectl port-forward), each with its own key. Never behind an Ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: eg-ttm-trader
+spec:
+  selector:
+    app: eg-ttm-trader
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

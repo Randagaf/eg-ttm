@@ -180,6 +180,6 @@ Implemented in `src/EgTtm.Trader` (`TraderHost.cs`), shapes in `src/EgTtm.Trader
 |---|---|---|
 | `GET /api/v1/positions?from=&to=` | dashboard, operator | delivery days with stored state (at most 366 days) |
 | `GET /api/v1/positions/{deliveryDate}` | dashboard, operator | one `DeliveryDayDto`; `404 NOT_FOUND` when the trader has nothing for the day |
-| `POST /api/v1/runs?deliveryDate=` | **operator only** | plans the day (default: the next delivery day) and fetches the results of all unfinished days → `RunResultDto` |
+| `POST /api/v1/runs?deliveryDate=` | **operator only** | plans the day (default: the next delivery day) and fetches the results of all unfinished days → `RunResultDto`; `409 PLATFORM_NOT_CONFIGURED` when no trading platform is configured (nothing planned or sent) |
 
 `DeliveryDayDto`: `status` (`NO_MARKET`, `FORECAST_UNAVAILABLE`, `ZERO_POSITION`, `PENDING_SUBMISSION`, `SUBMITTED`, `TOO_LATE`, `CLOSED`, `SETTLED`, `REJECTED`, `MARKET_FAILED`, `ERROR`) with `statusReason`; `forecast` (source `SIMULATED` until AIT, version, production, consumption, `basedOn`); `netKwh`, `positionType`, `quantityKwh`; `platform` (position ID, idempotency key, platform status, rejection reason); `market` (status, `closesAt`, `closedAt`, `settledAt`, `failureReason`); `settlement` (requested, allocated, not allocated kWh, reason, amount, trades with direction, price, amount); `lastError` (code, message, request ID); `history` (every step with time).
