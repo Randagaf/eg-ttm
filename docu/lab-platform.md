@@ -36,30 +36,63 @@ Technical details of the GraphQL interface (query names, archives, columns, pitf
 
 ## Kubernetes cluster "cloud-lab"
 
-From the infra team's onboarding (v1, 27.10.2026) and the course pages:
+From the infra team's onboarding (v1, 27.10.2026), its service catalogue (v1, 26.11.2026, `Infos/service-katalog.pdf`) and the course pages:
 
 - Access with a **personal kubeconfig** (valid 180 days, handed out as a one-time secret by the infra team during lab hours), stored as `~/.kube/cloud-lab` with permissions 600. The API is only reachable via **FH VPN or eduroam**. Never share or commit it.
 - One namespace per group: `grp-<gruppe>` (example from the onboarding: `grp-eg-mmm`; ours is presumably `grp-eg-ttm`, not confirmed yet).
 - Allowed: Pods, Deployments, StatefulSets, Jobs, CronJobs, Services, Ingresses, ConfigMaps, Secrets, PVCs, ServiceAccounts, HPAs, logs/exec/port-forward. Not allowed: anything outside the namespace, RoleBindings, DaemonSets, privileged containers, hostPath, hostNetwork.
 - **Quota:** 4 CPU, 8 GiB RAM (requests and limits), 20 GiB PVC storage, 30 pods, 1 LoadBalancer. Every pod needs `resources.limits`; without explicit values a container gets requests 100m/128Mi and limits 500m/512Mi.
 - **Pod security:** level `baseline` is enforced; `restricted` (e.g. non-root) only warns. Our image already runs non-root with a read-only root filesystem.
-- **Ingress:** HTTPS automatic (wildcard certificate `*.machasing.com`, no `tls:` block, DNS created automatically). Host scheme `<gruppe>-<dienst>.machasing.com`, one level below `machasing.com` only; platform names (`studio`, `assets`, `connect`, `mcp`, `energy-community`, …) are reserved. **An Ingress is reachable from the internet**, not only from the FH network: that is why the dashboard needs a login before it gets one.
+- **Ingress:** HTTPS automatic (wildcard certificate `*.machasing.com`, no `tls:` block, DNS created automatically). Host scheme `<gruppe>-<dienst>.machasing.com`, one level below `machasing.com` only; platform names (`studio`, `assets`, `connect`, `mcp`, `energy-community`, …) are reserved. **An Ingress is reachable from the internet**, not only from the FH network: that is why the dashboard needs a login before it gets one. Infra test of 26.11.: reachable from outside with a valid certificate, but **HTTP is not redirected to HTTPS** yet (a service is also reachable unencrypted; `force-ssl-redirect` is being agreed). The public host names are **not reachable from the FH VPN**: disconnect the VPN to test them.
 - **Storage:** StorageClass `local-path` (default). A PVC lives on one node (ReadWriteOnce), no automatic backup, deleting the PVC deletes the data.
-- No network isolation between namespaces by default.
-- **Observability:** dash0 with one dataset per group (prepared by the infra team); services export via OTLP. Our app switches OTLP on when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- **Databases:** community data (meters, facilities, time series) only via the OctoMesh API of our tenant. The OctoMesh databases (MongoDB, RabbitMQ, CrateDB) are off limits. Our own application data goes into our own database in our namespace (infra provides a template by 11.12.); it lives on a PVC **without backup**, backup and maintenance are our job.
+- No network isolation between namespaces by default; NetworkPolicies (with the security board) are planned by 15.01.
+- **Observability:** dash0 with one dataset per group (prepared by the infra team, planned by 11.12., access by invitation; the group's token only as a Kubernetes Secret); services export via OTLP. Our app switches OTLP on when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- **k9s** (terminal UI for Kubernetes, `winget install k9s`) uses the same kubeconfig and rights as `kubectl`; `k9s --readonly` for looking only. Handout: `Infos/k9s.pdf`. Careful: in the `:secrets` view, `x` shows every Secret of the namespace in plain text; never in screenshots, slides or chats.
+
+### Infra services and AAA rules (service catalogue, 26.11.2026)
+
+Planned infra services, with the lab date by which they should be ready:
+
+| Ready by | Service |
+|---|---|
+| 11.12. | dash0 (logs, metrics, traces, one dataset per group); **CI/CD template** (GitHub Actions: build, image on `ghcr.io`, deploy into our namespace with a ServiceAccount per group); database template; example service with trace and dashboard |
+| 15.01. | alerts (quota full, `OOMKilled`, crash loops) in dash0; NetworkPolicies; namespaces, Ingress and Secrets of the three IMC trading platforms; **load test: 200 calls in 60 s, p95 ≤ 2 s** |
+| 29.01. | backup and restore, failure drills, runbook; optional central DB operator with backups |
+
+The course staff upgrades the platform in a window around **11.12.**, followed by a freeze: rerun the live tests afterwards.
+
+**AAA rules** (authentication, authorisation, accounting) for all groups:
+
+- **Nothing is public without a login.** Every Ingress is reachable from the internet, so every endpoint needs a login. Exceptions: health checks and similar technical endpoints without data (`/healthz`, `/ready`), and endpoints the infra team explicitly approves (e.g. webhooks). The rule is not enforced technically but checked by sampling.
+- **Our own services log users in via OctoMesh Identity (OIDC)**, no own user management. OIDC clients are presumably created by the infra team (groups have no rights for it). The infra team is checking whether the Ingress can do the login in front of the services (for the CI/CD template). If OctoMesh Identity is down, all group services are locked.
+- **Service to service:** tokens from OctoMesh Identity (`client_credentials`), as our dashboard already does.
+- **Least privilege:** Kubernetes rights only in our namespace; OctoMesh roles only via the lab group (never UserManagement, TenantManagement, SecretManagement). No shared accounts: every person and every service has its own access.
+- **Accounting:** every person has an own account; ingress access and group logs go to dash0. There is **no audit log of the Kubernetes API** (the API server belongs to FH IT).
+- Contact the infra team during lab hours for missing rights, a full quota, exceptions from the login rule, or leaked credentials.
 
 ## Course timeline (from the course repo, "~" = proposed)
 
 | When | What | Relevance for us |
 |---|---|---|
-| ~06.11. | M1: platform and contracts, trade data contract v1.0 | contract still to be recorded in [data-contract.md](data-contract.md) |
-| **20.11.** | **M2**: communities provide metering points and **daily totals ("Tagessummen/Tagesprofil") via a role-protected interface for AIT** | next work item; the dashboard's Core and OctoMesh code can be reused (see data-contract.md § 2) |
+| ~06.11. | M1: platform and contracts, trade data contract v1.0 | v1.0 not seen yet; the latest draft is OpenAPI **0.3.1** in `Infos/HandelsplatformAPI.yaml` |
+| **20.11.** | **M2**: communities provide metering points and **daily totals ("Tagessummen/Tagesprofil") via a role-protected interface for AIT** | the dashboard's Core and OctoMesh code can be reused (see data-contract.md § 2) |
 | 20.–23.11. | OctoMesh upgrade window | rerun the live tests afterwards |
-| 27.11. | Lab 4a: derive the daily balance from the D+1 allocation | already computed by `DailyBalance` |
+| 27.11. | Lab 4a: derive the daily balance from the D+1 allocation | already computed by `DailyBalance`. Tasks we took from this lab: see below |
 | ~04.12. | Lab 4b: own meters via the adapter (e.g. a battery as two meters) | adapter routes in data-contract.md § 3 |
-| ~11.12. | M3: billing on real data, position from the AIT forecast to a test market, access matrix test | |
+| ~11.12. | M3: billing on real data, position from the AIT forecast to a test market, access matrix test. Lab date; platform upgrade window, then freeze | |
+| 15.01. | lab date (infra: NetworkPolicies, IMC platform infrastructure, load test) | |
 | ~22.01. | M4: market runs, trades in member billing, nine test scenarios, restore/failure proof | |
-| ~29.01. | M5: end-to-end demo, final presentation | |
+| ~29.01. | M5: end-to-end demo, final presentation; submission of the teams | |
+
+### Tasks from the lab of 27.11.2026 (until the next lab)
+
+From the team's notes (`Infos/27112026/`):
+
+1. Deploy the running dashboard into the FH Kubernetes cluster (the AAA rules above apply: no Ingress without a login).
+2. Security: a **threat model with STRIDE** (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege) on the **data flow diagram**: rate the impact of each threat and decide whether we handle it, accept it or something else. Additionally asked for: the finished application design, and the DFD including the threat model of our own community. Work in progress: [security.md](security.md).
+3. Trading platform connection: simulate the data exchange locally against the interface (`Infos/HandelsplatformAPI.yaml`).
+4. Preliminary planning of the next steps.
 
 ## Reference tenants
 

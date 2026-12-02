@@ -26,7 +26,7 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `scripts/container-smoke-test.sh` | Builds the image and checks it (non-root, read-only, health, JSON logs, no secret) |
 | `.gitattributes` | `*.sh` keep LF line endings |
 | `docu/` | Project documentation, see Documentation |
-| `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule |
+| `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule. Also material the team adds: `HandelsplatformAPI.yaml` (trade API, OpenAPI draft 0.3.1), `service-katalog.pdf` (infra services and AAA rules), `k9s.pdf`, `dfd_scetch.png` (DFD sketch), lab notes per date (`27112026/`) |
 | `.claude/settings.json` | Shared Claude Code settings; denies access to the credential files (see Credentials) |
 
 Changes must build and test with the plain .NET CLI (Rider uses the same SDK), not only inside the IDE. This needs the **.NET 11 SDK, x64** (`dotnet --list-sdks`, installed in `C:\Program Files\dotnet`). An x86 SDK under `Program Files (x86)` is not the one to use.
@@ -71,7 +71,7 @@ The shared Rider config under `.idea/.idea.EG-TTM/.idea/` is committed on purpos
 
 - `README.md` (repo root) is the human-readable overview. Keep it short and current.
 - `docu/operations.md` is the operations page of the dashboard (run, configuration keys, endpoints, logs, metrics, troubleshooting): update it when a setting, endpoint, log or metric changes.
-- `docu/testing.md` (how to test, opt-in tests, pitfalls), `docu/decisions.md` (decision log: add an entry for every decision with its reason), `docu/lab-platform.md` (tenant, data situation, cluster rules, course timeline for humans), `docu/architecture.md`, `docu/data-contract.md`, `docu/offline-dashboard-plan.md`.
+- `docu/testing.md` (how to test, opt-in tests, pitfalls), `docu/decisions.md` (decision log: add an entry for every decision with its reason), `docu/lab-platform.md` (tenant, data situation, cluster rules, infra AAA rules, course timeline and lab tasks for humans), `docu/security.md` (data flow diagram, STRIDE threat model, OWASP review checklist), `docu/architecture.md`, `docu/data-contract.md`, `docu/offline-dashboard-plan.md`.
 - **All other documentation goes in `docu/`**: architecture, operations/deployment, API and data contracts, data model, decisions. Don't create doc files anywhere else.
 - **Keep docs up to date in the same change as the code.** When a change affects behaviour, interfaces, the data contract, the data model, deployment or commands, update the matching file in `docu/` (and the README or this file if they are affected). Remove documentation that no longer applies instead of leaving it stale.
 - `Infos/` is read-only course material. Don't edit it or add to it. **Never modify, update, stage or commit anything in `Infos/ExampleProject`** (the submodule); the user's local changes there stay as they are and are not mentioned in reports.
@@ -127,4 +127,4 @@ Containerised app deployed to Kubernetes, persistent storage, documented API, he
 - Own meter numbers: 33 characters in the reserved range `AT009998...`, direction `consumption` or `production`.
 - Schedules: simulation 04:30 UTC (previous day), distribution 20:00 UTC. Reporting deadline is 06:00 Vienna time on the following day. Values for days past the deadline are rejected.
 - OBIS registers: `1-1:1.9.0 G.01` consumption measured, `1-1:2.9.0 G.01` production measured, `G.01T` production contributed, `G.03` used within the community, `P.01T` surplus. Utilisation = G.03 / G.01T; coverage = G.03 / consumption G.01. The EC app's "Verbrauch" tile shows G.03, not total consumption.
-- Team Kubernetes namespace `grp-<gruppe>`: quota 4 CPU, 8 GB RAM, 20 GB storage, 30 pods, 1 LoadBalancer. **Every pod needs `resources.limits`.** An Ingress without its own `tls:` block gets HTTPS automatically. Only port 443 is reachable from the FH network, but an Ingress is reachable **from the internet**: nothing without a login goes behind one.
+- Team Kubernetes namespace `grp-<gruppe>`: quota 4 CPU, 8 GB RAM, 20 GB storage, 30 pods, 1 LoadBalancer. **Every pod needs `resources.limits`.** An Ingress without its own `tls:` block gets HTTPS automatically. Only port 443 is reachable from the FH network, but an Ingress is reachable **from the internet**: nothing without a login goes behind one (infra AAA rule: login via OctoMesh Identity OIDC, only health checks exempt; details in `docu/lab-platform.md`).
