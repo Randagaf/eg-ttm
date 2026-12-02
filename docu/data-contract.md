@@ -156,9 +156,9 @@ The queries the dashboard sends are in `src/EgDashboard.OctoMesh/Queries.cs`.
 
 ## 5. Internal API of the data cache (v1)
 
-Between our own services ([architecture.md](architecture.md#internal-apis-version-1)); implemented in today's web app (`src/EgDashboard.Web/Api/`), shapes and routes in `src/EgTtm.DataCache.Contracts` (shared by the callers). Base path `/api/v1`, JSON (camelCase), days are Vienna days (`YYYY-MM-DD`), times UTC (RFC 3339), energy in kWh.
+Between our own services ([architecture.md](architecture.md#internal-apis-version-1)); implemented by the data cache service (`src/EgTtm.DataCache/Api/`), shapes and routes in `src/EgTtm.DataCache.Contracts` (shared by the callers). Base path `/api/v1`, JSON (camelCase), days are Vienna days (`YYYY-MM-DD`), times UTC (RFC 3339), energy in kWh.
 
-**Authentication:** header `X-Api-Key` with the key of the calling service (`InternalApi:Callers:<caller>`, one key per service, at least 24 characters, from a Kubernetes Secret). Missing or unknown key: `401 UNAUTHORIZED`; a known caller on an endpoint it may not use: `403 FORBIDDEN`. Both are logged (category `EgDashboard.Web.Api.Access`: status, request ID, caller, endpoint, remote address; never the key). The user login (OIDC) does not apply to these endpoints. `X-Request-Id` (1–128 characters) is taken over or created and returned in the header and in every error body `{ code, message, requestId }`.
+**Authentication:** header `X-Api-Key` with the key of the calling service (`InternalApi:Callers:<caller>`, one key per service, at least 24 characters, from a Kubernetes Secret). Missing or unknown key: `401 UNAUTHORIZED`; a known caller on an endpoint it may not use: `403 FORBIDDEN`. Both are logged (category `EgTtm.DataCache.Access`: status, request ID, caller, endpoint, remote address; never the key). The data cache has no user login; the service is only reachable inside the cluster (ClusterIP, no Ingress). `X-Request-Id` (1–128 characters) is taken over or created and returned in the header and in every error body `{ code, message, requestId }`; the dashboard sends its own, so one ID connects both logs.
 
 | Endpoint | Callers | Answer |
 |---|---|---|
@@ -167,8 +167,10 @@ Between our own services ([architecture.md](architecture.md#internal-apis-versio
 | `GET /api/v1/community/quality?from=&to=` | dashboard | `DayRangeDto<DayQualityDto>`: expected/received/missing values per register and quality level |
 | `GET /api/v1/metering-points` | **dashboard only** | master data of all metering points (personal data) |
 | `GET /api/v1/metering-points/{rtId}/values?date=` | **dashboard only** | 15-minute values per register of one metering point, with gaps (personal data); `404 NOT_FOUND` for an unknown rtId |
+| `GET /api/v1/status` | **dashboard only** | `DataCacheStatusDto` for the status page: `octoMeshReachable` (null before the first call), `lastSuccess` / `lastFailure` (time, operation, error kind, message), tenant, client ID, GraphQL and token URL, cache statistics (enabled, path, entries, bytes, oldest, newest), cut-off, time zone, latest frozen day. Never the client secret |
+| `POST /api/v1/cache/clear` | **dashboard only** | empties the day cache (needed after a simulation reset); `CacheClearedDto` with the number of removed entries; logged with caller and request ID |
 
-Errors: `400 VALIDATION_FAILED` (missing or invalid day, range end before start, more than `Data:MaxRangeDays` days), `502 UPSTREAM_ERROR` when OctoMesh fails for a single-value request (ranges report failed days per day in `error`). Changes that break callers need a new version (`/api/v2`).
+Errors: `400 VALIDATION_FAILED` (missing or invalid day, range end before start, more than `Data:MaxRangeDays` days), `502 UPSTREAM_ERROR` when OctoMesh fails for a single-value request, with `upstreamKind` in the error body (`Unreachable`, `Authentication`, `Authorization`, `Http`, `GraphQl`, `InvalidResponse`, …: the kind of OctoMesh failure, so the dashboard can show the right hint; ranges report failed days per day in `error`). Changes that break callers need a new version (`/api/v2`).
 
 ## 6. Internal API of the trader (v1)
 

@@ -1,9 +1,10 @@
+using EgDashboard.Core;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
 
-namespace EgDashboard.Web.Data;
+namespace EgTtm.DataCache.Data;
 
 public sealed record CachedEntry<T>(T Value, DateTimeOffset StoredAt);
 
@@ -44,9 +45,9 @@ public sealed partial class SqliteDayCache : IDayCache
     private volatile bool _initialized;
 
     public SqliteDayCache(
-        IOptions<DashboardDataOptions> options,
+        IOptions<DataOptions> options,
         IHostEnvironment environment,
-        [FromKeyedServices(DataServiceCollectionExtensions.ClockKey)] TimeProvider time,
+        [FromKeyedServices(DataCacheServiceCollectionExtensions.ClockKey)] TimeProvider time,
         ILogger<SqliteDayCache> logger)
     {
         var settings = options.Value;

@@ -1,7 +1,6 @@
 @page "/day"
-@inject EnergyDataService Data
+@inject IDashboardData Data
 @inject NavigationManager Nav
-@inject Microsoft.Extensions.Options.IOptions<EgDashboard.OctoMesh.OctoMeshOptions> OctoMesh
 
 <PageTitle>Day profile · EG eg-ttm</PageTitle>
 
@@ -85,7 +84,7 @@
                         </div>
                     }
                     <p>Text for the report to the course staff (FH Teams or in the lab; it contains no token):</p>
-                    <pre class="report">@AllocationConsistency.Report(check, OctoMesh.Value.Tenant, Data.Calendar)</pre>
+                    <pre class="report">@AllocationConsistency.Report(check, Data.Tenant, Data.Calendar)</pre>
                 }
             </section>
         }
@@ -102,7 +101,7 @@
     private List<ChartSeries> _series = [];
     private List<string> _ticks = [];
     private List<string> _labels = [];
-    private OctoMeshException? _error;
+    private DataUnavailableException? _error;
     private bool _loading;
 
     protected override async Task OnParametersSetAsync()
@@ -118,7 +117,7 @@
             // Only frozen days: an open day may still change.
             _check = Data.IsFrozen(_day) ? AllocationConsistency.Check(_balance.Value, _profile.Value) : null;
         }
-        catch (OctoMeshException ex)
+        catch (DataUnavailableException ex)
         {
             _error = ex;
             _profile = null;

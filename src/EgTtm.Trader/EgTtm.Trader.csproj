@@ -11,16 +11,11 @@
     <ProjectReference Include="..\EgTtm.DataCache.Contracts\EgTtm.DataCache.Contracts.csproj" />
     <ProjectReference Include="..\EgTtm.Trader.Contracts\EgTtm.Trader.Contracts.csproj" />
     <ProjectReference Include="..\EgTtm.TradingPlatform\EgTtm.TradingPlatform.csproj" />
+    <ProjectReference Include="..\EgTtm.Hosting\EgTtm.Hosting.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
-    <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
   </ItemGroup>
 
   <ItemGroup>

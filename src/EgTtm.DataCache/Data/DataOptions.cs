@@ -1,9 +1,10 @@
+using EgDashboard.Core;
 using System.ComponentModel.DataAnnotations;
 
-namespace EgDashboard.Web.Data;
+namespace EgTtm.DataCache.Data;
 
-/// <summary>Settings of the read-through layer (configuration section <c>Data</c>).</summary>
-public sealed class DashboardDataOptions
+/// <summary>Settings of the data cache's read-through layer (configuration section <c>Data</c>).</summary>
+public sealed class DataOptions
 {
     public const string SectionName = "Data";
 
@@ -12,7 +13,7 @@ public sealed class DashboardDataOptions
 
     /// <summary>SQLite file; relative paths are relative to the content root.</summary>
     [Required]
-    public string CachePath { get; set; } = "cache/eg-dashboard-cache.db";
+    public string CachePath { get; set; } = "cache/eg-ttm-data-cache.db";
 
     /// <summary>How long data of open days (and master data) is reused before OctoMesh is asked again.</summary>
     [Range(typeof(TimeSpan), "00:00:00", "01:00:00")]

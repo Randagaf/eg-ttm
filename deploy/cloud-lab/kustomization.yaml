@@ -16,10 +16,12 @@ images:
   - name: eg-ttm-dashboard
     newName: ghcr.io/OWNER/eg-ttm-dashboard
     newTag: "0.1.0"
+  - name: eg-ttm-data-cache
+    newName: ghcr.io/OWNER/eg-ttm-data-cache
+    newTag: "0.1.0"
 patches:
   - target:
       kind: Deployment
-      name: eg-ttm-dashboard
     patch: |-
       - op: add
         path: /spec/template/spec/imagePullSecrets

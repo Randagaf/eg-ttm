@@ -1,5 +1,5 @@
 @page "/"
-@inject EnergyDataService Data
+@inject IDashboardData Data
 @inject NavigationManager Nav
 
 <PageTitle>Overview · EG eg-ttm</PageTitle>
@@ -65,7 +65,7 @@ else if (_error is null && _message is null)
     private List<ChartSeries> _series = [];
     private List<string> _ticks = [];
     private List<string> _labels = [];
-    private OctoMeshException? _error;
+    private DataUnavailableException? _error;
     private string? _message;
     private bool _loading;
 

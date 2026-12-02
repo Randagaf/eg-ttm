@@ -1,22 +1,22 @@
-# The dashboard: one replica (SQLite on a ReadWriteOnce PVC), so "Recreate" instead of a
-# rolling update that would start a second pod on the same volume.
+# The data cache: the only OctoMesh reader. One replica (SQLite on a ReadWriteOnce PVC), so
+# "Recreate" instead of a rolling update that would start a second pod on the same volume.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: eg-ttm-dashboard
+  name: eg-ttm-data-cache
   labels:
-    app: eg-ttm-dashboard
+    app: eg-ttm-data-cache
 spec:
   replicas: 1
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      app: eg-ttm-dashboard
+      app: eg-ttm-data-cache
   template:
     metadata:
       labels:
-        app: eg-ttm-dashboard
+        app: eg-ttm-data-cache
     spec:
       automountServiceAccountToken: false   # the app does not talk to the Kubernetes API
       securityContext:
@@ -27,18 +27,18 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: dashboard
+        - name: data-cache
           # Name and tag are set by the overlay (deploy/kind: local image, deploy/cloud-lab: ghcr.io).
-          image: eg-ttm-dashboard
+          image: eg-ttm-data-cache
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8080
           envFrom:
             - configMapRef:
-                name: eg-ttm-dashboard
+                name: eg-ttm-data-cache
             - secretRef:
-                name: eg-ttm-dashboard      # OctoMesh__ClientSecret, created by hand (docu/operations.md)
+                name: eg-ttm-data-cache     # OctoMesh__ClientSecret, InternalApi__Callers__*, created by hand
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -63,7 +63,7 @@ spec:
               path: /healthz
               port: http
             periodSeconds: 10
-          # Only the cache, not OctoMesh: an OctoMesh outage must not take the dashboard out.
+          # Only the cache, not OctoMesh: an OctoMesh outage must not take the data cache out.
           readinessProbe:
             httpGet:
               path: /readyz
@@ -78,7 +78,7 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: eg-ttm-dashboard-data
+            claimName: eg-ttm-data-cache-data
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi

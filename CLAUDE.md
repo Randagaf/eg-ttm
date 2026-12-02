@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. The read-only dashboard is built; an opt-in trading-platform HTTP client is tested against a fake. Target design (02.12.2026): **three services** (data cache, trader, dashboard; `docu/architecture.md`), built step by step along `docu/roadmap.md`. The dashboard deploys to cloud-lab without Ingress (`kubectl port-forward`); the OIDC login is built but off until the infra team issues an OIDC client. M1 role concept and the M2 AIT daily-totals interface are still open; next milestone M3 (~11.12.).
+The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. Target design (02.12.2026): **three services** (data cache, trader, dashboard; `docu/architecture.md`), built step by step along `docu/roadmap.md`. Data cache (only OctoMesh reader) and read-only dashboard are separate services and deploy to cloud-lab without Ingress (`kubectl port-forward`); the trader runs locally against the trading platform simulator (its Kubernetes deployment is next); the OIDC login is built but off until the infra team issues an OIDC client. M1 role concept and the M2 AIT daily-totals interface are still open; next milestone M3 (~11.12.).
 
 | Path | What it is |
 |---|---|
@@ -14,25 +14,29 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `Directory.Packages.props` | Central package versions. Projects reference packages **without** a version |
 | `src/EgDashboard.Core/` | Domain model and analysis of the community, no I/O |
 | `src/EgDashboard.OctoMesh/` | Read-only OctoMesh client (token, GraphQL) |
-| `src/EgDashboard.Web/` | Blazor Server dashboard (the runnable app) |
-| `src/EgTtm.DataCache.Contracts/` | Routes, callers and JSON shapes of the data cache's internal API v1 (`/api/v1`, per-caller `X-Api-Key`); the API itself is in `src/EgDashboard.Web/Api/` until the data cache is its own service |
+| `src/EgDashboard.Web/` | Blazor Server dashboard (web UI): reads the data cache and trader APIs over HTTP (`IDashboardData`, `DataCacheClient`), no OctoMesh access |
+| `src/EgTtm.DataCache/` | Data cache service: the only OctoMesh reader; read-through layer with SQLite day cache (`Data/`) and the internal API v1 (`Api/`) |
+| `src/EgTtm.DataCache.Contracts/` | Routes, callers and JSON shapes of the data cache's internal API v1 (`/api/v1`, per-caller `X-Api-Key`) |
+| `src/EgTtm.Hosting/` | Shared hosting of all services: stdout logging, OpenTelemetry, `/healthz` `/readyz` `/health` `/metrics`, start with a critical log on invalid configuration |
 | `src/EgTtm.Trader/` | Trader service: forecast (simulated), E_net, at most one position per delivery day on the trading platform, results; SQLite store with history; API `/api/v1` (per-caller keys) |
 | `src/EgTtm.Trader.Contracts/` | Routes, callers, status values and JSON shapes of the trader API v1 |
 | `src/EgTtm.TradingPlatform/` | Client library of the shared trade contract (draft 0.3.1, `ENERGY_COMMUNITY` role), for the trader service |
 | `tests/Directory.Build.props` | Shared test settings: xUnit v3 (test projects are executables), code coverage, `using Xunit` |
 | `tests/EgDashboard.Core.Tests/` | Unit tests for Core |
 | `tests/EgDashboard.OctoMesh.Tests/` | Unit tests for the OctoMesh client; reference responses in `Fixtures/` |
-| `tests/EgDashboard.Web.Tests/` | Unit tests for the Web project: cache, read-through service, bUnit component and page tests |
+| `tests/EgDashboard.Web.Tests/` | Unit tests for the Web project: bUnit component and page tests (pages read the real read-through service through `LocalDashboardData`), trader client |
+| `tests/EgTtm.DataCache.Tests/` | Unit tests for the data cache: read-through service, short-term and SQLite cache, OctoMesh status |
+| `tests/Shared/DataSupport/` | Test doubles of the read-through layer (`FakeEnergyDataSource`, `ServiceHarness`, samples), linked as source into the DataCache and Web tests |
 | `tests/EgTtm.TradingPlatform.Tests/` | Unit tests for the trading client against `FakeTradingPlatform` (WireMock.Net); tests of the contract checker |
 | `tools/TradingPlatformSimulator/` | Local, stateful trading platform implementing the whole trade contract (in memory, dev credentials; never behind a public Ingress) |
 | `tests/TradingPlatformSimulator.Tests/` | Simulator tests: settlement golden tests and invariants, every documented status of every operation, contract rules, our trading client against it |
 | `tests/EgTtm.Trader.Tests/` | Trader: PositionPlanner, and the service against the simulator (mandatory scenarios, retries, API) |
 | `tests/Shared/TradingContract/` | `OpenApiContract`: checks requests/responses against `Infos/HandelsplatformAPI.yaml` (linked as source into test projects, not a project) |
-| `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` against `FakeOctoMesh` (WireMock.Net); process tests of the built app; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
-| `src/EgDashboard.Web/Dockerfile` | Container image of the dashboard (build context = repo root) |
+| `tests/EgDashboard.IntegrationTests/` | Data cache (`DataCacheFactory`) and dashboard (`DashboardFactory`, talks to an in-memory data cache) via `WebApplicationFactory` against `FakeOctoMesh` (WireMock.Net); process tests of the built data cache; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
+| `src/EgTtm.DataCache/Dockerfile`, `src/EgDashboard.Web/Dockerfile` | Container images of the data cache and the dashboard (build context = repo root) |
 | `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |
-| `deploy/` | Kubernetes manifests (kustomize): `base/` (ConfigMap, PVC, Deployment, Service), overlays `kind/` (local cluster config, namespace with lab quota, local image) and `cloud-lab/` (FH cluster, image from `ghcr.io`, pull secret; optional component `cloud-lab/login` = OIDC login + Ingress, off until an OIDC client exists); no Secret in Git |
-| `scripts/container-smoke-test.sh` | Builds the image and checks it (non-root, read-only, health, JSON logs, no secret) |
+| `deploy/` | Kubernetes manifests (kustomize): `base/` (per service `data-cache-*` and `dashboard-*`: ConfigMap, PVC, Deployment, Service), overlays `kind/` (local cluster config, namespace with lab quota, local images) and `cloud-lab/` (FH cluster, images from `ghcr.io`, pull secret; optional component `cloud-lab/login` = OIDC login + Ingress, off until an OIDC client exists); no Secret in Git |
+| `scripts/container-smoke-test.sh` | Builds the data cache and dashboard images and checks them together (non-root, read-only, health, dashboard → data cache API, JSON logs, no secret) |
 | `.gitattributes` | `*.sh` keep LF line endings |
 | `docu/` | Project documentation, see Documentation |
 | `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule. Also material the team adds: `HandelsplatformAPI.yaml` (trade API, OpenAPI draft 0.3.1), `service-katalog.pdf` (infra services and AAA rules), `k9s.pdf`, `dfd_scetch.png` (DFD sketch), lab notes per date (`27112026/`) |
@@ -47,17 +51,18 @@ dotnet test --filter-class "*<TestClass>"            # one test class
 dotnet test --filter-method "*<TestMethod>"          # one test
 EG_LIVE_TESTS=1 dotnet test --filter-trait "Category=Live"   # read-only tests against eg-ttm (opt-in)
 EG_E2E_TESTS=1 dotnet test --filter-trait "Category=E2E"     # browser tests with headless Edge (opt-in)
-dotnet run --project src/EgDashboard.Web             # dashboard on http://localhost:8080
+dotnet run --project src/EgTtm.DataCache             # data cache on http://localhost:8081 (keys: docu/operations.md#run-locally)
+dotnet run --project src/EgDashboard.Web             # dashboard on http://localhost:8080 (reads the data cache)
 dotnet run --project tools/TradingPlatformSimulator  # trading platform simulator on http://localhost:5080 (docu/operations.md)
 dotnet run --project src/EgTtm.Trader                # trader on http://localhost:8090 (keys: docu/operations.md#trader)
-bash scripts/container-smoke-test.sh                 # build + check the container image (needs Docker)
+bash scripts/container-smoke-test.sh                 # build + check the container images (needs Docker)
 kubectl apply -k deploy/kind                         # deploy into a local kind cluster (steps in README)
 kubectl apply -k deploy/cloud-lab                    # deploy into the FH cluster (steps in docu/operations.md)
 ```
 
-The client secret lives in .NET user-secrets (`UserSecretsId` `eg-ttm-dashboard`). **Never run `dotnet user-secrets list`** or print the configuration: that would show the secret. Integration tests use the environment `Testing` (`DashboardFactory`), which loads no user-secrets; only the opt-in live tests use the real configuration.
+The client secret and the internal API keys live in .NET user-secrets (`UserSecretsId` `eg-ttm-dashboard`, shared by data cache and dashboard; the trader has `eg-ttm-trader`). **Never run `dotnet user-secrets list`** or print the configuration: that would show the secret. Integration tests use the environment `Testing` (`DataCacheFactory`, `DashboardFactory`), which loads no user-secrets; only the opt-in live tests use the real configuration.
 
-**Never replace the global `TimeProvider` in tests of the app**: Polly takes it from DI, so retry delays would wait forever on a fake clock (the tests hang). Replace only the keyed clock `DataServiceCollectionExtensions.ClockKey`, as `DashboardFactory` does. `FakeOctoMesh` (WireMock.Net) stands in for identity and GraphQL in integration tests.
+**Never replace the global `TimeProvider` in tests of the app**: Polly takes it from DI, so retry delays would wait forever on a fake clock (the tests hang). Replace only the keyed clocks (`DataCacheServiceCollectionExtensions.ClockKey`, `DashboardDataServiceCollectionExtensions.ClockKey`, the trader's and the simulator's), as `DataCacheFactory` and `DashboardFactory` do. `FakeOctoMesh` (WireMock.Net) stands in for identity and GraphQL in integration tests.
 
 Test conventions: one test project per `src` project (`tests/<Project>.Tests`) plus `tests/EgDashboard.IntegrationTests`. Create a test project only together with its first tests: under Microsoft.Testing.Platform a test project without tests fails `dotnet test` (exit code 8). Use `TestContext.Current.CancellationToken` for async calls in tests (xUnit v3 analyzers require it).
 

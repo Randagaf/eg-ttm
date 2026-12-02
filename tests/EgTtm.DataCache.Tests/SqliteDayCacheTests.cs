@@ -1,9 +1,10 @@
 using EgDashboard.Core;
-using EgDashboard.Web.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
+using EgTtm.DataCache.Testing;
+using EgTtm.DataCache.Data;
 
-namespace EgDashboard.Web.Tests;
+namespace EgTtm.DataCache.Tests;
 
 public sealed class SqliteDayCacheTests : IDisposable
 {
@@ -145,7 +146,7 @@ public sealed class SqliteDayCacheTests : IDisposable
     [Fact]
     public async Task Disabled_cache_stores_nothing_and_creates_no_file()
     {
-        var cache = _temp.Create(_clock, new DashboardDataOptions { CacheEnabled = false });
+        var cache = _temp.Create(_clock, new DataOptions { CacheEnabled = false });
 
         await cache.SetAsync("balance", Samples.FrozenDay, Samples.Balance(Samples.FrozenDay), Ct);
 
@@ -168,7 +169,7 @@ public sealed class SqliteDayCacheTests : IDisposable
         // A file where the cache directory should be.
         var blocker = Path.Combine(_temp.Root, "blocked");
         await File.WriteAllTextAsync(blocker, "x", Ct);
-        var cache = _temp.Create(_clock, new DashboardDataOptions { CachePath = "blocked/cache.db" });
+        var cache = _temp.Create(_clock, new DataOptions { CachePath = "blocked/cache.db" });
 
         Assert.False(await cache.IsUsableAsync(Ct));
     }

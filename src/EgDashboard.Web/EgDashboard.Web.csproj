@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <!-- Blazor Server dashboard: hosts the analysis service, the SQLite cache and the pages. -->
+  <!-- Blazor Server dashboard: the web UI. Reads community data from the data cache service and
+       trading data from the trader service; no OctoMesh access of its own. -->
 
   <PropertyGroup>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
@@ -9,20 +10,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\EgDashboard.Core\EgDashboard.Core.csproj" />
-    <ProjectReference Include="..\EgDashboard.OctoMesh\EgDashboard.OctoMesh.csproj" />
     <ProjectReference Include="..\EgTtm.DataCache.Contracts\EgTtm.DataCache.Contracts.csproj" />
     <ProjectReference Include="..\EgTtm.Trader.Contracts\EgTtm.Trader.Contracts.csproj" />
+    <ProjectReference Include="..\EgTtm.Hosting\EgTtm.Hosting.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
-    <PackageReference Include="Microsoft.Data.Sqlite" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
-    <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
   </ItemGroup>
 
   <ItemGroup>

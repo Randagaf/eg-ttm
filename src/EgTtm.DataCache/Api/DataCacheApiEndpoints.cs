@@ -4,11 +4,11 @@ using System.Security.Cryptography;
 using System.Text;
 using EgDashboard.Core;
 using EgDashboard.OctoMesh;
-using EgDashboard.Web.Data;
+using EgTtm.DataCache.Data;
 using EgTtm.DataCache.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace EgDashboard.Web.Api;
+namespace EgTtm.DataCache.Api;
 
 /// <summary>
 /// Section <c>InternalApi</c>: one key per calling service (<c>InternalApi:Callers:trader</c> = key).
@@ -76,6 +76,8 @@ public static class DataCacheApiEndpoints
         api.MapGet("/community/quality", Quality).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
         api.MapGet("/metering-points", MeteringPoints).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
         api.MapGet("/metering-points/{rtId}/values", MeteringPointValues).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
+        api.MapGet("/status", Status).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
+        api.MapPost("/cache/clear", ClearCache).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
         return app;
     }
 
@@ -93,7 +95,7 @@ public static class DataCacheApiEndpoints
         context.Items[RequestIdItem] = requestId;
         context.Response.Headers[DataCacheApi.RequestIdHeader] = requestId;
         var options = context.RequestServices.GetRequiredService<IOptions<InternalApiOptions>>().Value;
-        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("EgDashboard.Web.Api.Access");
+        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("EgTtm.DataCache.Access");
 
         var key = context.Request.Headers[DataCacheApi.ApiKeyHeader].ToString();
         var caller = key.Length == 0 ? null : options.Callers.FirstOrDefault(c => KeyEquals(c.Value, key)).Key;
@@ -134,8 +136,8 @@ public static class DataCacheApiEndpoints
         return sent.Length is >= 1 and <= 128 ? sent : Guid.NewGuid().ToString("D");
     }
 
-    private static IResult Error(int status, string code, string message, string requestId) =>
-        Results.Json(new ApiErrorDto(code, message, requestId), statusCode: status);
+    private static IResult Error(int status, string code, string message, string requestId, string? upstreamKind = null) =>
+        Results.Json(new ApiErrorDto(code, message, requestId, upstreamKind), statusCode: status);
 
     // ---------------------------------------------------------------- endpoints
 
@@ -244,6 +246,35 @@ public static class DataCacheApiEndpoints
         }
     }
 
+    private static async Task<IResult> Status(EnergyDataService data, OctoMeshStatus octoMesh, IOptions<OctoMeshOptions> octoOptions, IOptions<DataOptions> dataOptions, CancellationToken ct)
+    {
+        var o = octoOptions.Value;
+        var stats = await data.GetCacheStatisticsAsync(ct);
+        return Results.Json(new DataCacheStatusDto(
+            octoMesh.Reachable,
+            Call(octoMesh.LastSuccess),
+            Call(octoMesh.LastFailure),
+            o.Tenant,
+            o.ClientId,
+            o.GraphQlUrl.ToString(),
+            o.TokenUrl.ToString(),
+            new CacheStatisticsDto(stats.Enabled, stats.Path, stats.Entries, stats.PayloadBytes, stats.Oldest, stats.Newest),
+            dataOptions.Value.CutOff.ToString("HH:mm", CultureInfo.InvariantCulture),
+            data.Calendar.TimeZone.Id,
+            data.LatestFrozenDay));
+    }
+
+    private static async Task<IResult> ClearCache(EnergyDataService data, ILoggerFactory loggers, HttpContext context, CancellationToken ct)
+    {
+        var removed = await data.ClearCacheAsync(ct);
+        loggers.CreateLogger("EgTtm.DataCache.Access").LogInformation("Cache cleared by {Caller} (request {RequestId}): {Removed} entries",
+            context.Items[CallerItem], RequestId(context), removed);
+        return Results.Json(new CacheClearedDto(removed));
+    }
+
+    private static OctoMeshCallDto? Call(OctoMeshCallInfo? call) =>
+        call is null ? null : new OctoMeshCallDto(call.At, call.Operation, call.ErrorKind?.ToString(), call.Message);
+
     // ---------------------------------------------------------------- mapping
 
     private static DayRangeDto<TDto> Range<T, TDto>((DateOnly First, DateOnly Last) range, EnergyDataService data, IReadOnlyList<DayResult<T>> days, Func<T, TDto> map) =>
@@ -281,5 +312,5 @@ public static class DataCacheApiEndpoints
         Error(400, DataCacheApi.Errors.ValidationFailed, message, RequestId(context));
 
     private static IResult Upstream(HttpContext context, OctoMeshException ex) =>
-        Error(502, DataCacheApi.Errors.UpstreamError, $"OctoMesh: {ex.Kind}.", RequestId(context));
+        Error(502, DataCacheApi.Errors.UpstreamError, ex.Message, RequestId(context), ex.Kind.ToString());
 }

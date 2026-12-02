@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using EgDashboard.OctoMesh;
-using EgDashboard.Web.Data;
+using EgTtm.DataCache.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +13,7 @@ namespace EgDashboard.IntegrationTests;
 
 public sealed class OperationsEndpointTests : IDisposable
 {
-    private readonly DashboardFactory _app = new();
+    private readonly DataCacheFactory _app = new();
 
     public void Dispose() => _app.Dispose();
 
@@ -39,7 +39,7 @@ public sealed class OperationsEndpointTests : IDisposable
     [Fact]
     public async Task Readiness_checks_only_the_cache_and_ignores_octomesh()
     {
-        // OctoMesh points to a closed port in DashboardFactory: a failing call must not affect readiness.
+        // OctoMesh points to a closed port in DataCacheFactory: a failing call must not affect readiness.
         using (var scope = _app.Services.CreateScope())
         {
             var service = scope.ServiceProvider.GetRequiredService<EnergyDataService>();
@@ -90,7 +90,7 @@ public sealed class OperationsEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Metrics_endpoint_serves_prometheus_text_with_dashboard_counters()
+    public async Task Metrics_endpoint_serves_prometheus_text_with_data_cache_counters()
     {
         using (var scope = _app.Services.CreateScope())
         {
@@ -102,9 +102,9 @@ public sealed class OperationsEndpointTests : IDisposable
         var text = await response.Content.ReadAsStringAsync(Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("eg_dashboard_octomesh_calls", text);
+        Assert.Contains("eg_ttm_data_cache_octomesh_calls", text);
         Assert.Contains("outcome=\"error\"", text);
-        Assert.Contains("service_name=\"eg-ttm-dashboard\"", text);
+        Assert.Contains("service_name=\"eg-ttm-data-cache\"", text);
     }
 
     [Fact]

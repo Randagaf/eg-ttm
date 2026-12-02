@@ -1,7 +1,8 @@
+using EgDashboard.Core;
 using System.Diagnostics.Metrics;
 using EgDashboard.OctoMesh;
 
-namespace EgDashboard.Web.Data;
+namespace EgTtm.DataCache.Data;
 
 public sealed record OctoMeshCallInfo(DateTimeOffset At, string Operation, OctoMeshErrorKind? ErrorKind, string? Message);
 
@@ -56,21 +57,21 @@ public sealed class OctoMeshStatus
     }
 }
 
-/// <summary>Counters of the dashboard (meter "EgDashboard"), exported via OpenTelemetry.</summary>
-public sealed class DashboardMetrics
+/// <summary>Counters of the data cache (meter "EgTtm.DataCache"), exported via OpenTelemetry.</summary>
+public sealed class DataCacheMetrics
 {
-    public const string MeterName = "EgDashboard";
+    public const string MeterName = "EgTtm.DataCache";
 
     private readonly Counter<long> _cacheHits;
     private readonly Counter<long> _cacheMisses;
     private readonly Counter<long> _octoMeshCalls;
 
-    public DashboardMetrics(IMeterFactory meterFactory)
+    public DataCacheMetrics(IMeterFactory meterFactory)
     {
         var meter = meterFactory.Create(MeterName);
-        _cacheHits = meter.CreateCounter<long>("eg_dashboard.cache.hits", description: "Days served from the SQLite cache");
-        _cacheMisses = meter.CreateCounter<long>("eg_dashboard.cache.misses", description: "Days not in the SQLite cache");
-        _octoMeshCalls = meter.CreateCounter<long>("eg_dashboard.octomesh.calls", description: "Data requests sent to OctoMesh, by kind and outcome");
+        _cacheHits = meter.CreateCounter<long>("eg_ttm.data_cache.cache.hits", description: "Days served from the SQLite cache");
+        _cacheMisses = meter.CreateCounter<long>("eg_ttm.data_cache.cache.misses", description: "Days not in the SQLite cache");
+        _octoMeshCalls = meter.CreateCounter<long>("eg_ttm.data_cache.octomesh.calls", description: "Data requests sent to OctoMesh, by kind and outcome");
     }
 
     public void CacheHit(string kind) => _cacheHits.Add(1, new KeyValuePair<string, object?>("kind", kind));

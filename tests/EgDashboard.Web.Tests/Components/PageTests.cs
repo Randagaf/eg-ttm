@@ -5,7 +5,7 @@ using EgDashboard.Web.Components.Pages;
 using EgDashboard.Web.Data;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
+using EgTtm.DataCache.Testing;
 
 namespace EgDashboard.Web.Tests.Components;
 
@@ -16,10 +16,7 @@ public sealed class PageTests : BunitContext
 
     public PageTests()
     {
-        Services.AddSingleton(_h.Service());
-        Services.AddSingleton(_h.Status);
-        Services.AddSingleton(Options.Create(new OctoMeshOptions { Tenant = "eg-ttm", ClientId = "eg-ttm-api", ClientSecret = "never-shown" }));
-        Services.AddSingleton(Options.Create(_h.Options));
+        Services.AddSingleton<IDashboardData>(new LocalDashboardData(_h, _h.Service()));
     }
 
     protected override void Dispose(bool disposing)
@@ -107,7 +104,7 @@ public sealed class PageTests : BunitContext
         var cut = Page<DayProfilePage>("/day?date=2026-11-02");
 
         cut.WaitForAssertion(() => Assert.Contains("invalid_client", cut.Find(".banner").TextContent));
-        Assert.Contains("check client id and secret", cut.Find(".banner").TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("check its client id and secret", cut.Find(".banner").TextContent, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(cut.FindAll("svg"));
     }
 

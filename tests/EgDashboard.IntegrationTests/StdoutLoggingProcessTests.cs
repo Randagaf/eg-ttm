@@ -31,10 +31,10 @@ public sealed partial class StdoutLoggingProcessTests : IDisposable
     public async Task App_logs_json_lines_to_stdout_only_and_never_the_secret()
     {
         var ct = TestContext.Current.CancellationToken;
-        var webDll = Path.Combine(AppContext.BaseDirectory, "EgDashboard.Web.dll");
-        Assert.True(File.Exists(webDll), $"Web app not found next to the tests: {webDll}");
+        var webDll = Path.Combine(AppContext.BaseDirectory, "EgTtm.DataCache.dll");
+        Assert.True(File.Exists(webDll), $"Data cache not found next to the tests: {webDll}");
 
-        var start = new ProcessStartInfo("dotnet", [webDll, "--urls", "http://127.0.0.1:0"])
+        var start = new ProcessStartInfo("dotnet", [webDll, "--urls", "http://127.0.0.1:0", "--contentRoot", ContentRoot()])
         {
             WorkingDirectory = AppContext.BaseDirectory,
             RedirectStandardOutput = true,
@@ -113,7 +113,7 @@ public sealed partial class StdoutLoggingProcessTests : IDisposable
         }
 
         var all = string.Join('\n', lines);
-        Assert.Contains("Dashboard for tenant eg-ttm (client eg-ttm-api)", all);
+        Assert.Contains("Data cache for tenant eg-ttm (client eg-ttm-api)", all);
         Assert.DoesNotContain(Secret, all);
         Assert.Empty(stderr);
     }
@@ -122,7 +122,7 @@ public sealed partial class StdoutLoggingProcessTests : IDisposable
     public async Task Missing_secret_stops_the_app_with_exit_code_1_and_one_critical_json_line()
     {
         var ct = TestContext.Current.CancellationToken;
-        var start = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "EgDashboard.Web.dll"), "--urls", "http://127.0.0.1:0"])
+        var start = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "EgTtm.DataCache.dll"), "--urls", "http://127.0.0.1:0", "--contentRoot", ContentRoot()])
         {
             WorkingDirectory = AppContext.BaseDirectory,
             RedirectStandardOutput = true,
@@ -145,6 +145,19 @@ public sealed partial class StdoutLoggingProcessTests : IDisposable
         var critical = Assert.Single(entries, e => e.GetProperty("LogLevel").GetString() == "Critical");
         Assert.Contains("ClientSecret", critical.GetProperty("Message").GetString());
         Assert.Empty(await stderr);
+    }
+
+    // The test output folder holds the appsettings.json of both apps (one overwrites the other), so the
+    // data cache runs with its own project folder as content root.
+    private static string ContentRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir.FullName, "EG-TTM.slnx")))
+        {
+            dir = dir.Parent!;
+        }
+
+        return Path.Combine(dir.FullName, "src", "EgTtm.DataCache");
     }
 
     [GeneratedRegex("Now listening on: (?<url>http://127\\.0\\.0\\.1:\\d+)")]

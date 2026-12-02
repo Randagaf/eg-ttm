@@ -1,4 +1,4 @@
-namespace EgDashboard.Web.Data;
+namespace EgDashboard.Core;
 
 /// <summary>Where a piece of data came from; shown on every page.</summary>
 public enum DataOrigin

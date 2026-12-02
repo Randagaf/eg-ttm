@@ -1,7 +1,8 @@
-using EgDashboard.Web.Data;
 using Microsoft.Extensions.Time.Testing;
+using EgTtm.DataCache.Testing;
+using EgTtm.DataCache.Data;
 
-namespace EgDashboard.Web.Tests;
+namespace EgTtm.DataCache.Tests;
 
 public class ShortTermCacheTests
 {

@@ -1,6 +1,6 @@
 using EgDashboard.Core;
 using EgDashboard.OctoMesh;
-using EgDashboard.Web.Data;
+using EgTtm.DataCache.Data;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EgDashboard.IntegrationTests;

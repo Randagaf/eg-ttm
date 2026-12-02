@@ -2,7 +2,7 @@ using EgDashboard.Core;
 using EgDashboard.OctoMesh;
 using Microsoft.Extensions.Options;
 
-namespace EgDashboard.Web.Data;
+namespace EgTtm.DataCache.Data;
 
 /// <summary>
 /// Read-through access for the pages. Every request goes to OctoMesh, except:
@@ -26,8 +26,8 @@ public sealed partial class EnergyDataService
     private readonly CommunityCalendar _calendar;
     private readonly TimeProvider _time;
     private readonly OctoMeshStatus _status;
-    private readonly DashboardMetrics _metrics;
-    private readonly DashboardDataOptions _options;
+    private readonly DataCacheMetrics _metrics;
+    private readonly DataOptions _options;
     private readonly ILogger<EnergyDataService> _logger;
 
     public EnergyDataService(
@@ -35,10 +35,10 @@ public sealed partial class EnergyDataService
         IDayCache cache,
         ShortTermCache shortTerm,
         CommunityCalendar calendar,
-        [FromKeyedServices(DataServiceCollectionExtensions.ClockKey)] TimeProvider time,
+        [FromKeyedServices(DataCacheServiceCollectionExtensions.ClockKey)] TimeProvider time,
         OctoMeshStatus status,
-        DashboardMetrics metrics,
-        IOptions<DashboardDataOptions> options,
+        DataCacheMetrics metrics,
+        IOptions<DataOptions> options,
         ILogger<EnergyDataService> logger)
     {
         _source = source;

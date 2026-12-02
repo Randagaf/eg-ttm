@@ -1,0 +1,13 @@
+# Cluster-internal only (ClusterIP): the dashboard (and the trader) call the API v1 here with
+# their own keys. Never behind an Ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: eg-ttm-data-cache
+spec:
+  selector:
+    app: eg-ttm-data-cache
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

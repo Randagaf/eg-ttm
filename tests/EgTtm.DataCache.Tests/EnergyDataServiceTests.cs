@@ -1,8 +1,9 @@
 using EgDashboard.Core;
 using EgDashboard.OctoMesh;
-using EgDashboard.Web.Data;
+using EgTtm.DataCache.Testing;
+using EgTtm.DataCache.Data;
 
-namespace EgDashboard.Web.Tests;
+namespace EgTtm.DataCache.Tests;
 
 public sealed class EnergyDataServiceTests : IDisposable
 {
@@ -91,7 +92,7 @@ public sealed class EnergyDataServiceTests : IDisposable
     [Fact]
     public async Task Disabled_cache_reads_frozen_days_live()
     {
-        using var h = new ServiceHarness(new DashboardDataOptions { CacheEnabled = false });
+        using var h = new ServiceHarness(new DataOptions { CacheEnabled = false });
         var service = h.Service();
 
         await service.GetDailyBalanceAsync(Samples.FrozenDay, Ct);

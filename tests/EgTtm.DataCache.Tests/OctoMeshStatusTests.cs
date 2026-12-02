@@ -1,7 +1,8 @@
 using EgDashboard.OctoMesh;
-using EgDashboard.Web.Data;
+using EgTtm.DataCache.Testing;
+using EgTtm.DataCache.Data;
 
-namespace EgDashboard.Web.Tests;
+namespace EgTtm.DataCache.Tests;
 
 public class OctoMeshStatusTests
 {

@@ -1,4 +1,3 @@
-@using EgDashboard.OctoMesh
 @* A readable error instead of a stack trace. *@
 @if (Error is not null)
 {
@@ -17,7 +16,7 @@ else if (!string.IsNullOrEmpty(Message))
 }
 
 @code {
-    [Parameter] public OctoMeshException? Error { get; set; }
+    [Parameter] public DataUnavailableException? Error { get; set; }
     [Parameter] public string? Message { get; set; }
     [Parameter] public string Heading { get; set; } = "Data could not be loaded";
 }

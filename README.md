@@ -4,15 +4,15 @@ Semester project for the course *Verteilte Systeme und Cloud-Technologien* (FH, 
 
 We build and run our own **energy community**. It manages its metering points and meter readings, works out how much energy it will have spare or need the next day, uses a forecast service, and reports that amount to a trading platform.
 
-> **Status (02.12.2026):** the read-only dashboard is built and deployable to the FH cluster (port-forward, login prepared). The trading-platform client library implements the `ENERGY_COMMUNITY` operations of contract draft 0.3.1 and is tested against a fake. The target design has three services (data cache, trader, dashboard): the data cache API and the trader are built and run locally against the trading platform simulator; next steps in [docu/roadmap.md](docu/roadmap.md). See [Application diagrams](#application-diagrams).
+> **Status (02.12.2026):** the target design has three services (data cache, trader, dashboard). The **data cache** (the only OctoMesh reader) and the read-only **dashboard** run as two services and deploy to the FH cluster (port-forward, login prepared). The **trader** and the trading-platform client library (contract draft 0.3.1) run locally against the trading platform simulator; its Kubernetes deployment is next. Next steps in [docu/roadmap.md](docu/roadmap.md). See [Application diagrams](#application-diagrams).
 
 ## Contents
 
 - [What the application does](#what-the-application-does)
   - [How the daily position is calculated](#how-the-daily-position-is-calculated)
 - [Application diagrams](#application-diagrams)
-  - [Now: offline dashboard (built)](#now-offline-dashboard-built)
-  - [Final application: energy community service](#final-application-energy-community-service)
+  - [Now: data cache and dashboard (built)](#now-data-cache-and-dashboard-built)
+  - [Final application: three services](#final-application-three-services)
 - [Technology](#technology)
 - [Prerequisites](#prerequisites)
   - [Tools](#tools)
@@ -61,15 +61,18 @@ There is at most one position per day. It can be changed until the market closes
 
 Our community is the tenant **`eg-ttm`** on the lab platform OctoMesh. Our own services will run in our Kubernetes namespace (presumably `grp-eg-ttm`).
 
-### Now: offline dashboard (built)
+### Now: data cache and dashboard (built)
 
-A read-only web app. It reads the data of our community from OctoMesh GraphQL, works out daily balances, key figures and data quality, and shows them. "Offline" means it is not connected to the forecast service or the trading platforms yet. Days that can no longer change are cached. It runs locally (`dotnet run`, `docker run`, kind) and in the FH cluster, there reached only with `kubectl port-forward`: it has no active login yet, so it gets no public Ingress. Details: [docu/offline-dashboard-plan.md](docu/offline-dashboard-plan.md).
+Two services. The **data cache** is the only one that reads OctoMesh: it reads the data of our community from GraphQL, works out daily balances, key figures and data quality, keeps days that can no longer change in SQLite and serves everything over its internal API v1 (per-caller keys). The **dashboard** is the read-only web UI on top of it; it has no OctoMesh access of its own. Both run locally (`dotnet run`, `docker run`, kind) and in the FH cluster, there reached only with `kubectl port-forward`: the dashboard has no active login yet, so it gets no public Ingress. The trader (forecast, position, trade result) runs locally so far and appears on the dashboard's trading page when connected. Details: [docu/architecture.md](docu/architecture.md).
 
 ```mermaid
 flowchart LR
     U["Browser<br/>(same machine)"] -->|"http://localhost:8080"| UI
-    subgraph POD["Local process or container eg-dashboard (C# / .NET 11)"]
-        UI["Blazor Server dashboard<br/>overview, day profile,<br/>metering points, data quality"]
+    subgraph DASH["Dashboard (Blazor Server, .NET 11)"]
+        UI["pages: overview, day profile,<br/>metering points, data quality,<br/>trading, status"]
+    end
+    subgraph DC["Data cache (.NET 11)"]
+        API["API v1<br/>X-Api-Key per caller"]
         SVC["Analysis<br/>daily balance, coverage,<br/>surplus, gaps"]
         OC["OctoMesh client<br/>token + GraphQL (read-only)"]
         CACHE[("SQLite cache<br/>frozen days")]
@@ -79,18 +82,20 @@ flowchart LR
         GQL["GraphQL API<br/>master data + 15-min archives"]
         SIM["Simulation and<br/>allocation D+1"]
     end
-    UI --> SVC
+    UI -->|"HTTP, key of caller dashboard"| API
+    API --> SVC
     SVC --> CACHE
     SVC --> OC
     OC -->|"client_credentials"| ID
     OC -->|"queries"| GQL
     SIM --> GQL
-    POD -->|"logs on stdout"| LOG["terminal / docker logs"]
+    DASH -->|"logs on stdout"| LOG["terminal / kubectl logs"]
+    DC -->|"logs on stdout"| LOG
 ```
 
 ### Final application: three services
 
-The target at the end of the semester (milestones M3 to M5), decided on 02.12.2026. The EG becomes three services in our namespace; the dashboard above becomes the web UI. Details, internal APIs and the daily flow: [docu/architecture.md](docu/architecture.md#target-design-three-services).
+The target at the end of the semester (milestones M3 to M5), decided on 02.12.2026. The EG becomes three services in our namespace; data cache and dashboard above are the first two. Details, internal APIs and the daily flow: [docu/architecture.md](docu/architecture.md#target-design-three-services).
 
 ```mermaid
 flowchart LR
@@ -130,7 +135,7 @@ flowchart LR
 - **C# / .NET 11**, developed in **JetBrains Rider**
 - **Blazor Server** dashboard, **SQLite** cache, **OpenTelemetry** metrics, logs as JSON on stdout
 - tests: xUnit v3, bUnit, WireMock.Net, Playwright
-- shipped as a container (Ubuntu chiseled, non-root); deployment to **Kubernetes** (FH cluster "cloud-lab") follows once authentication is decided
+- shipped as containers (Ubuntu chiseled, non-root), deployed to **Kubernetes** (FH cluster "cloud-lab", kustomize; port-forward until the login is on)
 - lab platform: **OctoMesh**. Using it in our app is optional, but the shared data contract is mandatory.
 
 ## Prerequisites
@@ -147,7 +152,7 @@ Only Git and the .NET 11 SDK are needed to build, test and run the dashboard. Ev
 | Client secret of `eg-ttm-api` | reading real data from OctoMesh (not needed for `dotnet test`) | handed out by the course staff; store it with user-secrets, see [Getting started](#getting-started) | — |
 | [JetBrains Rider](https://www.jetbrains.com/rider/) (current version) | IDE (optional; everything also works with the CLI) | JetBrains Toolbox | opens `EG-TTM.slnx` |
 | Microsoft Edge | browser tests (`Category=E2E`) only | preinstalled on Windows | — |
-| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | container image, smoke test, kind | `winget install Docker.DockerDesktop` | `docker version` |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | container images, smoke test, kind | `winget install Docker.DockerDesktop` | `docker version` |
 | Git Bash | `scripts/container-smoke-test.sh` | comes with Git | `bash --version` |
 | [kind](https://kind.sigs.k8s.io/) and kubectl | local Kubernetes only | `winget install Kubernetes.kind`; kubectl comes with Docker Desktop | `kind version`, `kubectl version --client` |
 | Node.js | optional, only to re-validate the chart palette | `winget install OpenJS.NodeJS.LTS` | `node --version` |
@@ -179,15 +184,15 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 | Microsoft.Extensions.Http.Resilience | 11.0.0 | EgDashboard.OctoMesh | retries and timeouts (Polly) |
 | Microsoft.Extensions.Options.DataAnnotations | 11.0.0 | EgDashboard.OctoMesh, EgTtm.TradingPlatform | validates the configuration at start-up |
 | Microsoft.AspNetCore.Authentication.OpenIdConnect | 11.0.0 | EgDashboard.Web | login via OctoMesh Identity (OIDC), off by default |
-| Microsoft.Data.Sqlite | 11.0.0 | EgDashboard.Web | SQLite cache of frozen days |
-| OpenTelemetry.Extensions.Hosting | 1.21.0 | EgDashboard.Web | OpenTelemetry setup |
-| OpenTelemetry.Instrumentation.AspNetCore | 1.21.0 | EgDashboard.Web | request metrics |
-| OpenTelemetry.Instrumentation.Http | 1.21.0 | EgDashboard.Web | outgoing HTTP metrics |
-| OpenTelemetry.Instrumentation.Runtime | 1.21.0 | EgDashboard.Web | .NET runtime metrics |
-| OpenTelemetry.Exporter.Prometheus.AspNetCore | 1.21.0-beta.1 | EgDashboard.Web | `/metrics` endpoint |
-| OpenTelemetry.Exporter.OpenTelemetryProtocol | 1.21.0 | EgDashboard.Web | optional OTLP export |
+| Microsoft.Data.Sqlite | 11.0.0 | EgTtm.DataCache, EgTtm.Trader | SQLite cache of frozen days; the trader's store |
+| OpenTelemetry.Extensions.Hosting | 1.21.0 | EgTtm.Hosting | OpenTelemetry setup (shared by all services) |
+| OpenTelemetry.Instrumentation.AspNetCore | 1.21.0 | EgTtm.Hosting | request metrics |
+| OpenTelemetry.Instrumentation.Http | 1.21.0 | EgTtm.Hosting | outgoing HTTP metrics |
+| OpenTelemetry.Instrumentation.Runtime | 1.21.0 | EgTtm.Hosting | .NET runtime metrics |
+| OpenTelemetry.Exporter.Prometheus.AspNetCore | 1.21.0-beta.1 | EgTtm.Hosting | `/metrics` endpoint |
+| OpenTelemetry.Exporter.OpenTelemetryProtocol | 1.21.0 | EgTtm.Hosting | optional OTLP export |
 
-`EgDashboard.Core` has no package dependencies.
+`EgDashboard.Core` and the `*.Contracts` projects have no package dependencies.
 
 **Tests**
 
@@ -196,10 +201,10 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 | xunit.v3 | 4.0.3 | all test projects | test framework |
 | xunit.runner.visualstudio | 4.0.1 | all test projects | test discovery in Rider / Visual Studio |
 | Microsoft.Testing.Extensions.CodeCoverage | 18.12.0 | all test projects | code coverage |
-| Microsoft.Extensions.Diagnostics.Testing | 11.0.0 | OctoMesh, Web, TradingPlatform, Integration tests | fake logger and metric collector |
-| Microsoft.Extensions.TimeProvider.Testing | 11.0.0 | OctoMesh, Web, Integration, simulator tests | fake clock |
+| Microsoft.Extensions.Diagnostics.Testing | 11.0.0 | all test projects except Core | fake logger and metric collector |
+| Microsoft.Extensions.TimeProvider.Testing | 11.0.0 | OctoMesh, Web, DataCache, Trader, Integration, simulator tests | fake clock |
 | bunit | 2.15.2 | EgDashboard.Web.Tests | Blazor component and page tests |
-| Microsoft.AspNetCore.Mvc.Testing | 11.0.0 | IntegrationTests, simulator tests | whole app in memory (`WebApplicationFactory`) |
+| Microsoft.AspNetCore.Mvc.Testing | 11.0.0 | IntegrationTests, Trader, simulator tests | whole service in memory (`WebApplicationFactory`) |
 | WireMock.Net | 2.31.0 | IntegrationTests, TradingPlatform.Tests | fake OctoMesh (identity, GraphQL, OIDC discovery), fake trading platform |
 | JsonSchema.Net | 7.4.0 | TradingPlatform.Tests, simulator tests | validates requests and responses against the trade contract (JSON Schema 2020-12) |
 | YamlDotNet | 18.1.0 | TradingPlatform.Tests, simulator tests | reads the OpenAPI file of the trade contract |
@@ -207,32 +212,28 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 
 ## Getting started
 
-The dashboard reads our tenant `eg-ttm` with the service client `eg-ttm-api` (both in `appsettings.json`). It needs the client's **secret**, which never goes into the repo. Store the OctoMesh secret once on your machine with .NET user-secrets (kept in your user profile, outside the repo):
+The data cache reads our tenant `eg-ttm` with the service client `eg-ttm-api` (both in its `appsettings.json`). It needs the client's **secret**, which never goes into the repo. The dashboard reads only the data cache and needs a key for that. Store both once on your machine with .NET user-secrets (kept in your user profile, outside the repo; both projects share one store). The key is any local value of at least 24 characters, e.g. from `openssl rand -base64 32`:
 
 ```
-dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web
+dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgTtm.DataCache
+dotnet user-secrets set "InternalApi:Callers:dashboard" "<local key>" --project src/EgTtm.DataCache
+dotnet user-secrets set "DataCache:ApiKey" "<same local key>" --project src/EgDashboard.Web
 ```
 
-Without it the app stops at start-up with `The ClientSecret field is required`. Days that can no longer change are kept in a local SQLite file (`src/EgDashboard.Web/cache/`, not in git); delete it or use the status page to start fresh. Instead of user-secrets you can set the environment variable `OctoMesh__ClientSecret`.
+Without the secret the data cache stops at start-up with `The ClientSecret field is required`; without the key the dashboard stops with `DataCache:ApiKey`. Days that can no longer change are kept in a local SQLite file (`src/EgTtm.DataCache/cache/`, not in git); delete it or use the status page to start fresh.
 
 Build, test and run from the repo root:
 
 ```
 dotnet build
 dotnet test                                  # unit and integration tests, no access to OctoMesh
-dotnet run --project src/EgDashboard.Web     # dashboard on http://localhost:8080
+dotnet run --project src/EgTtm.DataCache     # data cache on http://localhost:8081
+dotnet run --project src/EgDashboard.Web     # dashboard on http://localhost:8080 (second terminal)
 ```
 
-As a container (local only; details in [docu/operations.md](docu/operations.md)):
+As containers, with the trader and the trading platform simulator, and all settings: [docu/operations.md](docu/operations.md). `bash scripts/container-smoke-test.sh` checks both images without real credentials.
 
-```
-docker build -f src/EgDashboard.Web/Dockerfile -t eg-ttm-dashboard:local .
-docker run --rm -p 127.0.0.1:8080:8080 -e OctoMesh__ClientSecret -v eg-ttm-dashboard-data:/data eg-ttm-dashboard:local
-```
-
-(`OctoMesh__ClientSecret` must be set in your shell first; `scripts/container-smoke-test.sh` checks the image without real credentials.)
-
-Read-only live tests against the real tenant run only on request (they use the secret from user-secrets):
+Read-only live tests against the real tenant run only on request (they use the OctoMesh secret from user-secrets):
 
 ```
 EG_LIVE_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Category=Live"
@@ -244,7 +245,7 @@ Pages: overview (daily totals, key figures), day profile, metering points, data 
 
 ### Run in local Kubernetes (kind)
 
-[kind](https://kind.sigs.k8s.io/) runs a Kubernetes cluster inside Docker on your machine. The manifests are in [`deploy/`](deploy/): `deploy/base` (ConfigMap, 1 GiB PVC for the cache, Deployment, Service) and the overlay [`deploy/kind`](deploy/kind/) (cluster config, namespace `grp-eg-ttm` with the same quota and pod security as the lab cluster, local image). There is no Ingress: the dashboard has no login, so you reach it through `kubectl port-forward` on `localhost` only.
+[kind](https://kind.sigs.k8s.io/) runs a Kubernetes cluster inside Docker on your machine. The manifests are in [`deploy/`](deploy/): `deploy/base` (per service a ConfigMap, a 1 GiB PVC, a Deployment and a ClusterIP Service: `eg-ttm-data-cache` and `eg-ttm-dashboard`) and the overlay [`deploy/kind`](deploy/kind/) (cluster config, namespace `grp-eg-ttm` with the same quota and pod security as the lab cluster, local images). There is no Ingress: the dashboard has no login, so you reach it through `kubectl port-forward` on `localhost` only.
 
 You need Docker, [kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) (`winget install Kubernetes.kind`) and kubectl (comes with Docker Desktop). From the repo root:
 
@@ -252,42 +253,49 @@ You need Docker, [kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installa
 # 1 cluster (1–2 minutes)
 kind create cluster --name eg-ttm --config deploy/kind/cluster.yaml
 
-# 2 build the image and load it into the cluster (no registry needed)
+# 2 build the images and load them into the cluster (no registry needed)
+docker build -f src/EgTtm.DataCache/Dockerfile -t eg-ttm-data-cache:local .
 docker build -f src/EgDashboard.Web/Dockerfile -t eg-ttm-dashboard:local .
-kind load docker-image eg-ttm-dashboard:local --name eg-ttm
+kind load docker-image eg-ttm-data-cache:local eg-ttm-dashboard:local --name eg-ttm
 
 # 3 namespace
 kubectl apply -f deploy/kind/namespace.yaml
 kubectl config set-context --current --namespace=grp-eg-ttm
 ```
 
-Then create the secret by hand (never as a file in the repo). Type the client secret at the hidden prompt; the commands differ per shell. Running them again replaces an existing secret:
+Then create the two secrets by hand (never as files in the repo): the data cache gets the OctoMesh secret and the dashboard's key, the dashboard gets the same key. Type the client secret at the hidden prompt; the key is generated. The commands differ per shell; running them again replaces existing secrets:
 
 ```
 # PowerShell (5.1 and 7; note $env: — a plain $OctoMesh__ClientSecret is an empty PowerShell variable)
 $s = Read-Host -AsSecureString "client secret"
 $env:OctoMesh__ClientSecret = [System.Net.NetworkCredential]::new('', $s).Password
-kubectl create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret" --dry-run=client -o yaml | kubectl apply -f -
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+$env:DASHBOARD_KEY = [Convert]::ToBase64String($b)
+kubectl create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$env:DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$env:DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
 
 # Git Bash
 read -rs -p "client secret: " OctoMesh__ClientSecret && export OctoMesh__ClientSecret
-kubectl create secret generic eg-ttm-dashboard --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret" --dry-run=client -o yaml | kubectl apply -f -
+DASHBOARD_KEY="$(openssl rand -base64 32)"
+kubectl create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$DASHBOARD_KEY" --dry-run=client -o yaml | kubectl apply -f -
 ```
 
 ```
-# 4 everything else, wait until READY 1/1
+# 4 everything else, wait until both are READY 1/1
 kubectl apply -k deploy/kind
+kubectl rollout status deploy/eg-ttm-data-cache
 kubectl rollout status deploy/eg-ttm-dashboard
 
 # 5 open http://localhost:8080
 kubectl port-forward svc/eg-ttm-dashboard 8080:80
 ```
 
-If the pod crashes with `The ClientSecret field is required`, the secret is empty: create it again as above, then `kubectl rollout restart deploy/eg-ttm-dashboard`. After rebuilding the image, repeat `kind load …` and run `kubectl rollout restart deploy/eg-ttm-dashboard`. If the pod does not get ready: `kubectl describe pod -l app=eg-ttm-dashboard` and `kubectl logs deploy/eg-ttm-dashboard`. Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
+If the data cache crashes with `The ClientSecret field is required`, its secret is empty: create it again as above, then `kubectl rollout restart deploy/eg-ttm-data-cache`. After rebuilding an image, repeat `kind load …` and run `kubectl rollout restart deploy/<name>`. If a pod does not get ready: `kubectl describe pod -l app=<name>` and `kubectl logs deploy/<name>` (`<name>` = `eg-ttm-data-cache` or `eg-ttm-dashboard`). Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
 
 ### Run in the FH cluster (cloud-lab)
 
-Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): image from `ghcr.io`, Secrets created by hand, no Ingress (reached with `kubectl port-forward` until the login is switched on). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
+Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): images from `ghcr.io`, Secrets created by hand, no Ingress (reached with `kubectl port-forward` until the login is switched on). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
 
 ## Documentation
 
@@ -295,9 +303,9 @@ All further documentation is in [`docu/`](docu/):
 
 | Page | Content |
 |---|---|
-| [architecture.md](docu/architecture.md) | system context, what is built (projects, domain model, pages, cache), deployment requirements |
+| [architecture.md](docu/architecture.md) | system context, target design (three services), what is built (projects, domain model, pages, cache), deployment |
 | [security.md](docu/security.md) | data classification, data flow diagram, STRIDE threat model, OWASP review checklist |
-| [operations.md](docu/operations.md) | prerequisites, run locally / as a container, configuration keys, endpoints, logs, metrics, troubleshooting |
+| [operations.md](docu/operations.md) | prerequisites, run locally / as containers / in kind / in cloud-lab, configuration keys per service, endpoints, logs, metrics, troubleshooting |
 | [testing.md](docu/testing.md) | test projects, opt-in live / browser / container tests, test doubles, pitfalls |
 | [data-contract.md](docu/data-contract.md) | trade API draft, AIT interface, OctoMesh adapter and GraphQL as we found it |
 | [lab-platform.md](docu/lab-platform.md) | our tenant and its data, schedules, cluster rules, course timeline |
@@ -318,4 +326,4 @@ The original course material (slides and handouts, in German) is in [`Infos/`](I
 
 ## Security
 
-Never commit passwords, tokens, client secrets or kubeconfig files. They belong in user-secrets, environment variables or Kubernetes Secrets. Each community may only access its own data. The dashboard has no login yet and shows per-meter data, so it must only be reachable on your own machine (`localhost` / `-p 127.0.0.1:…`).
+Never commit passwords, tokens, client secrets or kubeconfig files. They belong in user-secrets, environment variables or Kubernetes Secrets. Each community may only access its own data. The dashboard has no login yet and shows per-meter data, so it must only be reachable on your own machine (`localhost` / `-p 127.0.0.1:…`); the data cache is never published at all (only the dashboard and the trader call it, each with its own key).

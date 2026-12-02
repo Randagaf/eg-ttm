@@ -1,12 +1,13 @@
+using EgDashboard.Core;
 using System.Collections.Concurrent;
 
-namespace EgDashboard.Web.Data;
+namespace EgTtm.DataCache.Data;
 
 /// <summary>
 /// Small in-memory cache with a time-to-live. Concurrent requests for the same key share one
 /// fetch (Blazor renders a page twice when prerendering). Failed fetches are not kept.
 /// </summary>
-public sealed class ShortTermCache([FromKeyedServices(DataServiceCollectionExtensions.ClockKey)] TimeProvider time)
+public sealed class ShortTermCache([FromKeyedServices(DataCacheServiceCollectionExtensions.ClockKey)] TimeProvider time)
 {
     private sealed record Entry(Task<(object Value, DateTimeOffset CreatedAt)> Fetch, DateTimeOffset Created, TimeSpan Ttl);
 

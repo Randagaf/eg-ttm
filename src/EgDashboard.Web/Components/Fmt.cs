@@ -1,6 +1,5 @@
 using System.Globalization;
 using EgDashboard.Core;
-using EgDashboard.OctoMesh;
 using EgDashboard.Web.Data;
 
 namespace EgDashboard.Web.Components;
@@ -47,13 +46,15 @@ public static class Fmt
         _ => $"Live from OctoMesh, read {Local(data.RetrievedAt, calendar, "HH:mm:ss")}",
     };
 
-    /// <summary>A sentence for an OctoMesh failure, with a hint what to check. No stack trace, no secret.</summary>
-    public static string Hint(OctoMeshException error) => error.Kind switch
+    /// <summary>A sentence for a failure, with a hint what to check. No stack trace, no secret.</summary>
+    public static string Hint(DataUnavailableException error) => error.Kind switch
     {
-        OctoMeshErrorKind.Unreachable => "OctoMesh could not be reached. Check the network (FH VPN?) and the URLs on the status page.",
-        OctoMeshErrorKind.Authentication => "No token: check client id and secret (user-secrets) and the tenant.",
-        OctoMeshErrorKind.Authorization => "OctoMesh refused the request: the client may lack the role StreamDataReader.",
-        OctoMeshErrorKind.GraphQl => "OctoMesh rejected the query. Details are in the log.",
-        _ => "Unexpected answer from OctoMesh. Details are in the log.",
+        DataProblem.DataCacheUnreachable => "The data cache service could not be reached. Check DataCache:BaseUrl and whether it runs.",
+        DataProblem.DataCacheRefused => "The data cache refused the request: check DataCache:ApiKey (the data cache's key for caller 'dashboard').",
+        DataProblem.OctoMeshUnreachable => "The data cache could not reach OctoMesh. Check the network (FH VPN?) and the URLs on the status page.",
+        DataProblem.OctoMeshAuthentication => "The data cache got no token: check its client id and secret and the tenant.",
+        DataProblem.OctoMeshAuthorization => "OctoMesh refused the data cache's request: the client may lack the role StreamDataReader.",
+        DataProblem.OctoMeshQuery => "OctoMesh rejected the query. Details are in the data cache's log.",
+        _ => "Unexpected answer. Details are in the log." + (error.RequestId is { } id ? $" Request {id}." : string.Empty),
     };
 }

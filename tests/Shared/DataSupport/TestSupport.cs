@@ -1,6 +1,5 @@
 using EgDashboard.Core;
 using EgDashboard.OctoMesh;
-using EgDashboard.Web.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.FileProviders;
@@ -8,8 +7,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using EgTtm.DataCache.Data;
 
-namespace EgDashboard.Web.Tests;
+namespace EgTtm.DataCache.Testing;
 
 /// <summary>Sample data shaped like tenant eg-ttm.</summary>
 internal static class Samples
@@ -155,7 +155,7 @@ internal sealed class TestEnvironment(string contentRoot) : IHostEnvironment
 {
     public string EnvironmentName { get; set; } = "Testing";
 
-    public string ApplicationName { get; set; } = "EgDashboard.Web.Tests";
+    public string ApplicationName { get; set; } = "EgTtm.Tests";
 
     public string ContentRootPath { get; set; } = contentRoot;
 
@@ -167,14 +167,14 @@ internal sealed class TempCache : IDisposable
 {
     public TempCache()
     {
-        Root = Path.Combine(Path.GetTempPath(), "eg-dashboard-tests", Guid.NewGuid().ToString("N"));
+        Root = Path.Combine(Path.GetTempPath(), "eg-ttm-data-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Root);
     }
 
     public string Root { get; }
 
-    public SqliteDayCache Create(TimeProvider time, DashboardDataOptions? options = null) =>
-        new(Options.Create(options ?? new DashboardDataOptions()), new TestEnvironment(Root), time, NullLogger<SqliteDayCache>.Instance);
+    public SqliteDayCache Create(TimeProvider time, DataOptions? options = null) =>
+        new(Options.Create(options ?? new DataOptions()), new TestEnvironment(Root), time, NullLogger<SqliteDayCache>.Instance);
 
     public void Dispose()
     {
@@ -196,22 +196,22 @@ internal sealed class ServiceHarness : IDisposable
     private readonly TempCache _temp = new();
     private readonly System.Diagnostics.Metrics.IMeterFactory _meters;
 
-    public ServiceHarness(DashboardDataOptions? options = null, DateTimeOffset? now = null)
+    public ServiceHarness(DataOptions? options = null, DateTimeOffset? now = null)
     {
         Clock = new FakeTimeProvider(now ?? Samples.Now);
-        Options = options ?? new DashboardDataOptions();
+        Options = options ?? new DataOptions();
         Cache = _temp.Create(Clock, Options);
         _meters = new TestMeterFactory();
-        Metrics = new DashboardMetrics(_meters);
-        Hits = new MetricCollector<long>(_meters, DashboardMetrics.MeterName, "eg_dashboard.cache.hits");
-        Calls = new MetricCollector<long>(_meters, DashboardMetrics.MeterName, "eg_dashboard.octomesh.calls");
+        Metrics = new DataCacheMetrics(_meters);
+        Hits = new MetricCollector<long>(_meters, DataCacheMetrics.MeterName, "eg_ttm.data_cache.cache.hits");
+        Calls = new MetricCollector<long>(_meters, DataCacheMetrics.MeterName, "eg_ttm.data_cache.octomesh.calls");
     }
 
     public FakeTimeProvider Clock { get; }
 
     public FakeEnergyDataSource Source { get; } = new();
 
-    public DashboardDataOptions Options { get; }
+    public DataOptions Options { get; }
 
     public SqliteDayCache Cache { get; private set; }
 
@@ -219,7 +219,7 @@ internal sealed class ServiceHarness : IDisposable
 
     public OctoMeshStatus Status { get; } = new();
 
-    public DashboardMetrics Metrics { get; }
+    public DataCacheMetrics Metrics { get; }
 
     public MetricCollector<long> Hits { get; }
 

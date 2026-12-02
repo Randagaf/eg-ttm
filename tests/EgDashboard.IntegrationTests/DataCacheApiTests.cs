@@ -16,8 +16,8 @@ namespace EgDashboard.IntegrationTests;
 /// </summary>
 public sealed class DataCacheApiTests : IDisposable
 {
-    private const string DashboardKey = "dashboard-key-0123456789abcdef";
-    private const string TraderKey = "trader-key-0123456789abcdefgh";
+    private const string DashboardKey = DataCacheFactory.DashboardKey;
+    private const string TraderKey = DataCacheFactory.TraderKey;
 
     private readonly ApiFactory _app = new();
 
@@ -82,7 +82,7 @@ public sealed class DataCacheApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, traderQuality.StatusCode);
         var error = await trader.Content.ReadFromJsonAsync<ApiErrorDto>(Ct);
         Assert.Equal((DataCacheApi.Errors.Forbidden, "trader-req-1"), (error!.Code, error.RequestId));
-        var log = Assert.Single(_app.Logs.GetSnapshot(), r => r.Category == "EgDashboard.Web.Api.Access" && r.Message.Contains("trader-req-1", StringComparison.Ordinal));
+        var log = Assert.Single(_app.Logs.GetSnapshot(), r => r.Category == "EgTtm.DataCache.Access" && r.Message.Contains("trader-req-1", StringComparison.Ordinal));
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("caller trader", log.Message, StringComparison.Ordinal);
         Assert.Contains("/api/v1/metering-points", log.Message, StringComparison.Ordinal);
@@ -97,7 +97,7 @@ public sealed class DataCacheApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(DataCacheApi.Errors.Unauthorized, (await response.Content.ReadFromJsonAsync<ApiErrorDto>(Ct))!.Code);
-        Assert.Contains(_app.Logs.GetSnapshot(), r => r.Category == "EgDashboard.Web.Api.Access" && r.Message.Contains("401", StringComparison.Ordinal));
+        Assert.Contains(_app.Logs.GetSnapshot(), r => r.Category == "EgTtm.DataCache.Access" && r.Message.Contains("401", StringComparison.Ordinal));
         Assert.All(_app.Logs.GetSnapshot(), r => Assert.DoesNotContain("not-a-known-key", r.Message, StringComparison.Ordinal));
         Assert.Equal(0, _app.OctoMesh.Requests("DaySums"));
     }
@@ -166,20 +166,6 @@ public sealed class DataCacheApiTests : IDisposable
     }
 }
 
-/// <summary>With the OIDC login on, the internal API still uses its keys and never redirects to a login.</summary>
-public sealed class DataCacheApiWithLoginTests(LoginEnabledFactory factory) : IClassFixture<LoginEnabledFactory>
-{
-    [Fact]
-    public async Task The_api_is_not_behind_the_user_login()
-    {
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-
-        var response = await client.GetAsync($"{DataCacheApi.DailyBalances}?from=2026-11-02&to=2026-11-02", TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode); // its own 401, not a redirect to OctoMesh Identity
-    }
-}
-
 public sealed class InternalApiOptionsTests
 {
     [Theory]
@@ -187,7 +173,7 @@ public sealed class InternalApiOptionsTests
     [InlineData("billing", "a-key-that-is-long-enough-123")]  // unknown caller
     public void Weak_or_unknown_caller_configuration_stops_the_start(string caller, string key)
     {
-        using var app = new DashboardFactory().WithWebHostBuilder(b =>
+        using var app = new DataCacheFactory().WithWebHostBuilder(b =>
             b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { [$"InternalApi:Callers:{caller}"] = key })));
 
         Assert.ThrowsAny<Exception>(() => app.CreateClient());

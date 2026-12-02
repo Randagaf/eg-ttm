@@ -1,7 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using Bunit;
-using EgDashboard.OctoMesh;
+using EgDashboard.Web.Data;
+using EgTtm.DataCache.Testing;
 using EgDashboard.Web.Components.Pages;
 using EgDashboard.Web.Trading;
 using EgTtm.Trader.Contracts;
@@ -44,10 +45,7 @@ public sealed class TradingPageTests : BunitContext
 
     public TradingPageTests()
     {
-        Services.AddSingleton(_h.Service());
-        Services.AddSingleton(_h.Status);
-        Services.AddSingleton(Options.Create(new OctoMeshOptions { Tenant = "eg-ttm", ClientId = "eg-ttm-api", ClientSecret = "never-shown" }));
-        Services.AddSingleton(Options.Create(_h.Options));
+        Services.AddSingleton<IDashboardData>(new LocalDashboardData(_h, _h.Service()));
         Services.AddSingleton<ITraderClient>(_trader);
     }
 

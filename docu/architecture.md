@@ -58,20 +58,15 @@ flowchart LR
 
 | Service | Project | Owns | Does | Does not |
 |---|---|---|---|---|
-| **Data cache** | `src/EgTtm.DataCache` (today still inside `EgDashboard.Web`) | SQLite cache of frozen days; later billing data | the **only** reader of OctoMesh; daily balances, day profiles, data quality, per-meter values; own meters and readings via the adapter (lab 4b); the role-protected daily-totals interface for AIT (M2); member billing (M3/M4, needs per-member data, so it stays here) | send anything to trading; hand per-meter data to anyone but the dashboard |
+| **Data cache** | `src/EgTtm.DataCache` | SQLite cache of frozen days; later billing data | the **only** reader of OctoMesh; daily balances, day profiles, data quality, per-meter values; own meters and readings via the adapter (lab 4b); the role-protected daily-totals interface for AIT (M2); member billing (M3/M4, needs per-member data, so it stays here) | send anything to trading; hand per-meter data to anyone but the dashboard |
 | **Trader** | `src/EgTtm.Trader` | SQLite: positions per delivery day, idempotency keys, forecasts used, market status, allocations, trades, error log | fetches community totals from the data cache, the forecast (AIT, simulated until the contract exists), computes `E_net`, submits **at most one position per delivery day**, changes it before `closesAt`, collects the result after settlement | read OctoMesh; see per-meter data |
-| **Dashboard** | `src/EgTtm.TradingPlatform` | typed client for all authenticated `ENERGY_COMMUNITY` operations of trade contract draft 0.3.1 (`/me`, own profile, markets, positions, allocations, trades); `X-API-Key`, `X-Request-Id`, caller-supplied `Idempotency-Key`, decimal JSON, structured errors (`TradingPlatformException` with code, request ID, `Retry-After`), no automatic retries; `AddTradingPlatform` binds and validates section `TradingPlatform` (off by default) |
-| `src/EgTtm.DataCache.Contracts` | routes, caller names and JSON shapes of the data cache API v1, shared by the API and its callers |
-| `src/EgTtm.Trader` | the trader service (built, runs locally; Kubernetes in step 12): `TraderService` (daily flow, error behaviour below), `PositionPlanner` (E_net, offer/demand/zero, which action on the platform), `SimulatedForecastSource` (actuals of d − 7 via the data cache API), `TraderStore` (SQLite: state per delivery day as JSON + append-only history), `TraderScheduler` (interval, planning from `RunAtLocalTime`), API with per-caller keys |
-| `src/EgTtm.Trader.Contracts` | routes, callers, status values and JSON shapes of the trader API v1 |
-| `tools/TradingPlatformSimulator` | local trading platform with the whole contract, in memory (`Platform`: state and every operation behind one gate in the contract's check order; `Settlement`: reference rule of group 1 as a pure function; markets seeded at start); for development and the trader's tests, not deployed publicly ([operations.md](operations.md#local-trading-platform-simulator)) |
-| `src/EgDashboard.Web` | nothing persistent (Data Protection keys only) | web UI with OIDC login: community data from the data cache, position and trade result from the trader | call OctoMesh, AIT or the trading platform |
+| **Dashboard** | `src/EgDashboard.Web` | nothing persistent (Data Protection keys only) | web UI with OIDC login: community data from the data cache, position and trade result from the trader | call OctoMesh, AIT or the trading platform |
 
 Why three: the trader handles only aggregates, so per-meter (personal) data never reaches the process that talks to other organisations; a crash or bug in the trader cannot take the dashboard down; each service has its own Kubernetes resources and secrets (the trading API key is only in the trader pod, the OctoMesh secret only in the data cache pod). The price: two internal APIs with authentication, three images and deployments.
 
 ### Internal APIs (version 1)
 
-All under `/api/v1`, JSON, `X-Request-Id` passed through and logged. **Data cache API: built** (in today's web app, `Api/DataCacheApiEndpoints.cs`; contract in [data-contract.md § 5](data-contract.md#5-internal-api-of-the-data-cache-v1)); **trader API: built** ([§ 6](data-contract.md#6-internal-api-of-the-trader-v1)). Authentication: header `X-Api-Key`, **one key per calling service** (Kubernetes Secret), mapped to a caller name; allowed callers per endpoint. A missing or unknown key gives `401`, a known caller on an endpoint it may not use gives `403`; both are logged with request ID, caller, endpoint and remote address (mandatory security test, [requirements.md](requirements.md) R-SE-1). Error body as in the trade contract: `{ code, message, requestId }`. Reason for keys instead of OctoMesh tokens: no per-service OIDC clients yet ([decisions.md](decisions.md) #25).
+All under `/api/v1`, JSON, `X-Request-Id` passed through and logged. **Data cache API: built** (`src/EgTtm.DataCache/Api/DataCacheApiEndpoints.cs`; contract in [data-contract.md § 5](data-contract.md#5-internal-api-of-the-data-cache-v1)); **trader API: built** ([§ 6](data-contract.md#6-internal-api-of-the-trader-v1)). Authentication: header `X-Api-Key`, **one key per calling service** (Kubernetes Secret), mapped to a caller name; allowed callers per endpoint. A missing or unknown key gives `401`, a known caller on an endpoint it may not use gives `403`; both are logged with request ID, caller, endpoint and remote address (mandatory security test, [requirements.md](requirements.md) R-SE-1). Error body as in the trade contract: `{ code, message, requestId }`. Reason for keys instead of OctoMesh tokens: no per-service OIDC clients yet ([decisions.md](decisions.md) #25).
 
 | Service | Endpoint | Allowed callers | Content |
 |---|---|---|---|
@@ -79,6 +74,7 @@ All under `/api/v1`, JSON, `X-Request-Id` passed through and logged. **Data cach
 | Data cache | `GET /api/v1/community/day-profile?date=` | dashboard, trader | community totals per 15-minute slot |
 | Data cache | `GET /api/v1/community/quality?from=&to=` | dashboard | quality per day (L1/L2/L3, gaps) |
 | Data cache | `GET /api/v1/metering-points`, `GET /api/v1/metering-points/{id}/values?date=` | **dashboard only** | master data and per-meter values (personal data) |
+| Data cache | `GET /api/v1/status`, `POST /api/v1/cache/clear` | **dashboard only** | the data cache's state for the status page (OctoMesh last success/failure, settings without the secret, cache statistics, calendar); clear the day cache |
 | Data cache | daily totals for AIT (M2) | AIT (OctoMesh token with role, planned) | community totals only; contract with AIT open ([data-contract.md](data-contract.md#2-analytics-interface-eg--ait)) |
 | Trader | `GET /api/v1/positions?from=&to=`, `GET /api/v1/positions/{deliveryDate}` | dashboard | position per delivery day: forecast (source, version), `E_net`, type, kWh, status, platform IDs, allocation, trades, price, rejection/error reason, timestamps |
 | Trader | `POST /api/v1/runs` (`deliveryDate` optional) | operator | run the daily job now (demo, recovery) |
@@ -130,30 +126,37 @@ sequenceDiagram
 | market `FAILED` | status and `failureReason` stored; the trader keeps polling (the platform admin retries) |
 | data cache down | no position for now, error status; the next run retries |
 
-### Migration path from today's single app
+### Migration path from the single app
 
 Each step keeps the system working ([roadmap.md](roadmap.md)):
 
-1. Trading client becomes a library (`src/EgTtm.TradingPlatform`).
-2. The data cache API is added to today's web app, which already contains the data cache logic.
-3. The trader is built as its own service against that API and the local trading simulator.
-4. The dashboard gets the page "Trading" (reads the trader).
-5. The data cache moves into its own service; the dashboard then reads only through the API.
-6. Kubernetes manifests for all three services.
+1. Trading client becomes a library (`src/EgTtm.TradingPlatform`). **Done.**
+2. The data cache API is added to the web app, which then contained the data cache logic. **Done.**
+3. The trader is built as its own service against that API and the local trading simulator. **Done.**
+4. The dashboard gets the page "Trading" (reads the trader). **Done.**
+5. The data cache moves into its own service; the dashboard then reads only through the API. **Done** (02.12.2026, [decisions.md](decisions.md) #34).
+6. Kubernetes manifests for all three services. Data cache and dashboard **done**; the trader is open (roadmap WP-17).
 
 ## Offline dashboard (built, first building block)
 
-A standalone, read-only dashboard that reads our tenant `eg-ttm` via OctoMesh GraphQL and visualises master data, daily balances, key figures and data quality. Not connected to AIT or the trading platforms; runs locally only (no login yet). Plan: [offline-dashboard-plan.md](offline-dashboard-plan.md); operations: [operations.md](operations.md); tests: [testing.md](testing.md). Diagram: [README](../README.md#application-diagrams).
+The first building block was a standalone, read-only dashboard that read our tenant `eg-ttm` via OctoMesh GraphQL and visualised master data, daily balances, key figures and data quality (plan: [offline-dashboard-plan.md](offline-dashboard-plan.md)). Since step 5 of the migration path it is two services: the **data cache** reads OctoMesh and serves the API v1, the **dashboard** is the web UI on top of it. Neither is connected to AIT or a real trading platform yet; the dashboard has no active login, so it is reached with port-forward only. Operations: [operations.md](operations.md); tests: [testing.md](testing.md). Diagram: [README](../README.md#application-diagrams).
 
 ## What exists today
 
-Solution `EG-TTM.slnx` (.NET 11). The RabbitMQ library `EnergyManagementGeneral`, copied from an earlier project, was removed: the dashboard reads OctoMesh directly and needs no message broker.
+Solution `EG-TTM.slnx` (.NET 11). The RabbitMQ library `EnergyManagementGeneral`, copied from an earlier project, was removed: the data cache reads OctoMesh directly and needs no message broker.
 
 | Project | State |
 |---|---|
 | `src/EgDashboard.Core` | domain model and analysis, done (see below) |
 | `src/EgDashboard.OctoMesh` | token client (`client_credentials`, cached, one request at a time) and read-only GraphQL client (errors despite HTTP 200, one retry with a new token on 401, `mutation`/`subscription` refused); token endpoint 5xx counts as an outage, and after a failed token request no new attempt for `TokenFailureCooldown`; `AddOctoMesh` binds the `OctoMesh` section and validates it at start-up. `OctoMeshEnergyDataSource` implements `IEnergyDataSource` with the queries in `Queries.cs` (master data, daily sums, day profile, quality counts, values of one metering point), paging with a guard against cursors that do not advance |
-| `src/EgDashboard.Web` | Blazor Server dashboard (pages below); OctoMesh client registered (no start without client secret); read-through layer in `Data/` (see below); trader API client in `Trading/` (page "Trading"); stdout logging, `/healthz`, `/readyz`, `/health`, `/metrics` in `Hosting/` ([operations.md](operations.md)) |
+| `src/EgTtm.DataCache` | the data cache service: OctoMesh client registered (no start without client secret); read-through layer in `Data/` (see below); the API v1 in `Api/`; health checks `cache` (readiness) and `octomesh` |
+| `src/EgDashboard.Web` | Blazor Server dashboard (pages below), no OctoMesh client: data from the data cache API (`Data/DashboardData.cs`: `IDashboardData`, `DataCacheClient`), trader API client in `Trading/` (page "Trading"); login and health check `data-cache` in `Hosting/` |
+| `src/EgTtm.Hosting` | hosting shared by all services: stdout logging, OpenTelemetry (`AddServiceTelemetry`), `/healthz`, `/readyz`, `/health`, `/metrics` (`MapOperationsEndpoints`), start that ends with one critical log line on invalid configuration (`RunServiceAsync`) ([operations.md](operations.md)) |
+| `src/EgTtm.TradingPlatform` | typed client for all authenticated `ENERGY_COMMUNITY` operations of trade contract draft 0.3.1 (`/me`, own profile, markets, positions, allocations, trades); `X-API-Key`, `X-Request-Id`, caller-supplied `Idempotency-Key`, decimal JSON, structured errors (`TradingPlatformException` with code, request ID, `Retry-After`), no automatic retries; `AddTradingPlatform` binds and validates section `TradingPlatform` (off by default) |
+| `src/EgTtm.DataCache.Contracts` | routes, caller names and JSON shapes of the data cache API v1, shared by the API and its callers |
+| `src/EgTtm.Trader.Contracts` | routes, callers, status values and JSON shapes of the trader API v1 |
+| `tools/TradingPlatformSimulator` | local trading platform with the whole contract, in memory (`Platform`: state and every operation behind one gate in the contract's check order; `Settlement`: reference rule of group 1 as a pure function; markets seeded at start); for development and the trader's tests, not deployed publicly ([operations.md](operations.md#local-trading-platform-simulator)) |
+| `src/EgTtm.Trader` | the trader service (built, runs locally; Kubernetes next, roadmap WP-17): `TraderService` (daily flow, error behaviour above), `PositionPlanner` (E_net, offer/demand/zero, which action on the platform), `SimulatedForecastSource` (actuals of d − 7 via the data cache API), `TraderStore` (SQLite: state per delivery day as JSON + append-only history), `TraderScheduler` (interval, planning from `RunAtLocalTime`), API with per-caller keys |
 
 ### Domain model (`EgDashboard.Core`)
 
@@ -171,7 +174,7 @@ Solution `EG-TTM.slnx` (.NET 11). The RabbitMQ library `EnergyManagementGeneral`
 
 ### Dashboard pages (`EgDashboard.Web/Components`)
 
-All pages are interactive on the server (Blazor Server, prerendered), read only through `EnergyDataService`, show where their data came from and show OctoMesh errors as a readable banner with a hint (no stack trace).
+All pages are interactive on the server (Blazor Server, prerendered), read only through `IDashboardData` (the data cache API), show where their data came from (`Live`, `Memory`, `Cache`, as the data cache reports it) and show errors of the data cache or of OctoMesh behind it as a readable banner with a hint (no stack trace).
 
 | Page | Route | Shows |
 |---|---|---|
@@ -181,42 +184,44 @@ All pages are interactive on the server (Blazor Server, prerendered), read only 
 | Metering point | `/metering-points/{rtId}?date=` | master data, 15-minute chart per register, value counts per quality, gaps with times |
 | Data quality | `/quality?from=&to=` (default: last 14 frozen days) | per day: status (complete / estimated / gaps / no data, icon + label), expected/received/missing, L1/L2/L3, registers with gaps, allocation check per frozen day (consistent / Δ kWh, linked to the day page); tile with the number of inconsistent days |
 | Trading | `/trading?from=&to=` (default: 13 days up to the next delivery day) | per delivery day from the trader API: status (icon + label), forecast with its source (banner while it is `SIMULATED`), E_net, offer/demand, platform and market status with close time, allocation, trades with price and amount, rejection reason, last error with request ID, history; tiles: next delivery day, settled days, kWh and EUR sold/bought, days needing attention. Without `TraderApi:BaseUrl` it says that no trader is connected |
-| Status | `/status` | OctoMesh state (last success/failure), settings without the secret, cache statistics, clear cache (with confirmation) |
+| Status | `/status` | the data cache's state from `GET /api/v1/status`: OctoMesh (last success/failure), its settings without the secret, cache statistics; clear cache (`POST /api/v1/cache/clear`, with confirmation) |
 
 Charts (`Components/Charts/LineChart.razor`) are server-rendered SVG without a JS library: 2px lines with gaps for missing values, legend plus direct end labels when they don't collide, crosshair and one tooltip for every series on hover or keyboard focus, and a table view with every value. Colors: categorical slots 1-3 (blue, orange, aqua), fixed per meaning, checked with the dataviz palette validator in light and dark mode; text never uses series colors; status uses icon + label.
 
-### Read-through layer (`EgDashboard.Web/Data`)
+### Read-through layer (`EgTtm.DataCache/Data`)
 
 | Type | Role |
 |---|---|
-| `EnergyDataService` | the only entry point for pages; every result says where it came from (`Live`, `Memory`, `Cache`). Date ranges: one query per day, at most `MaxParallelQueries` at a time; a failed day becomes an error entry, the other days still load |
-| `SqliteDayCache` | SQLite file (`Data:CachePath`, default `cache/eg-dashboard-cache.db` under the content root); one row per kind and day with the value as JSON and a schema version |
+| `EnergyDataService` | the only entry point for the API endpoints; every result says where it came from (`Live`, `Memory`, `Cache`). Date ranges: one query per day, at most `MaxParallelQueries` at a time; a failed day becomes an error entry, the other days still load |
+| `SqliteDayCache` | SQLite file (`Data:CachePath`, default `cache/eg-ttm-data-cache.db` under the content root, `/data/eg-ttm-data-cache.db` in containers); one row per kind and day with the value as JSON and a schema version |
 | `ShortTermCache` | in-memory, `Data:ShortCacheDuration` (60 s) for open days, `Data:MasterDataCacheDuration` (5 min) for metering points; concurrent requests share one fetch |
-| `OctoMeshStatus`, `DashboardMetrics` | last success/failure of OctoMesh calls; counters `eg_dashboard.cache.hits`, `eg_dashboard.cache.misses`, `eg_dashboard.octomesh.calls` (meter `EgDashboard`) |
+| `OctoMeshStatus`, `DataCacheMetrics` | last success/failure of OctoMesh calls; counters `eg_ttm.data_cache.cache.hits`, `eg_ttm.data_cache.cache.misses`, `eg_ttm.data_cache.octomesh.calls` (meter `EgTtm.DataCache`) |
 
-**What is cached in SQLite:** a day only once it is frozen (from d+1 at `Data:CutOff`, default 06:00 Vienna) **and** complete: daily balance, day profile and quality counts need the D+1 allocation registers, the values of one metering point must have no gaps. Everything else is read live. The cache can be cleared (status page, `EnergyDataService.ClearCacheAsync`); this is needed after a simulation reset. With `Data:CacheEnabled=false` nothing is stored.
+**What is cached in SQLite:** a day only once it is frozen (from d+1 at `Data:CutOff`, default 06:00 Vienna) **and** complete: daily balance, day profile and quality counts need the D+1 allocation registers, the values of one metering point must have no gaps. Everything else is read live. The cache can be cleared (dashboard status page → `POST /api/v1/cache/clear` → `EnergyDataService.ClearCacheAsync`); this is needed after a simulation reset. With `Data:CacheEnabled=false` nothing is stored.
 
-The app's date logic uses its own clock registration (keyed `TimeProvider` `dashboard-clock`), which tests replace; HTTP retries and timeouts use the global `TimeProvider`.
+The date logic uses its own clock registrations (keyed `TimeProvider` `data-cache-clock` in the data cache, `dashboard-clock` for the dashboard's calendar), which tests replace; HTTP retries and timeouts use the global `TimeProvider`.
 
-### Hosting and container (`EgDashboard.Web/Hosting`, `Dockerfile`)
+**The dashboard's side** (`EgDashboard.Web/Data/DashboardData.cs`): `DataCacheClient` calls the API with the key of caller `dashboard` and an `X-Request-Id`, and maps the JSON back to the `EgDashboard.Core` types, so the pages work with the same domain model as before the split. Errors become a `DataUnavailableException` with a kind for the banner: not reachable / timeout (`DataCacheUnreachable`), 401/403 (`DataCacheRefused`), 502 with the `upstreamKind` of the OctoMesh error (`OctoMeshUnreachable`, `…Authentication`, `…Authorization`, `…Query`). The outcome of the last call shows in `/health` (`data-cache`), never in readiness.
 
-- **Start-up:** options are validated at start; a missing client secret ends the app with one critical log line and exit code 1. The effective configuration (without the secret) is logged once the host has started.
+### Hosting and containers (`EgTtm.Hosting`, `EgDashboard.Web/Hosting`, Dockerfiles)
+
+- **Start-up:** options are validated at start; a missing client secret (data cache) or data cache key (dashboard) ends the service with one critical log line and exit code 1. The effective configuration (without secrets and keys) is logged once the host has started.
 - **Login** (`Hosting/DashboardAuthentication.cs`): cookie + OpenID Connect (code flow with PKCE) against OctoMesh Identity, `acr_values=tenant:eg-ttm`, fallback policy "authenticated user" with only `/healthz` and `/readyz` anonymous, `X-Forwarded-Proto` from the Ingress, `POST /logout`. Off by default (`Authentication:Enabled`); the schemes are only registered when it is on. Data Protection keys go to `DataProtection:KeysPath` (on the PVC in Kubernetes).
-- **Logs** only to stdout (JSON lines; simple lines in Development). **Endpoints:** `/healthz`, `/readyz` (cache only, not OctoMesh), `/health`, `/metrics` (OpenTelemetry, OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set). Details: [operations.md](operations.md).
-- **Image:** multi-stage build; runtime `aspnet:11.0-resolute-chiseled-extra` (no shell, ICU + tzdata), non-root UID 1654, port 8080, cache volume `/data`, works with a read-only root filesystem. The publish step restores again after copying the sources, otherwise the package with `blazor.web.js` is missing and the pages are not interactive.
+- **Logs** only to stdout (JSON lines; simple lines in Development). **Endpoints:** `/healthz`, `/readyz` (data cache: cache only, not OctoMesh; dashboard: no checks, so a data cache outage never takes it out), `/health`, `/metrics` (OpenTelemetry, OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set); the same code in every service (`EgTtm.Hosting`). Details: [operations.md](operations.md).
+- **Images** (`src/EgTtm.DataCache/Dockerfile`, `src/EgDashboard.Web/Dockerfile`): multi-stage build; runtime `aspnet:11.0-resolute-chiseled-extra` (no shell, ICU + tzdata), non-root UID 1654, port 8080, volume `/data` (data cache: day cache; dashboard: Data Protection keys), works with a read-only root filesystem. The dashboard's publish step restores again after copying the sources, otherwise the package with `blazor.web.js` is missing and the pages are not interactive.
 
 ## Deployment (planned)
 
-Container image deployed to our team namespace on the cluster `cloud-lab` (presumably `grp-eg-ttm`, to be confirmed). Lab rules are collected in [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab). The manifests in `deploy/` (base + overlays `kind` and `cloud-lab`) follow the points below except the Ingress and dash0; steps: [operations.md](operations.md#deploy-to-cloud-lab). For the dashboard this means:
+Container image deployed to our team namespace on the cluster `cloud-lab` (presumably `grp-eg-ttm`, to be confirmed). Lab rules are collected in [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab). The manifests in `deploy/` (base + overlays `kind` and `cloud-lab`) deploy the data cache and the dashboard and follow the points below except the Ingress and dash0; the trader follows (roadmap WP-17). Steps: [operations.md](operations.md#deploy-to-cloud-lab). This means:
 
-- **Access now:** Service of type `ClusterIP` without Ingress, reached with `kubectl port-forward` ([decisions.md](decisions.md) #26). The OIDC login is prepared but switched off until the infra team provides an OIDC client; only then the dashboard gets an Ingress.
+- **Access now:** Services of type `ClusterIP` without Ingress; the dashboard is reached with `kubectl port-forward` ([decisions.md](decisions.md) #26). The data cache never gets an Ingress: only the dashboard and the trader call it, each with its own key. The OIDC login is prepared but switched off until the infra team provides an OIDC client; only then the dashboard gets an Ingress.
 - **Only with a login.** An Ingress is reachable from the internet, and the dashboard shows personal data (15-minute values per metering point).
 - Ingress host following the scheme `<gruppe>-<dienst>.machasing.com`, e.g. `eg-ttm-dashboard.machasing.com`; HTTPS comes from the wildcard certificate (no `tls:` block).
-- **One replica**, deployment strategy `Recreate`: the SQLite cache lives on a `local-path` PVC (ReadWriteOnce, one node). A 1 GiB PVC mounted at `/data` is plenty.
-- `resources.requests`/`limits` set (namespace quota: 4 CPU, 8 GiB RAM, 20 GiB storage, 30 pods); start with requests 100m/256Mi, limits 500m/512Mi.
+- **One replica** per service, deployment strategy `Recreate`: the SQLite cache (data cache) and the Data Protection keys (dashboard) live on `local-path` PVCs (ReadWriteOnce, one node). A 1 GiB PVC mounted at `/data` each is plenty.
+- `resources.requests`/`limits` set (namespace quota: 4 CPU, 8 GiB RAM, 20 GiB storage, 30 pods); each service starts with requests 100m/256Mi, limits 500m/512Mi.
 - `securityContext`: `runAsNonRoot`, UID 1654, `readOnlyRootFilesystem: true` with an `emptyDir` for `/tmp`; no privileges (namespace enforces PodSecurity `baseline`).
 - Probes: liveness `/healthz`, readiness `/readyz`.
-- Configuration via a ConfigMap (`OctoMesh__*`, `Data__*`), the client secret via a Kubernetes Secret (`OctoMesh__ClientSecret`), created by hand with `kubectl create secret`, never as a file in the repo.
+- Configuration via one ConfigMap per service (data cache: `OctoMesh__*`, `Data__*`; dashboard: `DataCache__*`, `DataProtection__KeysPath`), secrets via one Kubernetes Secret per service, created by hand with `kubectl create secret`, never as a file in the repo: `eg-ttm-data-cache` (`OctoMesh__ClientSecret`, `InternalApi__Callers__*`), `eg-ttm-dashboard` (`DataCache__ApiKey`). The OctoMesh secret is only in the data cache pod.
 - ASP.NET Core Data Protection keys (login cookie, Blazor circuits, antiforgery) are stored on the PVC (`DataProtection__KeysPath=/data/keys`), so a pod restart does not log users out; they are not encrypted at rest (the container warns about it), which is accepted like the cache itself ([security.md](security.md#threat-model-stride) T14).
 - Logs and metrics go to dash0 via the infra team's setup (stdout and OTLP).
 - External endpoints (AIT, trading platform, adapter) are configurable, secrets come from Kubernetes Secrets.

@@ -1,10 +1,10 @@
 # SQLite cache of frozen days. No storageClassName: uses the default class
 # ("standard" in kind, "local-path" in the lab cluster; both keep the data on one node).
-# Deleting the PVC deletes the cache; the app fills it again from OctoMesh.
+# Deleting the PVC deletes the cache; the data cache fills it again from OctoMesh.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: eg-ttm-dashboard-data
+  name: eg-ttm-data-cache-data
 spec:
   accessModes:
     - ReadWriteOnce

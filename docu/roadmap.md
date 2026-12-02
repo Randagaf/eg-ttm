@@ -10,6 +10,7 @@ Planning of the next steps as of 02.12.2026, task 4 from the lab of 27.11. Deriv
 | trading client for contract draft 0.3.1 (tested against a fake) | **M2** role-protected daily-totals interface for AIT incl. client and contract (R-FC-1, T25) |
 | application design (three services), DFD + STRIDE threat model, requirements matrix | |
 | cloud-lab overlay (port-forward), OIDC login prepared | |
+| data cache as its own service (WP-16); data cache + dashboard deployable together (kind rehearsed) | |
 
 ## Work packages
 
@@ -40,8 +41,8 @@ Status: **next** (until the lab of ~04.12.), **planned**, **blocked** (dependenc
 
 | ID | Work package | Requirements | Depends on | Acceptance | Status | Who |
 |---|---|---|---|---|---|---|
-| WP-16 | Data cache as its own service; dashboard reads only through the API | decision #24 | WP-06 | dashboard has no OctoMesh secret anymore | planned | |
-| WP-17 | Kubernetes manifests for three services (limits, probes, PVCs, one Secret per service) | R-TE-3, R-IN-4 | WP-07, WP-16 | all three Ready in cloud-lab within the quota | planned | |
+| WP-16 | Data cache as its own service; dashboard reads only through the API | decision #24 | WP-06 | dashboard has no OctoMesh secret anymore | done (02.12., decision #34) | |
+| WP-17 | Kubernetes manifests for three services (limits, probes, PVCs, one Secret per service) | R-TE-3, R-IN-4 | WP-07, WP-16 | all three Ready in cloud-lab within the quota | partial: data cache + dashboard (one Secret each, kind rehearsed); trader open | |
 | WP-18 | Switch on the OIDC login + Ingress | R-IN-1, R-IN-6 | OIDC client from the infra team | checks in operations.md "Switch on the login" | blocked (OIDC client) | |
 | WP-19 | Service-to-service tokens from OctoMesh Identity instead of API keys | R-IN-2, decision #25 | per-service clients from the infra team | internal APIs accept only tokens of our tenant and role | blocked | |
 | WP-20 | Market trades in member billing (revenue to producers, cost to consumers; rule documented) | C08 M4 | WP-12, WP-13 | billing with market values | planned | |

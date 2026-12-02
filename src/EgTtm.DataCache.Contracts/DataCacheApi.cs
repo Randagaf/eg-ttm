@@ -28,6 +28,12 @@ public static class DataCacheApi
     /// <summary>GET {rtId}/values?date= → <see cref="MeteringPointDayDto"/> (personal data).</summary>
     public const string MeteringPointValues = BasePath + "/metering-points/{rtId}/values";
 
+    /// <summary>GET → <see cref="DataCacheStatusDto"/>: OctoMesh connection, settings (never the secret), cache (dashboard only).</summary>
+    public const string Status = BasePath + "/status";
+
+    /// <summary>POST → <see cref="CacheClearedDto"/>: removes all cached days, e.g. after a simulation reset (dashboard only).</summary>
+    public const string ClearCache = BasePath + "/cache/clear";
+
     /// <summary>Names of the calling services; each has its own key.</summary>
     public static class Callers
     {
@@ -46,7 +52,8 @@ public static class DataCacheApi
     }
 }
 
-public sealed record ApiErrorDto(string Code, string Message, string RequestId);
+/// <summary>Error answer. <see cref="UpstreamKind"/> names the kind of OctoMesh failure for <c>UPSTREAM_ERROR</c> (e.g. Unreachable, Authentication).</summary>
+public sealed record ApiErrorDto(string Code, string Message, string RequestId, string? UpstreamKind = null);
 
 /// <summary>Where a value came from: the OctoMesh platform now (Live), the in-memory cache or the day cache on disk.</summary>
 public sealed record SourceDto(string Origin, DateTimeOffset RetrievedAt);
@@ -108,3 +115,23 @@ public sealed record GapDto(DateTimeOffset StartUtc, DateTimeOffset EndUtc, int 
 public sealed record RegisterSeriesDto(string ObisCode, decimal TotalKwh, IReadOnlyList<MeterValueDto> Values, IReadOnlyList<GapDto> Gaps);
 
 public sealed record MeteringPointDayDto(MeteringPointDto Point, DateOnly Day, int Slots, SourceDto Source, IReadOnlyList<RegisterSeriesDto> Registers);
+
+public sealed record OctoMeshCallDto(DateTimeOffset At, string Operation, string? ErrorKind, string? Message);
+
+public sealed record CacheStatisticsDto(bool Enabled, string Path, int Entries, long PayloadBytes, DateTimeOffset? Oldest, DateTimeOffset? Newest);
+
+/// <summary>State of the data cache for the dashboard's status page. Never contains the client secret.</summary>
+public sealed record DataCacheStatusDto(
+    bool? OctoMeshReachable,
+    OctoMeshCallDto? LastSuccess,
+    OctoMeshCallDto? LastFailure,
+    string Tenant,
+    string ClientId,
+    string GraphQlUrl,
+    string TokenUrl,
+    CacheStatisticsDto Cache,
+    string CutOff,
+    string TimeZone,
+    DateOnly LatestFrozenDay);
+
+public sealed record CacheClearedDto(int Removed);

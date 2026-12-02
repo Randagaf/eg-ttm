@@ -1,0 +1,13 @@
+# Settings of the data cache without secrets (all keys: docu/operations.md#configuration).
+# Its Secret "eg-ttm-data-cache" (OctoMesh__ClientSecret, InternalApi__Callers__dashboard,
+# InternalApi__Callers__trader) is created by hand: never as a file in the repo.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: eg-ttm-data-cache
+data:
+  OctoMesh__Tenant: eg-ttm
+  OctoMesh__ClientId: eg-ttm-api
+  OctoMesh__TokenUrl: https://connect.machasing.com/connect/token
+  OctoMesh__AssetsUrl: https://assets.machasing.com
+  Data__CachePath: /data/eg-ttm-data-cache.db

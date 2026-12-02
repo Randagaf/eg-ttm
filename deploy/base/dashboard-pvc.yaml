@@ -1,0 +1,13 @@
+# Data Protection keys of the dashboard (login cookie, Blazor circuits). It used to hold the day
+# cache before the data cache became its own service; a PVC cannot shrink, so it keeps its size.
+# No storageClassName: the default class ("standard" in kind, "local-path" in the lab cluster).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: eg-ttm-dashboard-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

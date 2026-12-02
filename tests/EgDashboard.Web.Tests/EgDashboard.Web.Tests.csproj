@@ -2,6 +2,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\EgDashboard.Web\EgDashboard.Web.csproj" />
+    <!-- Page tests read through the data cache's service directly (LocalDashboardData). -->
+    <ProjectReference Include="..\..\src\EgTtm.DataCache\EgTtm.DataCache.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\DataSupport\*.cs" LinkBase="DataSupport" />
   </ItemGroup>
 
   <ItemGroup>
