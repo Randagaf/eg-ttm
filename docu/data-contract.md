@@ -169,3 +169,15 @@ Between our own services ([architecture.md](architecture.md#internal-apis-versio
 | `GET /api/v1/metering-points/{rtId}/values?date=` | **dashboard only** | 15-minute values per register of one metering point, with gaps (personal data); `404 NOT_FOUND` for an unknown rtId |
 
 Errors: `400 VALIDATION_FAILED` (missing or invalid day, range end before start, more than `Data:MaxRangeDays` days), `502 UPSTREAM_ERROR` when OctoMesh fails for a single-value request (ranges report failed days per day in `error`). Changes that break callers need a new version (`/api/v2`).
+
+## 6. Internal API of the trader (v1)
+
+Implemented in `src/EgTtm.Trader` (`TraderHost.cs`), shapes in `src/EgTtm.Trader.Contracts`. Base path `/api/v1`, JSON, header `X-Api-Key` per calling service (`Trader:Callers:dashboard`, `Trader:Callers:operator`, at least 24 characters), 401/403 logged (category `EgTtm.Trader.Access`) without the key, `X-Request-Id` passed through, error body `{ code, message, requestId }`.
+
+| Endpoint | Callers | Answer |
+|---|---|---|
+| `GET /api/v1/positions?from=&to=` | dashboard, operator | delivery days with stored state (at most 366 days) |
+| `GET /api/v1/positions/{deliveryDate}` | dashboard, operator | one `DeliveryDayDto`; `404 NOT_FOUND` when the trader has nothing for the day |
+| `POST /api/v1/runs?deliveryDate=` | **operator only** | plans the day (default: the next delivery day) and fetches the results of all unfinished days → `RunResultDto` |
+
+`DeliveryDayDto`: `status` (`NO_MARKET`, `FORECAST_UNAVAILABLE`, `ZERO_POSITION`, `PENDING_SUBMISSION`, `SUBMITTED`, `TOO_LATE`, `CLOSED`, `SETTLED`, `REJECTED`, `MARKET_FAILED`, `ERROR`) with `statusReason`; `forecast` (source `SIMULATED` until AIT, version, production, consumption, `basedOn`); `netKwh`, `positionType`, `quantityKwh`; `platform` (position ID, idempotency key, platform status, rejection reason); `market` (status, `closesAt`, `closedAt`, `settledAt`, `failureReason`); `settlement` (requested, allocated, not allocated kWh, reason, amount, trades with direction, price, amount); `lastError` (code, message, request ID); `history` (every step with time).

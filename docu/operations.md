@@ -167,6 +167,38 @@ Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --pro
 
 `Authentication:Enabled` is read once at start-up; the app refuses to start if the final configuration says otherwise than at registration, so the login can never end up silently off.
 
+## Trader
+
+`src/EgTtm.Trader` ([architecture.md](architecture.md#daily-flow-of-the-trader)): every `Trader:Interval` it fetches the results of unfinished delivery days and, from `Trader:RunAtLocalTime` (Vienna) on, plans the next delivery day: forecast (simulated: actuals of the same weekday one week earlier from the data cache API), `E_net`, at most one position on the trading platform, corrections only before `closesAt`. Every step is stored with its reason in the SQLite file `Trader:StorePath` (one state per day plus an append-only history).
+
+**All three locally** (Git Bash; keys are local throw-away values, at least 24 characters):
+
+```
+dotnet run --project tools/TradingPlatformSimulator                       # :5080
+InternalApi__Callers__trader=local-trader-key-0123456789abcdef \
+  dotnet run --project src/EgDashboard.Web                                 # :8080, also the data cache API
+DataCache__ApiKey=local-trader-key-0123456789abcdef TradingPlatform__ApiKey=dev-eg-ttm-api-key \
+Trader__Callers__operator=local-operator-key-0123456789abc Trader__Callers__dashboard=local-dashboard-key-0123456789ab \
+  dotnet run --project src/EgTtm.Trader                                    # :8090
+curl -X POST -H "X-Api-Key: local-operator-key-0123456789abc" http://localhost:8090/api/v1/runs
+curl -X POST -H "X-API-Key: dev-admin-api-key" http://localhost:5080/markets/<day>/close    # settle in the simulator
+curl -X POST -H "X-Api-Key: local-operator-key-0123456789abc" "http://localhost:8090/api/v1/runs?deliveryDate=<day>"
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Trader:StorePath` | `cache/eg-ttm-trader.db` | SQLite file (relative to the content root; `/data/…` on a PVC in Kubernetes) |
+| `Trader:RunAtLocalTime` | `09:00` | from this Vienna time on, runs plan the next delivery day |
+| `Trader:Interval` | `00:15:00` | scheduler interval (≥ 10 s) |
+| `Trader:SchedulerEnabled` | `true` | `false`: runs only via `POST /api/v1/runs` |
+| `Trader:Forecast` / `SimulatedForecastLagDays` | `Simulated` / `7` | forecast source until the AIT contract exists (decision #29) |
+| `Trader:Callers:dashboard` / `operator` | — | **secret**: keys of the callers of the trader API |
+| `DataCache:BaseUrl` / `ApiKey` / `RequestTimeout` | `http://localhost:8080` / — / `00:00:30` | data cache API; the key is **secret** (the data cache's key for caller `trader`) |
+| `TradingPlatform:*` | off | trading platform client (`Enabled`, `BaseUrl`, `ApiKey` **secret**, `RequestTimeout`); Development: the local simulator |
+| `Logging:Format` | `json` (`simple` in Development) | log format on stdout |
+
+Endpoints: `/healthz`, `/readyz` (store usable), `/metrics`, the API in [data-contract.md § 6](data-contract.md#6-internal-api-of-the-trader-v1). Logs: category `EgTtm.Trader.TraderService` (every step per delivery day with status), `EgTtm.Trader.Access` (refused API calls), `EgTtm.TradingPlatform.TradingPlatformClient` (failed platform calls with request ID). Missing or invalid settings stop the start with one critical log line (exit code 1).
+
 ## Local trading platform simulator
 
 `tools/TradingPlatformSimulator` is a trading platform for development and tests that implements the **whole** shared trade contract (`Infos/HandelsplatformAPI.yaml`, draft 0.3.1): login and logout with Bearer tokens, `/me`, registration and the admin's community management (status, credentials, delete), positions, markets, market close with settlement, result, allocations, trades and `/health/*`. It keeps everything in memory: a restart starts again with the configured markets and communities. Never deploy it behind a public Ingress (dev credentials, no persistence).

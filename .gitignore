@@ -430,5 +430,7 @@ FodyWeavers.xsd
 *lese-*.txt
 # Local SQLite cache of the offline dashboard (contains energy data)
 src/EgDashboard.Web/cache/
+# Local SQLite store of the trader (positions, trades)
+src/EgTtm.Trader/cache/
 *.db-wal
 *.db-shm

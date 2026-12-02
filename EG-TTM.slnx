@@ -4,6 +4,8 @@
     <Project Path="src/EgDashboard.OctoMesh/EgDashboard.OctoMesh.csproj" />
     <Project Path="src/EgDashboard.Web/EgDashboard.Web.csproj" />
     <Project Path="src/EgTtm.DataCache.Contracts/EgTtm.DataCache.Contracts.csproj" />
+    <Project Path="src/EgTtm.Trader.Contracts/EgTtm.Trader.Contracts.csproj" />
+    <Project Path="src/EgTtm.Trader/EgTtm.Trader.csproj" />
     <Project Path="src/EgTtm.TradingPlatform/EgTtm.TradingPlatform.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -11,6 +13,7 @@
     <Project Path="tests/EgDashboard.IntegrationTests/EgDashboard.IntegrationTests.csproj" />
     <Project Path="tests/EgDashboard.OctoMesh.Tests/EgDashboard.OctoMesh.Tests.csproj" />
     <Project Path="tests/EgDashboard.Web.Tests/EgDashboard.Web.Tests.csproj" />
+    <Project Path="tests/EgTtm.Trader.Tests/EgTtm.Trader.Tests.csproj" />
     <Project Path="tests/EgTtm.TradingPlatform.Tests/EgTtm.TradingPlatform.Tests.csproj" />
     <Project Path="tests/TradingPlatformSimulator.Tests/TradingPlatformSimulator.Tests.csproj" />
   </Folder>

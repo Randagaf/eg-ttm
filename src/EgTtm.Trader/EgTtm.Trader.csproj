@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The trader service: forecast for the next delivery day, E_net, at most one position per day on
+       the trading platform, results after settlement; read API for the dashboard. -->
+
+  <PropertyGroup>
+    <UserSecretsId>eg-ttm-trader</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EgTtm.DataCache.Contracts\EgTtm.DataCache.Contracts.csproj" />
+    <ProjectReference Include="..\EgTtm.Trader.Contracts\EgTtm.Trader.Contracts.csproj" />
+    <ProjectReference Include="..\EgTtm.TradingPlatform\EgTtm.TradingPlatform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EgTtm.Trader.Tests" />
+  </ItemGroup>
+
+</Project>

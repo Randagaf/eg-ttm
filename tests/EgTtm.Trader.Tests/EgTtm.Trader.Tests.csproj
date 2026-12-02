@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The trader: PositionPlanner, and the whole service against the trading platform simulator
+       (mandatory scenarios), with a stub of the data cache API. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EgTtm.Trader\EgTtm.Trader.csproj" />
+    <ProjectReference Include="..\..\tools\TradingPlatformSimulator\TradingPlatformSimulator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+</Project>

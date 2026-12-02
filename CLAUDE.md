@@ -16,6 +16,8 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `src/EgDashboard.OctoMesh/` | Read-only OctoMesh client (token, GraphQL) |
 | `src/EgDashboard.Web/` | Blazor Server dashboard (the runnable app) |
 | `src/EgTtm.DataCache.Contracts/` | Routes, callers and JSON shapes of the data cache's internal API v1 (`/api/v1`, per-caller `X-Api-Key`); the API itself is in `src/EgDashboard.Web/Api/` until the data cache is its own service |
+| `src/EgTtm.Trader/` | Trader service: forecast (simulated), E_net, at most one position per delivery day on the trading platform, results; SQLite store with history; API `/api/v1` (per-caller keys) |
+| `src/EgTtm.Trader.Contracts/` | Routes, callers, status values and JSON shapes of the trader API v1 |
 | `src/EgTtm.TradingPlatform/` | Client library of the shared trade contract (draft 0.3.1, `ENERGY_COMMUNITY` role), for the trader service |
 | `tests/Directory.Build.props` | Shared test settings: xUnit v3 (test projects are executables), code coverage, `using Xunit` |
 | `tests/EgDashboard.Core.Tests/` | Unit tests for Core |
@@ -24,6 +26,7 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `tests/EgTtm.TradingPlatform.Tests/` | Unit tests for the trading client against `FakeTradingPlatform` (WireMock.Net); tests of the contract checker |
 | `tools/TradingPlatformSimulator/` | Local, stateful trading platform implementing the whole trade contract (in memory, dev credentials; never behind a public Ingress) |
 | `tests/TradingPlatformSimulator.Tests/` | Simulator tests: settlement golden tests and invariants, every documented status of every operation, contract rules, our trading client against it |
+| `tests/EgTtm.Trader.Tests/` | Trader: PositionPlanner, and the service against the simulator (mandatory scenarios, retries, API) |
 | `tests/Shared/TradingContract/` | `OpenApiContract`: checks requests/responses against `Infos/HandelsplatformAPI.yaml` (linked as source into test projects, not a project) |
 | `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` against `FakeOctoMesh` (WireMock.Net); process tests of the built app; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
 | `src/EgDashboard.Web/Dockerfile` | Container image of the dashboard (build context = repo root) |
@@ -46,6 +49,7 @@ EG_LIVE_TESTS=1 dotnet test --filter-trait "Category=Live"   # read-only tests a
 EG_E2E_TESTS=1 dotnet test --filter-trait "Category=E2E"     # browser tests with headless Edge (opt-in)
 dotnet run --project src/EgDashboard.Web             # dashboard on http://localhost:8080
 dotnet run --project tools/TradingPlatformSimulator  # trading platform simulator on http://localhost:5080 (docu/operations.md)
+dotnet run --project src/EgTtm.Trader                # trader on http://localhost:8090 (keys: docu/operations.md#trader)
 bash scripts/container-smoke-test.sh                 # build + check the container image (needs Docker)
 kubectl apply -k deploy/kind                         # deploy into a local kind cluster (steps in README)
 kubectl apply -k deploy/cloud-lab                    # deploy into the FH cluster (steps in docu/operations.md)

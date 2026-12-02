@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Version 1 of the trader's internal API (/api/v1): routes, callers and JSON shapes, shared by
+       the trader and its callers (dashboard, operator). No logic. -->
+
+</Project>

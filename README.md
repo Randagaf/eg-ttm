@@ -4,7 +4,7 @@ Semester project for the course *Verteilte Systeme und Cloud-Technologien* (FH, 
 
 We build and run our own **energy community**. It manages its metering points and meter readings, works out how much energy it will have spare or need the next day, uses a forecast service, and reports that amount to a trading platform.
 
-> **Status (02.12.2026):** the read-only dashboard is built and deployable to the FH cluster (port-forward, login prepared). The trading-platform client library implements the `ENERGY_COMMUNITY` operations of contract draft 0.3.1 and is tested against a fake. The target design has three services (data cache, trader, dashboard); next steps in [docu/roadmap.md](docu/roadmap.md). See [Application diagrams](#application-diagrams).
+> **Status (02.12.2026):** the read-only dashboard is built and deployable to the FH cluster (port-forward, login prepared). The trading-platform client library implements the `ENERGY_COMMUNITY` operations of contract draft 0.3.1 and is tested against a fake. The target design has three services (data cache, trader, dashboard): the data cache API and the trader are built and run locally against the trading platform simulator; next steps in [docu/roadmap.md](docu/roadmap.md). See [Application diagrams](#application-diagrams).
 
 ## Contents
 
