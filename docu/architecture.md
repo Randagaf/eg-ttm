@@ -163,6 +163,7 @@ Solution `EG-TTM.slnx` (.NET 11). The RabbitMQ library `EnergyManagementGeneral`
 | `DayProfile` | all 15-minute slots of a day with community totals per register |
 | `DataQuality`, `RegisterQuality`, `DayQuality`, `GapFinder` | L1/L2/L3 counts against expected values (slots × anchors of active metering points), level complete / estimated / gaps / no data, missing slots merged into gaps |
 | `MeteringPointDay`, `RegisterSeries` | the values of one metering point on one day per register, one value per slot (duplicates count once), with gaps |
+| `AllocationConsistency`, `AllocationCheck` | consistency of the D+1 allocation per day and quarter hour: Σ G.03 = Σ (G.01T − P.01T), tolerance 0.001 kWh × anchors per quarter hour (the allocation rounds down per anchor); text for the report to the course staff (tenant, day, registers, quarter hours in Vienna time, no secrets) |
 | `IEnergyDataSource` | read access the app needs; implemented by `EgDashboard.OctoMesh` |
 
 ### Dashboard pages (`EgDashboard.Web/Components`)
@@ -172,10 +173,10 @@ All pages are interactive on the server (Blazor Server, prerendered), read only 
 | Page | Route | Shows |
 |---|---|---|
 | Overview | `/?from=&to=` (default: last 30 frozen days) | stat tiles (consumption, production, covered, surplus, D, U, net from actuals; ratios only over allocated days), line chart per day, notes for failed or not allocated days |
-| Day profile | `/day?date=` (default: latest frozen day) | tiles and 15-minute chart of one day; marks days that are not frozen yet or not allocated |
+| Day profile | `/day?date=` (default: latest frozen day) | tiles and 15-minute chart of one day; marks days that are not frozen yet or not allocated; for frozen, allocated days the allocation check with the deviating quarter hours and a report text for the course staff |
 | Metering points | `/metering-points` | master data table with filter by type and search |
 | Metering point | `/metering-points/{rtId}?date=` | master data, 15-minute chart per register, value counts per quality, gaps with times |
-| Data quality | `/quality?from=&to=` (default: last 14 frozen days) | per day: status (complete / estimated / gaps / no data, icon + label), expected/received/missing, L1/L2/L3, registers with gaps |
+| Data quality | `/quality?from=&to=` (default: last 14 frozen days) | per day: status (complete / estimated / gaps / no data, icon + label), expected/received/missing, L1/L2/L3, registers with gaps, allocation check per frozen day (consistent / Δ kWh, linked to the day page); tile with the number of inconsistent days |
 | Status | `/status` | OctoMesh state (last success/failure), settings without the secret, cache statistics, clear cache (with confirmation) |
 
 Charts (`Components/Charts/LineChart.razor`) are server-rendered SVG without a JS library: 2px lines with gaps for missing values, legend plus direct end labels when they don't collide, crosshair and one tooltip for every series on hover or keyboard focus, and a table view with every value. Colors: categorical slots 1-3 (blue, orange, aqua), fixed per meaning, checked with the dataviz palette validator in light and dark mode; text never uses series colors; status uses icon + label.

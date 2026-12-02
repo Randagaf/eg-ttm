@@ -33,7 +33,7 @@ Status: **next** (until the lab of ~04.12.), **planned**, **blocked** (dependenc
 | WP-12 | M3: basic member billing from `G.03` / `G.01T − P.01T` (L1/L2 only) in the data cache | C08 M3, decision #30 | WP-06 | billing per member and day on real data, quality rule tested | planned | |
 | WP-13 | M3: position from the AIT forecast to a **test market** of a real platform | R-PO-6 | AIT forecast API, platform host + API key, WP-07 | one position per day in the test market, result in the dashboard | blocked (AIT, IMC host) | |
 | WP-14 | M3: access matrix test (a foreign token is rejected) | R-SE-1 | WP-06, WP-10 | test protocol for every interface | planned | |
-| WP-31 | Consistency check of the D+1 allocation per day: Σ `G.03` = Σ (`G.01T` − `P.01T`) (tolerance for rounding down to 0.001 kWh per quarter hour and anchor), shown on `/quality` with day, register and anchor, plus a text to report it to the course staff | R-RD-8 | — | Core tests with consistent, inconsistent and rounded data; page test | planned | |
+| WP-31 | Consistency check of the D+1 allocation per day: Σ `G.03` = Σ (`G.01T` − `P.01T`) (tolerance for rounding down to 0.001 kWh per quarter hour and anchor), shown on `/quality` with day, register and anchor, plus a text to report it to the course staff | R-RD-8 | — | Core tests with consistent, inconsistent and rounded data; page test | done | |
 | WP-15 | Rerun the live tests after the platform upgrade (~11.12.) | — | upgrade window | `EG_LIVE_TESTS=1` green | planned | |
 
 ### Until M4 (~22.01.)

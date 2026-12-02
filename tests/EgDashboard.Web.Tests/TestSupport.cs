@@ -50,7 +50,8 @@ internal static class Samples
         ],
     };
 
-    public static DailyBalance Balance(DateOnly day, bool allocated = true)
+    /// <summary>A day of the tenant (02.11.2026); <paramref name="coveredOffset"/> breaks Σ G.03 = Σ (G.01T − P.01T).</summary>
+    public static DailyBalance Balance(DateOnly day, bool allocated = true, decimal coveredOffset = 0m)
     {
         var registers = new List<RegisterTotal>
         {
@@ -59,7 +60,7 @@ internal static class Samples
         };
         if (allocated)
         {
-            registers.Add(new(ObisCodes.Covered, 122.99m, 2400));
+            registers.Add(new(ObisCodes.Covered, 122.99m + coveredOffset, 2400));
             registers.Add(new(ObisCodes.ProductionContributed, 450.284m, 576));
             registers.Add(new(ObisCodes.Surplus, 327.294m, 576));
         }
@@ -67,10 +68,18 @@ internal static class Samples
         return new DailyBalance(day, Vienna.Day(day).Slots, registers.ToDictionary(r => r.ObisCode));
     }
 
-    public static DayProfile Profile(DateOnly day, bool allocated = true)
+    public static DayProfile Profile(DateOnly day, bool allocated = true, decimal coveredOffset = 0m)
     {
+        // Every slot: G.03 = G.01T − P.01T (1 = 3 − 2); the offset goes into the first slot.
+        var first = Vienna.SlotStarts(day).First();
         var slots = Vienna.SlotStarts(day).Select(s => new ProfileSlot(s, allocated
-            ? new Dictionary<string, decimal> { [ObisCodes.ConsumptionMeasured] = 5m, [ObisCodes.Covered] = 1m }
+            ? new Dictionary<string, decimal>
+            {
+                [ObisCodes.ConsumptionMeasured] = 5m,
+                [ObisCodes.Covered] = 1m + (s == first ? coveredOffset : 0m),
+                [ObisCodes.ProductionContributed] = 3m,
+                [ObisCodes.Surplus] = 2m,
+            }
             : new Dictionary<string, decimal> { [ObisCodes.ConsumptionMeasured] = 5m }));
         return DayProfile.Build(Vienna, day, slots);
     }
@@ -101,6 +110,9 @@ internal sealed class FakeEnergyDataSource : IEnergyDataSource
 
     public Func<DateOnly, bool> IsAllocated { get; set; } = _ => true;
 
+    /// <summary>Added to G.03 (day total and first quarter hour) to simulate an inconsistent allocation.</summary>
+    public Func<DateOnly, decimal> CoveredOffset { get; set; } = _ => 0m;
+
     public Func<string, DateOnly?, OctoMeshException?> FailWith { get; set; } = (_, _) => null;
 
     public int Gaps { get; set; }
@@ -113,10 +125,10 @@ internal sealed class FakeEnergyDataSource : IEnergyDataSource
         Answer<IReadOnlyList<MeteringPoint>>(nameof(GetMeteringPointsAsync), null, () => Points.ToList());
 
     public Task<DailyBalance> GetDailyBalanceAsync(DateOnly day, CancellationToken cancellationToken) =>
-        Answer(nameof(GetDailyBalanceAsync), day, () => Samples.Balance(day, IsAllocated(day)));
+        Answer(nameof(GetDailyBalanceAsync), day, () => Samples.Balance(day, IsAllocated(day), CoveredOffset(day)));
 
     public Task<DayProfile> GetDayProfileAsync(DateOnly day, CancellationToken cancellationToken) =>
-        Answer(nameof(GetDayProfileAsync), day, () => Samples.Profile(day, IsAllocated(day)));
+        Answer(nameof(GetDayProfileAsync), day, () => Samples.Profile(day, IsAllocated(day), CoveredOffset(day)));
 
     public Task<IReadOnlyList<RegisterQualityCounts>> GetQualityCountsAsync(DateOnly day, CancellationToken cancellationToken) =>
         Answer(nameof(GetQualityCountsAsync), day, () => Samples.QualityCounts(IsAllocated(day)));

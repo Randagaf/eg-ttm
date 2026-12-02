@@ -76,6 +76,10 @@ h1:focus { outline: none; }
 h2 { font-size: 1.1rem; margin: 1.5rem 0 .5rem; font-weight: 600; }
 .subtitle { color: var(--text-secondary); margin: 0 0 1rem; }
 .muted { color: var(--text-muted); }
+.report {
+    white-space: pre-wrap; font-size: .85rem; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 6px; padding: .75rem; overflow-x: auto;
+}
 
 /* Layout */
 .app-header {

@@ -6,7 +6,7 @@ How the code is tested, how to run each kind of test, and the pitfalls we ran in
 
 | Project | Tests | Main tools |
 |---|---|---|
-| `tests/EgDashboard.Core.Tests` | domain model: Vienna days (92/96/100 slots), frozen rule around 06:00, key figures incl. division by zero, gaps, data quality, metering point days | xUnit |
+| `tests/EgDashboard.Core.Tests` | domain model: Vienna days (92/96/100 slots), frozen rule around 06:00, key figures incl. division by zero, gaps, data quality, metering point days, allocation consistency (rounding tolerance, day and quarter hours, report text) | xUnit |
 | `tests/EgDashboard.OctoMesh.Tests` | token provider (parameters, caching, renewal, cooldown after failures, 5xx = outage, nothing secret in logs), GraphQL client (errors with HTTP 200 and 400, 401 retry, mutations refused), data source mapping and paging | xUnit, `FakeTimeProvider`, `FakeLogger`, reference responses in `Fixtures/` |
 | `tests/EgDashboard.Web.Tests` | SQLite day cache, short-term cache, read-through service (what is cached when), OctoMesh status; Razor components (line chart incl. tooltip on keyboard focus, filters, badges) and pages | xUnit, bUnit 2, `FakeEnergyDataSource`, `ServiceHarness` |
 | `tests/EgTtm.TradingPlatform.Tests` | trading client: every supported operation with methods, paths, query filters, headers, decimals and idempotency key; structured errors, `Retry-After`, timeout; options validation (off by default, HTTPS, API key) | xUnit, WireMock.Net (`FakeTradingPlatform`) |

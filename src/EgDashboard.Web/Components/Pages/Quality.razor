@@ -5,7 +5,7 @@
 <PageTitle>Data quality · EG eg-ttm</PageTitle>
 
 <h1>Data quality</h1>
-<p class="subtitle">Received quarter-hour values per day against the expected ones (quarter hours × registers of active metering points). Only L1 (measured) and L2 (interpolated) may be billed.</p>
+<p class="subtitle">Received quarter-hour values per day against the expected ones (quarter hours × registers of active metering points). Only L1 (measured) and L2 (interpolated) may be billed. The allocation check compares Σ G.03 with Σ (G.01T − P.01T); differences go to the course staff (details and report text on the day page).</p>
 
 <DateRangeFilter First="_first" Last="_last" Latest="Data.LatestFrozenDay" OnChange="ChangeRange" />
 
@@ -18,6 +18,7 @@
         <StatTile Label="Days with estimated values" Value="@Count(DayQualityLevel.Estimated)" />
         <StatTile Label="Days with gaps" Value="@Count(DayQualityLevel.Gaps)" />
         <StatTile Label="Days without data" Value="@Count(DayQualityLevel.NoData)" />
+        <StatTile Label="Inconsistent allocation" Value="@_checks.Values.Count(c => !c.IsConsistent).ToString()" />
     </section>
 
     <div class="table-wrap @(_loading ? "is-loading" : null)">
@@ -33,6 +34,7 @@
                     <th class="num">L2</th>
                     <th class="num">L3</th>
                     <th>Missing registers</th>
+                    <th>Allocation check</th>
                 </tr>
             </thead>
             <tbody>
@@ -52,6 +54,23 @@
                             <td class="num">@Fmt.Number(q.Registers.Sum(r => r.Count(DataQuality.L2)), 0)</td>
                             <td class="num">@Fmt.Number(q.Registers.Sum(r => r.Count(DataQuality.L3)), 0)</td>
                             <td>@string.Join(", ", q.Registers.Where(r => r.Missing > 0).Select(r => ObisCodes.Describe(r.ObisCode)))</td>
+                            <td>
+                                @if (_checks.TryGetValue(q.Day, out var check) && check.Checked)
+                                {
+                                    @if (check.IsConsistent)
+                                    {
+                                        <StatusBadge Status="StatusBadge.Kind.Good" Label="Consistent" />
+                                    }
+                                    else
+                                    {
+                                        <a href="@($"day?date={Fmt.Iso(q.Day)}#allocation-check")"><StatusBadge Status="StatusBadge.Kind.Critical" Label="@($"Δ {Fmt.Number(check.DifferenceKwh, 3)} kWh")" /></a>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="muted">–</span>
+                                }
+                            </td>
                         </tr>
                     }
                     else
@@ -59,7 +78,7 @@
                         <tr>
                             <td>@Fmt.Day(d.Day)</td>
                             <td><StatusBadge Status="StatusBadge.Kind.Critical" Label="Not loaded" /></td>
-                            <td colspan="7" class="muted">@d.Error</td>
+                            <td colspan="8" class="muted">@d.Error</td>
                         </tr>
                     }
                 }
@@ -76,6 +95,7 @@
     private DateOnly _first;
     private DateOnly _last;
     private IReadOnlyList<DayResult<DayQuality>>? _days;
+    private Dictionary<DateOnly, AllocationCheck> _checks = [];
     private string? _message;
     private bool _loading;
 
@@ -90,6 +110,9 @@
         try
         {
             _days = await Data.GetDayQualitiesAsync(_first, _last, CancellationToken.None);
+            // Day totals are enough here; the day page also checks every quarter hour.
+            var balances = await Data.GetDailyBalancesAsync(_first, _last, CancellationToken.None);
+            _checks = balances.Where(b => b.Ok && Data.IsFrozen(b.Day)).ToDictionary(b => b.Day, b => AllocationConsistency.Check(b.Data!.Value));
         }
         catch (ArgumentException ex)
         {
