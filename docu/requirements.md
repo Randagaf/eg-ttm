@@ -1,0 +1,151 @@
+# Requirements traceability
+
+Every requirement we were given, where it comes from, and how we meet it (implementation and test) or what is still open. **Update this page in the same change as the code or doc that affects a row.** Status values: **done** (built and tested), **partial**, **open**, **n/a** (not our job, with the reason). First version 02.12.2026.
+
+Sources:
+
+| Key | Source |
+|---|---|
+| PDF | `Infos/VSYS_EG_WS26.pdf`, assignment "Semesterprojekt Energiegemeinschaften" (slide number) |
+| C08, C03, C10 | course repo `Infos/ExampleProject/docs/08-team-energiegemeinschaft.md`, `03-…-fachlich.md`, `10-team-handelsplattform.md` (checkout of 07.11.2026, check for updates) |
+| API | trade contract `Infos/HandelsplatformAPI.yaml`, OpenAPI 3.1, draft **0.3.1** (section of the description) |
+| INF | infra onboarding and service catalogue (26.11.2026), summarised in [lab-platform.md](lab-platform.md) |
+| LAB | tasks from the lab of 27.11.2026 ([lab-platform.md](lab-platform.md#tasks-from-the-lab-of-27112026-until-the-next-lab)) |
+
+## 1. Scope and system boundary
+
+| ID | Requirement | Source | Status | Implementation / test or next step |
+|---|---|---|---|---|
+| R-SB-1 | Smart meters talk only to their own EG; analytics and trading get no access to single meters | PDF 3, 16 | partial | meters report to OctoMesh in our tenant; the trader sends only community totals (planned trader service, [architecture.md](architecture.md#target-design-three-services)) |
+| R-SB-2 | Analytics and trading receive **only the agreed aggregated data** (data minimisation) | PDF 11, 16 | open | data cache API for AIT and trader returns community totals only; test that no per-meter field leaves the namespace (planned) |
+| R-SB-3 | Not our job: market pricing, allocation between communities, cluster operation, analytics model, trading of single members | PDF 16 | n/a | done by IMC, infra team, AIT |
+
+## 2. Metering points and readings
+
+| ID | Requirement | Source | Status | Implementation / test or next step |
+|---|---|---|---|---|
+| R-MP-1 | Master data: globally unique ID, EG assignment, type (consumer/producer/prosumer), position, technical status, activation/deactivation date, change history | PDF 4 | partial | read and shown from OctoMesh (`MeteringPoint`, page `/metering-points`); change history not shown yet |
+| R-MP-2 | Management functions: create, show, change, check assignment, deactivate, trace history | PDF 4, 10 | open | dashboard is read-only today; own meters via adapter `registerMeteringPoint` (lab 4b); management UI is a roadmap item |
+| R-MP-3 | Own metering points in the reserved range `AT009998…` (33 characters), e.g. a battery as two meters | C08 (lab 4b), C03 | open | lab 4b, adapter routes in [data-contract.md § 3](data-contract.md#3-octomesh-adapter-eg--lab-platform) |
+| R-RD-1 | Readings accepted only for known and **active** metering points | PDF 5, 13 | partial | enforced by the OctoMesh adapter for simulated and adapter readings; our own test with invalid reference data still open |
+| R-RD-2 | Intervals (start, end, time zone) unambiguous; energy in kWh, power in kW | PDF 5 | partial | Vienna days as UTC ranges with 92/96/100 slots (`CommunityCalendar`, `CommunityCalendarTests`) |
+| R-RD-3 | Idempotent ingestion: a duplicate reading is aggregated once | PDF 5, 12, 13 | partial | `MeteringPointDay` counts one value per slot (`MeteringPointDayTests`); ingestion itself is OctoMesh's |
+| R-RD-4 | Gaps are flagged, lower data quality and are visible in the dashboard | PDF 5, 13 | done | `GapFinder`, `DataQuality`, page `/quality` (`GapFinderTests`, `DataQualityTests`, page tests) |
+| R-RD-5 | Corrections stay traceable (versioned) and trigger recalculation | PDF 5, 12 | partial | frozen-day rule: open days are re-read, frozen days cached; versioned history of corrections open |
+| R-RD-6 | Simulated, estimated and valid values are distinguishable | PDF 5 | done | quality levels L1/L2/L3 per register (`DataQuality`), shown per day and per metering point |
+| R-RD-7 | Automated validation with valid **and** invalid reference datasets | PDF 5 | partial | reference responses in `tests/EgDashboard.OctoMesh.Tests/Fixtures`; invalid reading datasets open (with own meters, lab 4b) |
+
+## 3. Aggregation, forecast, position
+
+| ID | Requirement | Source | Status | Implementation / test or next step |
+|---|---|---|---|---|
+| R-AG-1 | Quarter-hour and daily sums of consumption and production; basis for analytics and review | PDF 6 | done | `DailyBalance`, `DayProfile` (Core tests) |
+| R-AG-2 | Daily balance from the D+1 allocation (lab 4a) | C08 | done | `DailyBalance` from G.03, G.01T, P.01T |
+| R-AG-3 | Coverage ratio D and surplus ratio U | C03, C08 | done | `BalanceSummary` (`DailyBalanceTests`) |
+| R-FC-1 | Forecast request: EG ID, period and time zone, aggregated load and production profiles, optional context | PDF 8 | open | AIT contract not agreed ([data-contract.md § 2](data-contract.md#2-analytics-interface-eg--ait)); simulated forecast in the trader until then |
+| R-FC-2 | Forecast answer used: consumption, production, net energy, model/forecast version, quality/uncertainty | PDF 8 | open | stored with the position (trader, planned) |
+| R-FC-3 | Analytics outage: defined fallback or traceable error | PDF 13 | open | trader: fallback "simulated forecast" marked as such, or error status per delivery day (planned, tested) |
+| R-PO-1 | `E_net,d = E_prod,d − E_cons,d` from the **forecast**, not from actuals | PDF 6, 7 | open | `PositionPlanner` in the trader (planned) |
+| R-PO-2 | Positive → offer, negative → demand, 0 → no trade message, status still traceable | PDF 6, 13 | open | `PositionPlanner`; tests "forecast surplus", "forecast deficit", "zero position" |
+| R-PO-3 | At most one position per EG and delivery day | PDF 6; API "Allgemeine Konventionen" | open | trader store (unique per day) + platform `POSITION_ALREADY_EXISTS` |
+| R-PO-4 | Before market close: change or cancel as the contract allows; after close the trade is immutable | PDF 7, 13 | open | trader uses `PUT`/`DELETE` only before `closesAt`; tests "correction before close" / "after close" |
+| R-PO-5 | Corrected actuals update history and deviation analysis, never a closed trade | PDF 7, 13; C08 M4 | open | deviation position vs. actuals (M4) |
+| R-PO-6 | Daily position from the AIT forecast to the trading platform (test market) | C08 M3 | open | M3, see [roadmap.md](roadmap.md) |
+
+## 4. Trading platform (contract draft 0.3.1)
+
+Duties of **our EG as a client**. The complete contract (also the platform side) is implemented by the local simulator so that our client is tested against the real rules.
+
+| ID | Requirement | Source | Status | Implementation / test or next step |
+|---|---|---|---|---|
+| R-TP-1 | Outgoing message: EG ID, delivery day, type offer/demand, forecast kWh, unique message ID, created/modified time | PDF 9 | partial | `TradingPositionRequest`; EG from the API key, message ID = position `id` + `Idempotency-Key`, times from the platform |
+| R-TP-2 | Incoming result: accepted amount, uncovered/unsold amount, price, status, market-close reference, error or rejection reason | PDF 9 | partial | client reads `Allocation` (`requestedKwh`/`allocatedKwh`/`reason`), `Trade` (price, amount), `Market` (`closedAt`), `Position.rejectionReason`; storage and display in trader/dashboard planned |
+| R-TP-3 | Follow the shared contract exactly; test version 1.0 with reference data | PDF 9; C10 | partial | client per draft 0.3.1; requests and responses validated against the OpenAPI file in tests (planned); reference examples `beispiele_v0.3/` still to be obtained; v1.0 not published yet |
+| R-TP-4 | JSON UTF-8, camelCase, UUIDs, `deliveryDate` = Vienna day, RFC 3339 times, kWh max. 3 / EUR/kWh max. 5 decimals, decimal types | API "Allgemeine Konventionen", "Validierung" | partial | `decimal` everywhere; rounding/precision check before sending planned |
+| R-TP-5 | Authentication with `X-API-Key`; API key is a secret | API "Allgemeine Konventionen", securitySchemes | done | `TradingPlatformClient` header; key only from user-secrets / Secret (never logged; `TradingPlatformClientTests`) |
+| R-TP-6 | `POST /positions` with a UUID `Idempotency-Key`, reused unchanged on retries; retry only after 5xx | API "Idempotenz und Wiederholungen" | partial | client sends the caller's key (`TradingPlatformClientTests`); persisting and reusing it is the trader's job (planned) |
+| R-TP-7 | Send `X-Request-Id` (1–128 characters), keep the platform's request ID for errors | API "Request-ID und Protokollierung" | done | client sends a UUID, `TradingPlatformException.RequestId` |
+| R-TP-8 | Ignore unknown response fields | API "Versionierung" | done | tolerant deserialisation (`TradingPlatformClientTests`) |
+| R-TP-9 | Find open markets with `GET /markets?status=OPEN`; submit only while `OPEN` and before `closesAt` | API "Marktanlage", "Statusübergänge" | open | trader (planned) |
+| R-TP-10 | `intervalStart` only for `QUARTER_HOUR` markets, UTC on a full quarter hour with `Z` | API "Zeitliche Auflösung", schema `IntervalStart` | open | client formats `+00:00` today: fix planned |
+| R-TP-11 | `priceExpectationEurPerKwh` optional, only for `OFFER`, not a minimum price | API "Handelslogik", schema `PositionRequest` | done | client omits it for `DEMAND` (`TradingPlatformClientTests`) |
+| R-TP-12 | Results (`/allocations`, `/trades`) only after `SETTLED`; `409 MARKET_NOT_SETTLED` means wait | API "Statusübergänge" | partial | client maps the error; polling in the trader planned |
+| R-TP-13 | Handle rate limits: `429` with `Retry-After` | API "Mandantentrennung" | partial | client exposes `Retry-After`; waiting in the trader planned |
+| R-TP-14 | Trade rejection: status and cause are stored and shown | PDF 13 | open | trader store + dashboard page "Trading" (planned) |
+| R-TP-15 | Simulate the platform exchange locally (lab task) | LAB 3 | partial | `FakeTradingPlatform` (static, test only); stateful full-contract simulator planned |
+
+## 5. Security
+
+| ID | Requirement | Source | Status | Implementation / test or next step |
+|---|---|---|---|---|
+| R-SE-1 | **Mandatory test:** access to another EG's data is rejected and logged | PDF 11 | open | internal APIs reject foreign/unknown callers with 401/403 and log them (planned); access matrix test (C08 M3) |
+| R-SE-2 | Interfaces authenticated, encrypted, versioned | PDF 11, 12 | partial | OctoMesh via HTTPS + `client_credentials`; trading HTTPS + API key; internal APIs planned with per-caller keys, `/api/v1` |
+| R-SE-3 | Secrets outside source code; restrictive service accounts | PDF 11, 12; INF | partial | user-secrets / Kubernetes Secrets; `automountServiceAccountToken: false`; the OctoMesh client can also write (decision #5: the app refuses mutations) |
+| R-SE-4 | Document roles, trust boundaries and allowed data flows (DFD, threat model) | PDF 11; C08; LAB 2 | partial | [security.md](security.md): DFD and STRIDE threat model |
+| R-SE-5 | Integrity through validation, idempotency, audit history | PDF 11 | partial | read side validated; trader idempotency and audit log planned |
+| R-SE-6 | 15-minute load profiles are personal data (data classification) | C08 | done | treated as personal in [security.md](security.md); dashboard only behind login once it has an Ingress |
+| R-SE-7 | Role concept in the tenant (persons, services, clients) | C08 M1 | open | to be written with the security board |
+| R-SE-8 | Security audit of another community (assignment from the course staff) | C08 M4 | open | M4 |
+
+## 6. Dashboard
+
+| ID | Requirement | Source | Status | Implementation / test or next step |
+|---|---|---|---|---|
+| R-DB-1 | Operations view: active/inactive metering points, current consumption and production, gaps and quality, last import time, technical errors | PDF 10 | partial | pages `/`, `/metering-points`, `/quality`, `/status`; "last import time" open |
+| R-DB-2 | Domain view: day and quarter-hour profiles, consumption vs. production | PDF 10 | done | pages `/` and `/day` |
+| R-DB-3 | Forecast for the next delivery day, offer or demand, trade result and price | PDF 10 | open | page "Trading" reading the trader API (planned) |
+| R-DB-4 | Usable web UI for metering point management, data quality, profiles, forecasts and trade results | PDF 10 | partial | see R-MP-2, R-DB-3 |
+
+## 7. Technical minimums and operations
+
+| ID | Requirement | Source | Status | Implementation / test or next step |
+|---|---|---|---|---|
+| R-TE-1 | Documented API or data products; versioned data contracts | PDF 12 | partial | [data-contract.md](data-contract.md); own APIs under `/api/v1` planned |
+| R-TE-2 | Persistent storage | PDF 12 | done | SQLite cache on a PVC (`kind/pvc.yaml`) |
+| R-TE-3 | Containerised app deployed on Kubernetes | PDF 12; LAB 1 | partial | image + kind rehearsal done; cloud-lab deployment in progress |
+| R-TE-4 | Health and readiness endpoints | PDF 12 | done | `/healthz`, `/readyz` (`OperationsEndpointTests`) |
+| R-TE-5 | Structured logs and metrics | PDF 12 | done | JSON on stdout, `/metrics`, OTLP (`StdoutLoggingProcessTests`, `OperationsEndpointTests`) |
+| R-TE-6 | Configurable external endpoints | PDF 12 | done | `OctoMesh:*`, `TradingPlatform:*` ([operations.md](operations.md#configuration)) |
+| R-TE-7 | Automated tests | PDF 12 | done | [testing.md](testing.md) |
+| R-TE-8 | Architecture and operations documentation, data model and example data | PDF 15 | partial | [architecture.md](architecture.md), [operations.md](operations.md); data model doc and example data partial |
+
+## 8. Lab platform and infra rules
+
+| ID | Requirement | Source | Status | Implementation / test or next step |
+|---|---|---|---|---|
+| R-IN-1 | Nothing public without a login: every Ingress needs a login via OctoMesh Identity (OIDC); only health checks exempt | INF (AAA) | partial | no Ingress yet (access via `kubectl port-forward`); OIDC login prepared and switched off until an OIDC client exists |
+| R-IN-2 | Service to service: tokens from OctoMesh Identity (`client_credentials`); every person and service has its own access | INF (AAA) | partial | OctoMesh access per `client_credentials`; internal APIs use one key per caller until per-service OIDC clients exist ([decisions.md](decisions.md)) |
+| R-IN-3 | Least privilege: Kubernetes rights only in our namespace; OctoMesh roles via the lab group, never User/Tenant/SecretManagement | INF (AAA) | done | no extra roles requested; no RoleBindings |
+| R-IN-4 | Every pod has `resources.limits`; quota 4 CPU / 8 GiB / 20 GiB / 30 pods | INF | done | `kind/deployment.yaml`; kind namespace mirrors the quota |
+| R-IN-5 | PodSecurity `baseline` (enforced), `restricted` warned; no privileged, hostPath, hostNetwork | INF | done | non-root, read-only root fs, no capabilities, seccomp `RuntimeDefault` |
+| R-IN-6 | Ingress host `<gruppe>-<dienst>.machasing.com`, no `tls:` block | INF | open | prepared Ingress (not applied) |
+| R-IN-7 | Community data only via the OctoMesh API; OctoMesh databases off limits | INF | done | GraphQL only |
+| R-IN-8 | Own application data in our namespace; backup is our job | INF | partial | SQLite on PVC; backup/restore proof due M5 (infra drills 29.01.) |
+| R-IN-9 | Observability via dash0 (OTLP), token only as a Secret | INF | partial | OTLP switch exists; dash0 dataset from 11.12. |
+| R-IN-10 | Load test: 200 calls in 60 s, p95 ≤ 2 s | INF (15.01.) | open | roadmap |
+| R-IN-11 | Values for a day are accepted until D+1 06:00 Vienna (`DAY_FROZEN`) | C08; lab-platform | done (read side) | `CommunityCalendar` frozen rule; adapter writes in lab 4b |
+
+## 9. Mandatory test scenarios (PDF slide 13)
+
+| Scenario | Expected | Status | Test |
+|---|---|---|---|
+| New metering point | master data validated and stored uniquely | open | lab 4b (`registerMeteringPoint`, repeat gives `created: false`) |
+| Unknown metering point ID | reading rejected with a traceable error | open | lab 4b (adapter answer `status`) |
+| Duplicate reading | aggregated once | partial | `MeteringPointDayTests` (one value per slot); ingestion test lab 4b |
+| Reading gap | data quality drops, dashboard shows the gap | done | `GapFinderTests`, `DataQualityTests`, quality page tests |
+| Forecast surplus | exactly one offer | open | trader tests against the simulator |
+| Forecast deficit | exactly one demand | open | trader tests against the simulator |
+| Zero position | no trade message, status traceable | open | trader tests |
+| Analytics outage | defined fallback or traceable error | open | trader tests |
+| Correction before close | position updated as the contract allows | open | trader tests (`PUT /positions/{id}`) |
+| Correction after close | actuals versioned, trade unchanged | open | trader tests (`409 MARKET_CLOSED` / `POSITION_NOT_MODIFIABLE`) |
+| Trade rejection | status and cause stored and shown | open | trader + dashboard tests (`REJECTED`) |
+
+## 10. Final acceptance (PDF slide 15)
+
+End-to-end demo: create metering points → import readings → compute position → fetch forecast → report offer/demand → trade result in the dashboard → errors are technically traceable. Status: **open**; plan in [roadmap.md](roadmap.md).
+
+## Open questions about the sources
+
+- The trade contract refers to example files `beispiele_v0.3/gueltig/` and `ungueltig/` that we don't have yet: ask the IMC groups; they become test fixtures.
+- The course repo checkout is from 07.11.2026; update the submodule and check the pages for changes (trade contract v1.0, AIT contract).

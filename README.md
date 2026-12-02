@@ -294,6 +294,7 @@ kubectl port-forward svc/eg-ttm-dashboard 8080:80
 ```
 
 If the pod crashes with `The ClientSecret field is required`, the secret is empty: create it again as above, then `kubectl rollout restart deploy/eg-ttm-dashboard`. After rebuilding the image, repeat `kind load …` and run `kubectl rollout restart deploy/eg-ttm-dashboard`. If the pod does not get ready: `kubectl describe pod -l app=eg-ttm-dashboard` and `kubectl logs deploy/eg-ttm-dashboard`. Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
+| [requirements.md](docu/requirements.md) | every requirement we were given (assignment, course, trade contract, infra rules) with implementation, test and status |
 
 ## Documentation
 
