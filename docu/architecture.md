@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the **offline dashboard** is built and merged (15.11.2026); the rest of the EG service is planned. Sections marked **planned** are the target design, not built yet. Update this page when a part is built or the design changes. Decisions and their reasons: [decisions.md](decisions.md).
+Status: the read-only dashboard is built. The trading-platform HTTP client is implemented but disabled by default and tested only against a simulated service; forecast-driven submissions and Cloud-Lab deployment are still gated/planned. Sections marked **planned** are the target design, not built yet. Update this page when a part is built or the design changes. Decisions and their reasons: [decisions.md](decisions.md).
 
 ## System context
 
@@ -16,7 +16,7 @@ Smart Meter Simulator ──readings──▶  Energy Community (EG, this projec
 - Requests for another EG's data are rejected and logged.
 - All external interfaces are authenticated, encrypted (HTTPS) and versioned. Message formats are described in [data-contract.md](data-contract.md).
 
-## Components (planned)
+## Target components (planned unless marked implemented)
 
 | Component | Responsibility |
 |---|---|
@@ -25,7 +25,7 @@ Smart Meter Simulator ──readings──▶  Energy Community (EG, this projec
 | Aggregation | Quarter-hour and daily sums of consumption and production; recalculates after corrections |
 | Forecast client | Fetches the day-ahead forecast from AIT Analytics; defined fallback or traceable error on outage |
 | Position service | `E_net = E_prod − E_cons` from the forecast; at most one position per delivery day; change or cancel only before market close |
-| Trading client | Sends the offer/demand to the trading platform, receives the trade result |
+| Trading client | All authenticated `ENERGY_COMMUNITY` operations in OpenAPI draft 0.3.1 are implemented and tested against WireMock; ADMIN operations, public registration and live connection remain out of scope/planned |
 | Dashboard | Web UI: readings, data quality, position, trade result, errors |
 | Ops endpoints | Health and readiness, structured logs, metrics |
 
@@ -41,7 +41,7 @@ Solution `EG-TTM.slnx` (.NET 11). The RabbitMQ library `EnergyManagementGeneral`
 |---|---|
 | `src/EgDashboard.Core` | domain model and analysis, done (see below) |
 | `src/EgDashboard.OctoMesh` | token client (`client_credentials`, cached, one request at a time) and read-only GraphQL client (errors despite HTTP 200, one retry with a new token on 401, `mutation`/`subscription` refused); token endpoint 5xx counts as an outage, and after a failed token request no new attempt for `TokenFailureCooldown`; `AddOctoMesh` binds the `OctoMesh` section and validates it at start-up. `OctoMeshEnergyDataSource` implements `IEnergyDataSource` with the queries in `Queries.cs` (master data, daily sums, day profile, quality counts, values of one metering point), paging with a guard against cursors that do not advance |
-| `src/EgDashboard.Web` | Blazor Server dashboard (pages below); OctoMesh client registered (no start without client secret); read-through layer in `Data/` (see below); stdout logging, `/healthz`, `/readyz`, `/health`, `/metrics` in `Hosting/` ([operations.md](operations.md)) |
+| `src/EgDashboard.Web` | Blazor Server dashboard (pages below); OctoMesh client registered (no start without client secret); disabled-by-default trading-platform client in `TradingPlatform/`; read-through layer in `Data/` (see below); stdout logging, `/healthz`, `/readyz`, `/health`, `/metrics` in `Hosting/` ([operations.md](operations.md)) |
 
 ### Domain model (`EgDashboard.Core`)
 
@@ -94,6 +94,7 @@ The app's date logic uses its own clock registration (keyed `TimeProvider` `dash
 
 Container image deployed to our team namespace on the cluster `cloud-lab` (presumably `grp-eg-ttm`, to be confirmed). Lab rules are collected in [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab). The manifests in `kind/` already follow the points below except the Ingress and dash0; they run in a local kind cluster ([operations.md](operations.md#run-in-local-kubernetes-kind)) and are the starting point for the lab cluster. For the dashboard this means:
 
+- Cloud-Lab deployment is deferred until the access decision is explicitly recorded. Port-forwarding to localhost may be sufficient for a personal demo; otherwise authentication must be implemented before an Ingress is added. See [handelsplattform-kubernetes-plan.md](handelsplattform-kubernetes-plan.md).
 - **Only with a login.** An Ingress is reachable from the internet, and the dashboard shows personal data (15-minute values per metering point).
 - Ingress host following the scheme `<gruppe>-<dienst>.machasing.com`, e.g. `eg-ttm-dashboard.machasing.com`; HTTPS comes from the wildcard certificate (no `tls:` block).
 - **One replica**, deployment strategy `Recreate`: the SQLite cache lives on a `local-path` PVC (ReadWriteOnce, one node). A 1 GiB PVC mounted at `/data` is plenty.

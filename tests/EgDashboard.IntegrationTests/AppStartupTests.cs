@@ -1,5 +1,6 @@
 using System.Net;
 using EgDashboard.OctoMesh;
+using EgDashboard.Web.TradingPlatform;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -33,6 +34,15 @@ public class AppStartupTests(DashboardFactory factory) : IClassFixture<Dashboard
         Assert.Equal("eg-ttm-api", options.ClientId);
         Assert.Equal(DashboardFactory.FakeSecret, options.ClientSecret);
         Assert.Equal("ec0000000000000000000a01", options.QuarterHourArchiveId);
+    }
+
+    [Fact]
+    public async Task Trading_platform_client_is_disabled_by_default()
+    {
+        var client = factory.Services.GetRequiredService<ITradingPlatformClient>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            client.GetMarketAsync(new DateOnly(2026, 11, 28), TestContext.Current.CancellationToken));
     }
 
     [Fact]
