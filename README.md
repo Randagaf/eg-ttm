@@ -4,7 +4,7 @@ Semester project for the course *Verteilte Systeme und Cloud-Technologien* (FH, 
 
 We build and run our own **energy community**. It manages its metering points and meter readings, works out how much energy it will have spare or need the next day, uses a forecast service, and reports that amount to a trading platform.
 
-> **Status:** the read-only dashboard is built. A disabled-by-default trading-platform client now implements all authenticated `ENERGY_COMMUNITY` operations in OpenAPI draft 0.3.1 and is tested against a simulated API; forecast-based position submission and Cloud-Lab deployment remain planned. M2 (20.11.2026) has passed; its delivery status and the next milestone need confirmation. See [Application diagrams](#application-diagrams).
+> **Status (02.12.2026):** the read-only dashboard is built and deployable to the FH cluster (port-forward, login prepared). The trading-platform client library implements the `ENERGY_COMMUNITY` operations of contract draft 0.3.1 and is tested against a fake. The target design has three services (data cache, trader, dashboard); next steps in [docu/roadmap.md](docu/roadmap.md). See [Application diagrams](#application-diagrams).
 
 ## Contents
 
@@ -175,9 +175,9 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 
 | Package | Version | Project | Purpose |
 |---|---|---|---|
-| Microsoft.Extensions.Http | 11.0.0 | EgDashboard.OctoMesh | `HttpClient` factory for token and GraphQL calls |
+| Microsoft.Extensions.Http | 11.0.0 | EgDashboard.OctoMesh, EgTtm.TradingPlatform | `HttpClient` factory for token and GraphQL calls |
 | Microsoft.Extensions.Http.Resilience | 11.0.0 | EgDashboard.OctoMesh | retries and timeouts (Polly) |
-| Microsoft.Extensions.Options.DataAnnotations | 11.0.0 | EgDashboard.OctoMesh | validates the configuration at start-up |
+| Microsoft.Extensions.Options.DataAnnotations | 11.0.0 | EgDashboard.OctoMesh, EgTtm.TradingPlatform | validates the configuration at start-up |
 | Microsoft.AspNetCore.Authentication.OpenIdConnect | 11.0.0 | EgDashboard.Web | login via OctoMesh Identity (OIDC), off by default |
 | Microsoft.Data.Sqlite | 11.0.0 | EgDashboard.Web | SQLite cache of frozen days |
 | OpenTelemetry.Extensions.Hosting | 1.21.0 | EgDashboard.Web | OpenTelemetry setup |
@@ -196,16 +196,16 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 | xunit.v3 | 4.0.3 | all test projects | test framework |
 | xunit.runner.visualstudio | 4.0.1 | all test projects | test discovery in Rider / Visual Studio |
 | Microsoft.Testing.Extensions.CodeCoverage | 18.12.0 | all test projects | code coverage |
-| Microsoft.Extensions.Diagnostics.Testing | 11.0.0 | OctoMesh, Web, Integration tests | fake logger and metric collector |
+| Microsoft.Extensions.Diagnostics.Testing | 11.0.0 | OctoMesh, Web, TradingPlatform, Integration tests | fake logger and metric collector |
 | Microsoft.Extensions.TimeProvider.Testing | 11.0.0 | OctoMesh, Web, Integration tests | fake clock |
 | bunit | 2.15.2 | EgDashboard.Web.Tests | Blazor component and page tests |
 | Microsoft.AspNetCore.Mvc.Testing | 11.0.0 | EgDashboard.IntegrationTests | whole app in memory (`WebApplicationFactory`) |
-| WireMock.Net | 2.31.0 | EgDashboard.IntegrationTests | fake OctoMesh (identity, GraphQL, OIDC discovery) and fake trading platform |
+| WireMock.Net | 2.31.0 | IntegrationTests, TradingPlatform.Tests | fake OctoMesh (identity, GraphQL, OIDC discovery), fake trading platform |
 | Microsoft.Playwright | 1.64.1 | EgDashboard.IntegrationTests | browser tests; uses the installed Edge, so no `playwright install` is needed |
 
 ## Getting started
 
-The dashboard reads our tenant `eg-ttm` with the service client `eg-ttm-api` (both in `appsettings.json`). It needs the client's **secret**, which never goes into the repo. The trading-platform client is disabled by default and does not submit positions automatically. Store the OctoMesh secret once on your machine with .NET user-secrets (kept in your user profile, outside the repo):
+The dashboard reads our tenant `eg-ttm` with the service client `eg-ttm-api` (both in `appsettings.json`). It needs the client's **secret**, which never goes into the repo. Store the OctoMesh secret once on your machine with .NET user-secrets (kept in your user profile, outside the repo):
 
 ```
 dotnet user-secrets set "OctoMesh:ClientSecret" "<secret>" --project src/EgDashboard.Web

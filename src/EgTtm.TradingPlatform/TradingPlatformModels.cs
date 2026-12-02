@@ -1,4 +1,4 @@
-namespace EgDashboard.Web.TradingPlatform;
+namespace EgTtm.TradingPlatform;
 
 public enum TradingPositionType
 {

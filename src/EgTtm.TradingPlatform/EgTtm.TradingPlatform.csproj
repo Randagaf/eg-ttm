@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Client of the shared trade contract (Infos/HandelsplatformAPI.yaml, draft 0.3.1) for the
+       ENERGY_COMMUNITY role. Used by the trader service; tested against fakes and the simulator. -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EgTtm.TradingPlatform.Tests" />
+  </ItemGroup>
+
+</Project>

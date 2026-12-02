@@ -9,6 +9,7 @@ How the code is tested, how to run each kind of test, and the pitfalls we ran in
 | `tests/EgDashboard.Core.Tests` | domain model: Vienna days (92/96/100 slots), frozen rule around 06:00, key figures incl. division by zero, gaps, data quality, metering point days | xUnit |
 | `tests/EgDashboard.OctoMesh.Tests` | token provider (parameters, caching, renewal, cooldown after failures, 5xx = outage, nothing secret in logs), GraphQL client (errors with HTTP 200 and 400, 401 retry, mutations refused), data source mapping and paging | xUnit, `FakeTimeProvider`, `FakeLogger`, reference responses in `Fixtures/` |
 | `tests/EgDashboard.Web.Tests` | SQLite day cache, short-term cache, read-through service (what is cached when), OctoMesh status; Razor components (line chart incl. tooltip on keyboard focus, filters, badges) and pages | xUnit, bUnit 2, `FakeEnergyDataSource`, `ServiceHarness` |
+| `tests/EgTtm.TradingPlatform.Tests` | trading client: every supported operation with methods, paths, query filters, headers, decimals and idempotency key; structured errors, `Retry-After`, timeout; options validation (off by default, HTTPS, API key) | xUnit, WireMock.Net (`FakeTradingPlatform`) |
 | `tests/EgDashboard.IntegrationTests` | the whole app: startup and configuration, read-through chain over HTTP to a fake OctoMesh, operations endpoints, pages as HTML, the built app as a separate process (stdout JSON, exit code), opt-in live and browser tests | `WebApplicationFactory`, WireMock.Net (`FakeOctoMesh`), Playwright |
 
 Reference responses (valid **and** invalid) live in `tests/EgDashboard.OctoMesh.Tests/Fixtures/`. They are modelled on real answers from tenant `eg-ttm` (15.11.2026), including float noise, numeric strings, missing cells, paging and GraphQL errors.
@@ -42,7 +43,7 @@ They show up as **skipped** in a normal run. Switch them on with an environment 
 | Double | Where | Stands in for |
 |---|---|---|
 | `FakeOctoMesh` | IntegrationTests | identity (token endpoint) and GraphQL of tenant `eg-ttm`, built with WireMock.Net; answers per operation name (`DaySums`, `DayProfile`, …); can fail tokens (503) or queries (GraphQL errors) |
-| `FakeTradingPlatform` | IntegrationTests | all authenticated `ENERGY_COMMUNITY` API operations from OpenAPI draft 0.3.1 (identity/profile, markets, position lifecycle, allocations and trades); verifies methods, paths, query filters, headers, decimal JSON and idempotency, plus structured errors, timeout and `Retry-After` handling |
+| `FakeTradingPlatform` | TradingPlatform.Tests | all authenticated `ENERGY_COMMUNITY` API operations from OpenAPI draft 0.3.1 (identity/profile, markets, position lifecycle, allocations and trades); verifies methods, paths, query filters, headers, decimal JSON and idempotency, plus structured errors, timeout and `Retry-After` handling |
 | `FakeIdentity`, `LoginEnabledFactory` | IntegrationTests | OctoMesh Identity's discovery document (WireMock) and the app with the login on; `LoginTests` check the redirect (client, `acr_values`, PKCE, https behind the Ingress), anonymous probes, login for `/health` and `/metrics`, and that a missing client secret stops the start |
 | `DashboardFactory` / `FakeOctoMeshFactory` | IntegrationTests | the app in environment `Testing` (no user-secrets), temp cache, fake clock for the app's date logic ("now" = 15.11.2026 10:00 UTC) |
 | `FakeEnergyDataSource`, `ServiceHarness` | Web.Tests | OctoMesh behind `IEnergyDataSource`, counts calls, can fail per day or leave days without allocation |
@@ -57,6 +58,7 @@ Line coverage per production project (best value over the test projects): Core 1
 | Pitfall | What to do |
 |---|---|
 | A test project without tests fails `dotnet test` (exit code 8 under Microsoft.Testing.Platform) | create a test project together with its first tests |
+| WireMock's `localhost` URL: on Windows the first connection tries IPv6 and takes about a second, so short client timeouts fail at random | use `127.0.0.1` (as `FakeTradingPlatform.Url` does) and give only the timeout test a short timeout |
 | Settings from `WebApplicationFactory.ConfigureAppConfiguration` are not visible while `Program` registers its services | for switches read at registration (`Authentication:Enabled`) use `builder.UseSetting(...)`, as `LoginEnabledFactory` does |
 | Replacing the global `TimeProvider` with a fake clock makes tests **hang**: Polly's retry delays wait on fake time | replace only the keyed clock `DataServiceCollectionExtensions.ClockKey` (as `DashboardFactory` does) |
 | Paging test data that always says `hasNextPage: true` loops forever | the data source aborts when the cursor does not advance; use proper page sequences in tests |

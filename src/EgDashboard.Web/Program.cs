@@ -2,7 +2,6 @@ using EgDashboard.OctoMesh;
 using EgDashboard.Web.Components;
 using EgDashboard.Web.Data;
 using EgDashboard.Web.Hosting;
-using EgDashboard.Web.TradingPlatform;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,10 +16,6 @@ builder.Services.AddRazorComponents()
 // user-secrets (Development) or the environment variable OctoMesh__ClientSecret; without it the
 // app does not start (options are validated on start-up).
 builder.Services.AddOctoMesh(builder.Configuration);
-
-// Trading is opt-in until the API host and credentials are available. Nothing is submitted
-// automatically; the client is exercised against a local WireMock server in integration tests.
-builder.Services.AddTradingPlatform(builder.Configuration);
 
 // Read-through layer: frozen, complete days are kept in a local SQLite file (section "Data").
 builder.Services.AddDashboardData(builder.Configuration);

@@ -1,9 +1,9 @@
 using System.Net;
 using System.Text.Json;
-using EgDashboard.Web.TradingPlatform;
+using EgTtm.TradingPlatform;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace EgDashboard.IntegrationTests;
+namespace EgTtm.TradingPlatform.Tests;
 
 public sealed class TradingPlatformClientTests(FakeTradingPlatformFactory factory)
     : IClassFixture<FakeTradingPlatformFactory>
@@ -239,7 +239,9 @@ public sealed class TradingPlatformClientTests(FakeTradingPlatformFactory factor
     [Fact]
     public async Task Applies_the_configured_request_timeout()
     {
-        var client = factory.Services.GetRequiredService<ITradingPlatformClient>();
+        // The fake answers this market after 3 s; a client with a 1 s timeout gives up.
+        using var services = factory.Build(TimeSpan.FromSeconds(1));
+        var client = services.GetRequiredService<ITradingPlatformClient>();
 
         await Assert.ThrowsAsync<TaskCanceledException>(() =>
             client.GetMarketAsync(new DateOnly(2026, 12, 7), TestContext.Current.CancellationToken));

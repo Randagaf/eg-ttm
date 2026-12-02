@@ -1,8 +1,10 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
 
-namespace EgDashboard.IntegrationTests;
+namespace EgTtm.TradingPlatform.Tests;
 
 public sealed class FakeTradingPlatform : IDisposable
 {
@@ -38,7 +40,8 @@ public sealed class FakeTradingPlatform : IDisposable
 
     public WireMockServer Server { get; }
 
-    public string Url => Server.Urls[0];
+    // 127.0.0.1 instead of "localhost": on Windows the IPv6 attempt first costs about a second.
+    public string Url => Server.Urls[0].Replace("localhost", "127.0.0.1", StringComparison.Ordinal);
 
     public IEnumerable<WireMock.IRequestMessage> AllRequests =>
         Server.LogEntries
@@ -235,26 +238,41 @@ public sealed class FakeTradingPlatform : IDisposable
             .WithBody(body);
 }
 
-public sealed class FakeTradingPlatformFactory : DashboardFactory
+/// <summary>The client from <c>AddTradingPlatform</c>, configured against <see cref="FakeTradingPlatform"/>.</summary>
+public sealed class FakeTradingPlatformFactory : IDisposable
 {
-    public FakeTradingPlatform TradingPlatform { get; } = new();
+    private readonly ServiceProvider _services;
 
-    protected override IDictionary<string, string?> Settings
+    public FakeTradingPlatformFactory()
     {
-        get
-        {
-            var settings = base.Settings;
-            settings["TradingPlatform:Enabled"] = "true";
-            settings["TradingPlatform:BaseUrl"] = TradingPlatform.Url;
-            settings["TradingPlatform:ApiKey"] = FakeTradingPlatform.ApiKey;
-            settings["TradingPlatform:RequestTimeout"] = "00:00:01";
-            return settings;
-        }
+        _services = Build(TimeSpan.FromSeconds(10));
     }
 
-    protected override void Dispose(bool disposing)
+    /// <summary>A second client against the same fake with its own timeout (for the timeout test).</summary>
+    public ServiceProvider Build(TimeSpan requestTimeout)
     {
-        base.Dispose(disposing);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["TradingPlatform:Enabled"] = "true",
+                ["TradingPlatform:BaseUrl"] = TradingPlatform.Url,
+                ["TradingPlatform:ApiKey"] = FakeTradingPlatform.ApiKey,
+                ["TradingPlatform:RequestTimeout"] = requestTimeout.ToString("c", System.Globalization.CultureInfo.InvariantCulture),
+            })
+            .Build();
+        return new ServiceCollection()
+            .AddLogging()
+            .AddTradingPlatform(configuration)
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+    }
+
+    public FakeTradingPlatform TradingPlatform { get; } = new();
+
+    public IServiceProvider Services => _services;
+
+    public void Dispose()
+    {
+        _services.Dispose();
         TradingPlatform.Dispose();
     }
 }

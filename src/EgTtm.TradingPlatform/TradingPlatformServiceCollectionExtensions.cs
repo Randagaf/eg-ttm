@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace EgDashboard.Web.TradingPlatform;
+namespace EgTtm.TradingPlatform;
 
 public static class TradingPlatformServiceCollectionExtensions
 {

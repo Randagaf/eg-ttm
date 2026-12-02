@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The trading-platform client against a WireMock fake of the platform (FakeTradingPlatform). -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EgTtm.TradingPlatform\EgTtm.TradingPlatform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
+    <PackageReference Include="WireMock.Net" />
+  </ItemGroup>
+
+</Project>

@@ -190,10 +190,6 @@ Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --pro
 | `Data:MasterDataCacheDuration` | `00:05:00` | reuse of the metering point list |
 | `Data:MaxRangeDays` / `MaxParallelQueries` | `92` / `4` | largest date range per request / parallel OctoMesh queries |
 | `Logging:Format` | `json` (`simple` in Development) | log format on stdout |
-| `TradingPlatform:Enabled` | `false` | register an active trading-platform client; no position is submitted automatically |
-| `TradingPlatform:BaseUrl` | — | API base URL; HTTPS is required except for loopback HTTP in local tests |
-| `TradingPlatform:ApiKey` | — | **secret**: user-secrets locally, environment variable or Kubernetes Secret; never in a repo file |
-| `TradingPlatform:RequestTimeout` | `00:00:30` | request timeout (greater than zero, at most five minutes) |
 | `Authentication:Enabled` | `false` | login via OctoMesh Identity (OIDC); read at start-up ([Switch on the login](#switch-on-the-login)) |
 | `Authentication:Authority` | `https://connect.machasing.com` | OIDC issuer (discovery document); HTTPS required |
 | `Authentication:Tenant` | `eg-ttm` | sent as `acr_values=tenant:<tenant>` |
@@ -203,7 +199,7 @@ Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --pro
 | `DataProtection:KeysPath` | — (in Kubernetes `/data/keys`) | folder for the keys of the login cookie and Blazor circuits; on the volume they survive pod restarts |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | — | when set, metrics and traces are also exported via OTLP (e.g. dash0) |
 
-The trading client is currently exercised only by automated tests against WireMock. It performs no background requests. It implements the authenticated `ENERGY_COMMUNITY` operations from `Infos/HandelsplatformAPI.yaml` (draft 0.3.1): identity and own-profile read/update, market listing/details, position submission/list/read/update/cancel, allocations and trades. ADMIN operations, public registration, browser login/logout and unauthenticated health checks are not part of this machine client. To call it from application code, set `TradingPlatform:Enabled=true` and provide a confirmed API host and key. For local secret storage use `dotnet user-secrets set "TradingPlatform:ApiKey" "<key>" --project src/EgDashboard.Web`; never run `dotnet user-secrets list` or print the configuration. The API key must be supplied through a Kubernetes Secret if enabled in Kubernetes. API errors are surfaced as `TradingPlatformException` with status, code, request ID, details and any `Retry-After` header. Automatic retries are intentionally not configured; callers must retain and reuse the same `Idempotency-Key` if they explicitly retry a position submission.
+The dashboard no longer contains the trading-platform client: it is the library `src/EgTtm.TradingPlatform`, which the trader service will host ([architecture.md](architecture.md#target-design-three-services)). Its settings (section `TradingPlatform`: `Enabled` default `false`, `BaseUrl` HTTPS except loopback, `ApiKey` **secret**, `RequestTimeout` default `00:00:30`, at most five minutes) are validated at start-up of the hosting service; the API key comes from user-secrets or a Kubernetes Secret and is never logged. The client does not retry by itself; a caller that retries a position submission must reuse the same `Idempotency-Key`.
 
 ## Endpoints
 
@@ -231,7 +227,6 @@ Worth knowing:
 | `EgDashboard.Web.Hosting.StartupConfigurationLogger` | at start: tenant, client, URLs, cache path, cut-off (never the secret) |
 | `EgDashboard.OctoMesh.AccessTokenProvider` | token issued / rejected (OAuth error code) / identity unreachable |
 | `EgDashboard.OctoMesh.GraphQlClient` | failed queries with operation, HTTP status, GraphQL error code |
-| `EgDashboard.Web.TradingPlatform.TradingPlatformClient` | failed trading API calls with operation, HTTP status, error code and request ID |
 | `EgDashboard.Web.Data.EnergyDataService` | failed reads; frozen days that stay live because they are incomplete |
 | `EgDashboard.Web.Data.SqliteDayCache` | cache opened, cleared, unreadable entries |
 

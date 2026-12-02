@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace EgDashboard.Web.TradingPlatform;
+namespace EgTtm.TradingPlatform;
 
 public sealed class TradingPlatformException : Exception
 {

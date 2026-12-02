@@ -14,12 +14,14 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `Directory.Packages.props` | Central package versions. Projects reference packages **without** a version |
 | `src/EgDashboard.Core/` | Domain model and analysis of the community, no I/O |
 | `src/EgDashboard.OctoMesh/` | Read-only OctoMesh client (token, GraphQL) |
-| `src/EgDashboard.Web/` | Blazor Server dashboard and opt-in trading-platform client (the runnable app) |
+| `src/EgDashboard.Web/` | Blazor Server dashboard (the runnable app) |
+| `src/EgTtm.TradingPlatform/` | Client library of the shared trade contract (draft 0.3.1, `ENERGY_COMMUNITY` role), for the trader service |
 | `tests/Directory.Build.props` | Shared test settings: xUnit v3 (test projects are executables), code coverage, `using Xunit` |
 | `tests/EgDashboard.Core.Tests/` | Unit tests for Core |
 | `tests/EgDashboard.OctoMesh.Tests/` | Unit tests for the OctoMesh client; reference responses in `Fixtures/` |
 | `tests/EgDashboard.Web.Tests/` | Unit tests for the Web project: cache, read-through service, bUnit component and page tests |
-| `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` against `FakeOctoMesh` and `FakeTradingPlatform` (WireMock.Net); process tests of the built app; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
+| `tests/EgTtm.TradingPlatform.Tests/` | Unit tests for the trading client against `FakeTradingPlatform` (WireMock.Net) |
+| `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` against `FakeOctoMesh` (WireMock.Net); process tests of the built app; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
 | `src/EgDashboard.Web/Dockerfile` | Container image of the dashboard (build context = repo root) |
 | `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |
 | `deploy/` | Kubernetes manifests (kustomize): `base/` (ConfigMap, PVC, Deployment, Service), overlays `kind/` (local cluster config, namespace with lab quota, local image) and `cloud-lab/` (FH cluster, image from `ghcr.io`, pull secret; optional component `cloud-lab/login` = OIDC login + Ingress, off until an OIDC client exists); no Secret in Git |
