@@ -145,8 +145,9 @@ The offline dashboard reads tenant `eg-ttm` from `https://assets.machasing.com/t
 | Data quality | `L1`/`L2`/`L3` in the time series; the GraphQL enum of the entity spells it `L_1`/`L_2`/`L_3`. Only L1 and L2 may be billed |
 | Grouping (`a01`) | `groupingAggregation` with `groupByColumnPaths` (`obisCode`, `window_start`, `dataQuality`) and `columnPaths` `{ attributePath: "amount.value", aggregationType: SUM / COUNT }` → result columns `amountvalue_sum`, `amountvalue_count` |
 | Rollups (`a02`–`a06`) | only `Amount.Value` and `DataQuality` are rolled up (`amountvalue_sum`, `amountvalue_max`, `dataquality_max`; see `rollupQueryMetadata(rtId:)`), **per anchor**: there is no `obisCode` column. **Not used by us:** a `simple` query on `a03` ignored the `rtIds` filter, and its sums did not match the 15-minute values (about twice as high for 02.11.2026) |
-| Paging of rows | `rows(first, after)` is only stable with a `sortOrder` on a unique key (`window_start` + `rtId`). Without it, pages overlap: 111 unique rows out of 204 in the test |
+| Paging of rows | `rows(first, after)` was only stable with a `sortOrder` on a unique key (`window_start` + `rtId`); without it pages overlapped (111 unique rows out of 204 in the test). Fixed in OctoMesh 3.5.77 (lab since 17.11.2026): pages now have a fixed order by time, then `rtId`, and `sortOrder` is optional. We keep sending it |
 | Errors | execution errors with HTTP 200 in `errors` (e.g. `ASSET1004 Invalid column paths`); schema validation errors with HTTP 400 and `errors` (e.g. `PROVIDED_NON_NULL_ARGUMENTS`) |
+| Rounding | the D+1 allocation rounds down to 0.001 kWh per quarter hour, so G.01T is slightly below G.01 (course page 04): not a gap |
 | Data | simulated values have floating-point noise (e.g. `2.2e-16`): we round to 6 decimals. On 15.11.2026 the D+1 allocation (G.03, G.01T, P.01T) was missing for 11.–14.11. although those days were past the cut-off; earlier days were complete |
 
 The queries the dashboard sends are in `src/EgDashboard.OctoMesh/Queries.cs`.

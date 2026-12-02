@@ -7,7 +7,7 @@ Sources:
 | Key | Source |
 |---|---|
 | PDF | `Infos/VSYS_EG_WS26.pdf`, assignment "Semesterprojekt Energiegemeinschaften" (slide number) |
-| C08, C03, C10 | course repo `Infos/ExampleProject/docs/08-team-energiegemeinschaft.md`, `03-…-fachlich.md`, `10-team-handelsplattform.md` (checkout of 07.11.2026, check for updates) |
+| C08, C03, C04, C10 | course repo `Infos/ExampleProject/docs/08-team-energiegemeinschaft.md`, `03-…-fachlich.md`, `04-daten-und-simulation.md`, `10-team-handelsplattform.md` (checked against the state of 23.11.2026, commit `bafdb92`) |
 | API | trade contract `Infos/HandelsplatformAPI.yaml`, OpenAPI 3.1, draft **0.3.1** (section of the description) |
 | INF | infra onboarding and service catalogue (26.11.2026), summarised in [lab-platform.md](lab-platform.md) |
 | LAB | tasks from the lab of 27.11.2026 ([lab-platform.md](lab-platform.md#tasks-from-the-lab-of-27112026-until-the-next-lab)) |
@@ -27,12 +27,14 @@ Sources:
 | R-MP-1 | Master data: globally unique ID, EG assignment, type (consumer/producer/prosumer), position, technical status, activation/deactivation date, change history | PDF 4 | partial | read and shown from OctoMesh (`MeteringPoint`, page `/metering-points`); change history not shown yet |
 | R-MP-2 | Management functions: create, show, change, check assignment, deactivate, trace history | PDF 4, 10 | open | dashboard is read-only today; own meters via adapter `registerMeteringPoint` (lab 4b); management UI is a roadmap item |
 | R-MP-3 | Own metering points in the reserved range `AT009998…` (33 characters), e.g. a battery as two meters | C08 (lab 4b), C03 | open | lab 4b, adapter routes in [data-contract.md § 3](data-contract.md#3-octomesh-adapter-eg--lab-platform) |
+| R-MP-4 | Optional: own **simulated** metering points (e.g. more PV): created in the EC app, data source `Simulated` and status `Active` set in the Studio, participation period created per GraphQL mutation; values from the next simulation run | C04 (23.11.2026) | open (optional) | manual steps, summary in [lab-platform.md](lab-platform.md#own-simulated-metering-points); the dashboard itself never writes (decision #5) |
 | R-RD-1 | Readings accepted only for known and **active** metering points | PDF 5, 13 | partial | enforced by the OctoMesh adapter for simulated and adapter readings; our own test with invalid reference data still open |
 | R-RD-2 | Intervals (start, end, time zone) unambiguous; energy in kWh, power in kW | PDF 5 | partial | Vienna days as UTC ranges with 92/96/100 slots (`CommunityCalendar`, `CommunityCalendarTests`) |
 | R-RD-3 | Idempotent ingestion: a duplicate reading is aggregated once | PDF 5, 12, 13 | partial | `MeteringPointDay` counts one value per slot (`MeteringPointDayTests`); ingestion itself is OctoMesh's |
 | R-RD-4 | Gaps are flagged, lower data quality and are visible in the dashboard | PDF 5, 13 | done | `GapFinder`, `DataQuality`, page `/quality` (`GapFinderTests`, `DataQualityTests`, page tests) |
 | R-RD-5 | Corrections stay traceable (versioned) and trigger recalculation | PDF 5, 12 | partial | frozen-day rule: open days are re-read, frozen days cached; versioned history of corrections open |
 | R-RD-6 | Simulated, estimated and valid values are distinguishable | PDF 5 | done | quality levels L1/L2/L3 per register (`DataQuality`), shown per day and per metering point |
+| R-RD-8 | **Our job** (not the platform's): detect gaps and inconsistencies of the D+1 allocation (missing days, missing quarter hours, Σ `G.03` ≠ Σ (`G.01T` − `P.01T`)), show them in the dashboard and report them to the course staff (day, tenant, register, anchor, never a token); the platform catches up missing days, we never run the allocation | C08 "Zuständigkeiten" (17.11.2026) | partial | missing days and quarter hours: `DataQuality`, `GapFinder`, page `/quality`; the consistency check Σ `G.03` = Σ (`G.01T` − `P.01T`) is open (WP-31); the allocation rounds down to 0.001 kWh per quarter hour, so `G.01T` slightly below `G.01` is not an error |
 | R-RD-7 | Automated validation with valid **and** invalid reference datasets | PDF 5 | partial | reference responses in `tests/EgDashboard.OctoMesh.Tests/Fixtures`; invalid reading datasets open (with own meters, lab 4b) |
 
 ## 3. Aggregation, forecast, position
@@ -148,4 +150,4 @@ End-to-end demo: create metering points → import readings → compute position
 ## Open questions about the sources
 
 - The trade contract refers to example files `beispiele_v0.3/gueltig/` and `ungueltig/` that we don't have yet: ask the IMC groups; they become test fixtures.
-- The course repo checkout is from 07.11.2026; update the submodule and check the pages for changes (trade contract v1.0, AIT contract).
+- Course repo checked against its state of 23.11.2026 (commit `bafdb92`); no trade contract v1.0 and no AIT contract there yet.
