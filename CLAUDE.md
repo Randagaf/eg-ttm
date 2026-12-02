@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. The read-only dashboard is built; an opt-in trading-platform HTTP client is tested against WireMock, but no forecast-driven position submission or live platform calls exist yet. Cloud-Lab deployment remains gated on the system-wide authentication/access decision. M2 (20.11.2026) has passed; confirm its delivery status and the next milestone.
+The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. The read-only dashboard is built; an opt-in trading-platform HTTP client is tested against a fake. Target design (02.12.2026): **three services** (data cache, trader, dashboard; `docu/architecture.md`), built step by step along `docu/roadmap.md`. The dashboard deploys to cloud-lab without Ingress (`kubectl port-forward`); the OIDC login is built but off until the infra team issues an OIDC client. M1 role concept and the M2 AIT daily-totals interface are still open; next milestone M3 (~11.12.).
 
 | Path | What it is |
 |---|---|
@@ -72,7 +72,7 @@ The shared Rider config under `.idea/.idea.EG-TTM/.idea/` is committed on purpos
 
 - `README.md` (repo root) is the human-readable overview. Keep it short and current.
 - `docu/operations.md` is the operations page of the dashboard (run, configuration keys, endpoints, logs, metrics, troubleshooting): update it when a setting, endpoint, log or metric changes.
-- `docu/testing.md` (how to test, opt-in tests, pitfalls), `docu/decisions.md` (decision log: add an entry for every decision with its reason), `docu/lab-platform.md` (tenant, data situation, cluster rules, infra AAA rules, course timeline and lab tasks for humans), `docu/security.md` (data flow diagram, STRIDE threat model, OWASP review checklist), `docu/requirements.md` (traceability matrix of every given requirement: source, implementation, test, status; update it in the same change), `docu/architecture.md`, `docu/data-contract.md`, `docu/offline-dashboard-plan.md`.
+- `docu/testing.md` (how to test, opt-in tests, pitfalls), `docu/decisions.md` (decision log: add an entry for every decision with its reason), `docu/lab-platform.md` (tenant, data situation, cluster rules, infra AAA rules, course timeline and lab tasks for humans), `docu/security.md` (data flow diagram, STRIDE threat model, OWASP review checklist), `docu/roadmap.md` (preliminary planning: work packages, dependencies, acceptance; update after every lab), `docu/requirements.md` (traceability matrix of every given requirement: source, implementation, test, status; update it in the same change), `docu/architecture.md`, `docu/data-contract.md`, `docu/offline-dashboard-plan.md`.
 - **All other documentation goes in `docu/`**: architecture, operations/deployment, API and data contracts, data model, decisions. Don't create doc files anywhere else.
 - **Keep docs up to date in the same change as the code.** When a change affects behaviour, interfaces, the data contract, the data model, deployment or commands, update the matching file in `docu/` (and the README or this file if they are affected). Remove documentation that no longer applies instead of leaving it stale.
 - `Infos/` is read-only course material. Don't edit it or add to it. **Never modify, update, stage or commit anything in `Infos/ExampleProject`** (the submodule); the user's local changes there stay as they are and are not mentioned in reports.

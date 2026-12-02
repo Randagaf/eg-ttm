@@ -302,7 +302,7 @@ All further documentation is in [`docu/`](docu/):
 | [requirements.md](docu/requirements.md) | every requirement we were given (assignment, course, trade contract, infra rules) with implementation, test and status |
 | [decisions.md](docu/decisions.md) | decisions and their reasons |
 | [offline-dashboard-plan.md](docu/offline-dashboard-plan.md) | the plan of the offline dashboard and its steps |
-| [handelsplattform-kubernetes-plan.md](docu/handelsplattform-kubernetes-plan.md) | next steps: trading API simulation, Kubernetes access, and follow-up milestone |
+| [roadmap.md](docu/roadmap.md) | preliminary planning: work packages until M3, M4 and M5 with dependencies and acceptance |
 
 The original course material (slides and handouts, in German) is in [`Infos/`](Infos/).
 
