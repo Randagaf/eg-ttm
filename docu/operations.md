@@ -167,6 +167,43 @@ Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --pro
 
 `Authentication:Enabled` is read once at start-up; the app refuses to start if the final configuration says otherwise than at registration, so the login can never end up silently off.
 
+## Local trading platform simulator
+
+`tools/TradingPlatformSimulator` is a trading platform for development and tests that implements the **whole** shared trade contract (`Infos/HandelsplatformAPI.yaml`, draft 0.3.1): login and logout with Bearer tokens, `/me`, registration and the admin's community management (status, credentials, delete), positions, markets, market close with settlement, result, allocations, trades and `/health/*`. It keeps everything in memory: a restart starts again with the configured markets and communities. Never deploy it behind a public Ingress (dev credentials, no persistence).
+
+```
+dotnet run --project tools/TradingPlatformSimulator        # http://localhost:5080 (environment Development)
+```
+
+Dev accounts (only in `tools/TradingPlatformSimulator/appsettings.Development.json`, obviously fake values): admin `admin@simulator.local` with API key `dev-admin-api-key`; community `eg-ttm` (ID `3f6c1c8e-5b1f-4c37-a8b1-1c6d9b9d2a10`) with API key `dev-eg-ttm-api-key`; a second community `eg-other` with `dev-eg-other-api-key`. Example (Git Bash):
+
+```
+curl -H "X-API-Key: dev-eg-ttm-api-key" "http://localhost:5080/markets?status=OPEN"
+curl -X POST -H "X-API-Key: dev-eg-ttm-api-key" -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
+     -d '{"deliveryDate":"<an open day>","type":"OFFER","quantityKwh":42.5}' http://localhost:5080/positions
+curl -X POST -H "X-API-Key: dev-admin-api-key" http://localhost:5080/markets/<day>/close     # settle the day
+```
+
+How it behaves (all from the contract, details and tests in [testing.md](testing.md)):
+
+- **Markets** are created at start, as the contract expects the operator to do outside the API: one `DAY` market per day from today − `DaysBack` to today + `DaysAhead` (Vienna). `closesAt` is the day before delivery at `ClosesAtLocalTime` (Vienna); if that is already past at start (historical market runs), start + `LateMarketWindow`. Days in `QuarterHourDates` are `QUARTER_HOUR` markets.
+- **Settlement** when the admin calls `POST /markets/{d}/close`: OPEN positions become CLOSED (REJECTED for a community that is not ACTIVE), then the reference rule of group 1 with fixed prices: pro rata on oversupply (rounded down to 0.001 kWh, the rest by `createdAt`), demands covered from offers and the reserve plant, every amount rounded commercially per trade; result, allocations and trades are stored in one step (`SETTLED`, answer 200). A day in `FailFirstSettlementOf` fails at the first attempt (`FAILED`, answer 202, poll `GET /markets/{d}`); calling close again retries.
+- **Rules:** the contract's check order (401 → 429 → 403 → idempotency → 400 → 404 → 403 own resource → 409), idempotency per identity (same key and same JSON content: the stored answer, also after `closesAt`; other content: `409 IDEMPOTENCY_KEY_REUSED`), one position per community, day and interval, `MARKET_CLOSED` from `closesAt`, tenant separation (a community sees only its own data, foreign IDs 403), `X-Request-Id` and `Api-Version` on every answer, API keys and passwords stored only as hashes, rate limit and lockout after failed logins on the public endpoints (`429` with `Retry-After`).
+- **Access log:** every 401 and 403 is logged (category `TradingPlatformSimulator.Access`) with request ID, time, identity, endpoint and target community, never with credentials.
+
+| Key (section `Simulator`) | Default | Meaning |
+|---|---|---|
+| `Admin:Email` / `Password` / `ApiKey` | — | the operator's account (Development only) |
+| `Communities:n:Id`, `Email`, `CommunityCode`, `Name`, `Status`, `ApiKey`, `Password` | — | communities known at start (the API can register more) |
+| `Markets:DaysBack` / `DaysAhead` | `7` / `3` | which delivery days get a market |
+| `Markets:ClosesAtLocalTime` / `LateMarketWindow` | `12:00` / `01:00:00` | `closesAt` rule, see above |
+| `Markets:QuarterHourDates:n` | — | days with `QUARTER_HOUR` markets |
+| `Prices:BuyEurPerKwh` / `SellEurPerKwh` / `ReserveEurPerKwh` | `0.10` / `0.14` / `0.20` | fixed prices (reference example of the contract) |
+| `Reserve:CapacityKwh` | — (enough) | reserve capacity per interval; less gives `PARTIAL` / `UNAVAILABLE` and `RESERVE_SHORTAGE` |
+| `RateLimit:PermitLimit` / `Window` / `MaxFailedLogins` / `Lockout` | `20` / `00:01:00` / `5` / `00:01:00` | limits of login and registration |
+| `TokenLifetime` | `01:00:00` | validity of Bearer tokens (`expiresIn`) |
+| `FailFirstSettlementOf:n` | — | days whose first settlement fails |
+
 ## Configuration
 
 `appsettings.json`, overridable by environment variables (`Section__Key`, e.g. `OctoMesh__ClientSecret`). Invalid or missing settings stop the app at start-up with one critical log line and exit code 1.

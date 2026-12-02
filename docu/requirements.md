@@ -72,7 +72,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | R-TP-12 | Results (`/allocations`, `/trades`) only after `SETTLED`; `409 MARKET_NOT_SETTLED` means wait | API "Statusübergänge" | partial | client maps the error; polling in the trader planned |
 | R-TP-13 | Handle rate limits: `429` with `Retry-After` | API "Mandantentrennung" | partial | client exposes `Retry-After`; waiting in the trader planned |
 | R-TP-14 | Trade rejection: status and cause are stored and shown | PDF 13 | open | trader store + dashboard page "Trading" (planned) |
-| R-TP-15 | Simulate the platform exchange locally (lab task) | LAB 3 | partial | `FakeTradingPlatform` (static, test only, `tests/EgTtm.TradingPlatform.Tests`); stateful full-contract simulator planned |
+| R-TP-15 | Simulate the platform exchange locally (lab task) | LAB 3 | done | `tools/TradingPlatformSimulator`: whole contract, stateful, settlement by the reference rule of group 1 ([operations.md](operations.md#local-trading-platform-simulator)); `TradingPlatformSimulator.Tests` cover every documented status of every operation and our client through a market day |
 
 ## 5. Security
 

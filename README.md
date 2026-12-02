@@ -197,12 +197,12 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 | xunit.runner.visualstudio | 4.0.1 | all test projects | test discovery in Rider / Visual Studio |
 | Microsoft.Testing.Extensions.CodeCoverage | 18.12.0 | all test projects | code coverage |
 | Microsoft.Extensions.Diagnostics.Testing | 11.0.0 | OctoMesh, Web, TradingPlatform, Integration tests | fake logger and metric collector |
-| Microsoft.Extensions.TimeProvider.Testing | 11.0.0 | OctoMesh, Web, Integration tests | fake clock |
+| Microsoft.Extensions.TimeProvider.Testing | 11.0.0 | OctoMesh, Web, Integration, simulator tests | fake clock |
 | bunit | 2.15.2 | EgDashboard.Web.Tests | Blazor component and page tests |
-| Microsoft.AspNetCore.Mvc.Testing | 11.0.0 | EgDashboard.IntegrationTests | whole app in memory (`WebApplicationFactory`) |
+| Microsoft.AspNetCore.Mvc.Testing | 11.0.0 | IntegrationTests, simulator tests | whole app in memory (`WebApplicationFactory`) |
 | WireMock.Net | 2.31.0 | IntegrationTests, TradingPlatform.Tests | fake OctoMesh (identity, GraphQL, OIDC discovery), fake trading platform |
-| JsonSchema.Net | 7.4.0 | EgTtm.TradingPlatform.Tests | validates requests and responses against the trade contract (JSON Schema 2020-12) |
-| YamlDotNet | 18.1.0 | EgTtm.TradingPlatform.Tests | reads the OpenAPI file of the trade contract |
+| JsonSchema.Net | 7.4.0 | TradingPlatform.Tests, simulator tests | validates requests and responses against the trade contract (JSON Schema 2020-12) |
+| YamlDotNet | 18.1.0 | TradingPlatform.Tests, simulator tests | reads the OpenAPI file of the trade contract |
 | Microsoft.Playwright | 1.64.1 | EgDashboard.IntegrationTests | browser tests; uses the installed Edge, so no `playwright install` is needed |
 
 ## Getting started

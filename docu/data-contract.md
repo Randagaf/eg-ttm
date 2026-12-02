@@ -85,6 +85,10 @@ To clarify with the IMC groups; until then the simulator and the trader follow t
 | The examples `beispiele_v0.3/gueltig/` and `ungueltig/` named in the contract | not received yet; will become test fixtures |
 | Version 1.0 (planned for M1) and the `/v1` path prefix | not published; we follow draft 0.3.1 |
 | Is AIT matching part of the platform? (course material, Oct 2026) | no |
+| `DELETE` of an already cancelled position after `closesAt`: 200 (idempotent) or `409 MARKET_CLOSED`? | 200 without change (the simulator does so) |
+| What does `close` answer when the settlement fails? Only 200 (`SETTLED`) and 202 (`CLOSED`) are documented | 202 with the market as `CLOSED`; `GET /markets/{deliveryDate}` then shows `FAILED` |
+| Top-level `code` of a 400 with one problem: the specific code (e.g. `INVALID_QUANTITY`) or `VALIDATION_FAILED`? | one problem: its specific code; several: `VALIDATION_FAILED`; `details` always per field |
+| Unknown query parameters (the contract only forbids unknown body fields) | ignored |
 | The check order ("Alle anderen Endpoints: 401 → 429 → 403 …") allows `429` on every endpoint, but only registration and login document a `429` response | the client handles `429` with `Retry-After` on every call; our tests accept an undocumented `429` only on `GET /markets/{deliveryDate}` |
 
 ## 2. Analytics interface (EG ↔ AIT)

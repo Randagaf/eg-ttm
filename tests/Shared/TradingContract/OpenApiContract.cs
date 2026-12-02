@@ -216,6 +216,13 @@ public sealed partial class OpenApiContract
     public IReadOnlyList<string> CheckSchema(string componentSchema, string json) =>
         [.. ValidateJson($"/components/schemas/{componentSchema}", json, componentSchema)];
 
+    /// <summary>The path template of the operation a request goes to, e.g. <c>/positions/{id}</c>; null if unknown.</summary>
+    public string? PathTemplateOf(string method, string pathAndQuery)
+    {
+        var (path, _) = SplitQuery(pathAndQuery);
+        return FindOperation(method, path, []) is { } match ? match.Template.Text : null;
+    }
+
     /// <summary>Documented status codes of an operation, e.g. for "every documented status is tested".</summary>
     public IReadOnlyList<int> DocumentedStatuses(string method, string pathTemplate) =>
         _spec["paths"]![pathTemplate]![method.ToLowerInvariant()]!["responses"]!.AsObject()
