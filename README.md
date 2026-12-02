@@ -88,54 +88,41 @@ flowchart LR
     POD -->|"logs on stdout"| LOG["terminal / docker logs"]
 ```
 
-### Final application: energy community service
+### Final application: three services
 
-The target at the end of the semester (milestones M2 to M5). The dashboard above becomes the web UI of this service.
+The target at the end of the semester (milestones M3 to M5), decided on 02.12.2026. The EG becomes three services in our namespace; the dashboard above becomes the web UI. Details, internal APIs and the daily flow: [docu/architecture.md](docu/architecture.md#target-design-three-services).
 
 ```mermaid
 flowchart LR
+    U["Browser"] -->|"HTTPS, login (OIDC)"| DASH
     subgraph OM["OctoMesh lab platform, tenant eg-ttm"]
-        SIM["Smart meter simulation<br/>and allocation D+1"]
-        GQL["GraphQL API"]
-        ADP["Adapter routes<br/>registerMeteringPoint,<br/>meterReadings, communityBalance"]
+        GQL["GraphQL API<br/>master data, readings, allocation D+1"]
+        ADP["Adapter routes<br/>own meters"]
         ID["Identity (OIDC)"]
     end
-    OWN["Own meters<br/>(e.g. battery as 2 meters)"]
     subgraph NS["Kubernetes namespace grp-eg-ttm"]
-        subgraph EG["Energy community service (C# / .NET 11)"]
-            REG["Metering point registry"]
-            ING["Reading ingestion<br/>and validation"]
-            AGG["Aggregation<br/>and data quality"]
-            TS["Daily totals API<br/>(Tagessummen)"]
-            FC["Forecast client"]
-            POS["Position service<br/>E_net = E_prod − E_cons"]
-            TC["Trading client"]
-            BILL["Member billing"]
-            UI["Web dashboard"]
-        end
-        DB[("Database on PVC")]
+        DASH["Dashboard<br/>web UI"]
+        CACHE["Data cache<br/>only OctoMesh reader,<br/>aggregation, quality,<br/>daily totals API, billing"]
+        TRADER["Trader<br/>forecast, E_net,<br/>one position per day"]
+        CDB[("PVC")]
+        TDB[("PVC")]
     end
     AIT["Forecast service (AIT)"]
-    IMC["Trading platforms (IMC)"]
-    OBS["dash0<br/>logs, metrics, traces"]
+    IMC["Trading platform (IMC)"]
+    OBS["dash0"]
 
-    SIM --> GQL
-    OWN --> ING
-    ING -->|"meterReadings"| ADP
-    REG -->|"registerMeteringPoint"| ADP
-    GQL -->|"master data, readings,<br/>allocation"| AGG
-    ID -.->|"tokens"| EG
-    AGG --> DB
-    REG --> DB
-    TS -->|"community totals only"| AIT
-    AIT -->|"forecast for day d"| FC
-    FC --> POS
-    POS -->|"one offer or demand per day"| TC
-    TC <-->|"position / trade result<br/>(shared data contract)"| IMC
-    TC --> BILL
-    AGG --> BILL
-    DB --> UI
-    EG -->|"stdout, OTLP"| OBS
+    DASH -->|"community data,<br/>per-meter values"| CACHE
+    DASH -->|"position, trade result"| TRADER
+    TRADER -->|"community totals only"| CACHE
+    CACHE --> GQL
+    CACHE --> ADP
+    CACHE --- CDB
+    TRADER --- TDB
+    AIT -->|"daily totals (M2)"| CACHE
+    TRADER <-->|"history / forecast"| AIT
+    TRADER <-->|"position / market, allocation, trades<br/>(contract 0.3.1)"| IMC
+    ID -.-> DASH
+    NS -->|"stdout, OTLP"| OBS
 ```
 
 ## Technology
@@ -294,7 +281,6 @@ kubectl port-forward svc/eg-ttm-dashboard 8080:80
 ```
 
 If the pod crashes with `The ClientSecret field is required`, the secret is empty: create it again as above, then `kubectl rollout restart deploy/eg-ttm-dashboard`. After rebuilding the image, repeat `kind load …` and run `kubectl rollout restart deploy/eg-ttm-dashboard`. If the pod does not get ready: `kubectl describe pod -l app=eg-ttm-dashboard` and `kubectl logs deploy/eg-ttm-dashboard`. Remove everything with `kind delete cluster --name eg-ttm`. More in [docu/operations.md](docu/operations.md#run-in-local-kubernetes-kind).
-| [requirements.md](docu/requirements.md) | every requirement we were given (assignment, course, trade contract, infra rules) with implementation, test and status |
 
 ## Documentation
 
@@ -308,6 +294,7 @@ All further documentation is in [`docu/`](docu/):
 | [testing.md](docu/testing.md) | test projects, opt-in live / browser / container tests, test doubles, pitfalls |
 | [data-contract.md](docu/data-contract.md) | trade API draft, AIT interface, OctoMesh adapter and GraphQL as we found it |
 | [lab-platform.md](docu/lab-platform.md) | our tenant and its data, schedules, cluster rules, course timeline |
+| [requirements.md](docu/requirements.md) | every requirement we were given (assignment, course, trade contract, infra rules) with implementation, test and status |
 | [decisions.md](docu/decisions.md) | decisions and their reasons |
 | [offline-dashboard-plan.md](docu/offline-dashboard-plan.md) | the plan of the offline dashboard and its steps |
 | [handelsplattform-kubernetes-plan.md](docu/handelsplattform-kubernetes-plan.md) | next steps: trading API simulation, Kubernetes access, and follow-up milestone |

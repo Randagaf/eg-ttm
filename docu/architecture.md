@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the read-only dashboard is built. The trading-platform HTTP client is implemented but disabled by default and tested only against a simulated service; forecast-driven submissions and Cloud-Lab deployment are still gated/planned. Sections marked **planned** are the target design, not built yet. Update this page when a part is built or the design changes. Decisions and their reasons: [decisions.md](decisions.md).
+Status (02.12.2026): the read-only dashboard is built; the trading-platform HTTP client is implemented, disabled by default and tested only against simulated services. The **target design** (three services, below) is decided; forecast, trader and the split into services are being built step by step ([roadmap.md](roadmap.md)). Sections marked **planned** are not built yet. Update this page when a part is built or the design changes. Decisions and their reasons: [decisions.md](decisions.md).
 
 ## System context
 
@@ -16,18 +16,125 @@ Smart Meter Simulator ──readings──▶  Energy Community (EG, this projec
 - Requests for another EG's data are rejected and logged.
 - All external interfaces are authenticated, encrypted (HTTPS) and versioned. Message formats are described in [data-contract.md](data-contract.md).
 
-## Target components (planned unless marked implemented)
+## Target design: three services
 
-| Component | Responsibility |
+Decided on 02.12.2026 ([decisions.md](decisions.md) #24), following the team's DFD sketch ([security.md](security.md#data-flow-diagram)). The EG consists of **three services** in our namespace. Each owns its data; they talk over small versioned HTTP APIs. Requirements and their status: [requirements.md](requirements.md).
+
+```mermaid
+flowchart LR
+    USER(["Member / operator<br/>(browser)"])
+    subgraph OM["OctoMesh lab platform, tenant eg-ttm"]
+        ID["Identity (OIDC)"]
+        GQL["GraphQL API"]
+        ADP["Adapter routes"]
+    end
+    subgraph NS["Kubernetes namespace grp-eg-ttm"]
+        DASH["Dashboard<br/>EgDashboard.Web"]
+        CACHE["Data cache<br/>EgTtm.DataCache"]
+        CDB[("SQLite<br/>PVC data-cache")]
+        TRADER["Trader<br/>EgTtm.Trader"]
+        TDB[("SQLite<br/>PVC trader")]
+    end
+    AIT["Forecast service (AIT)"]
+    IMC["Trading platform (IMC)"]
+
+    USER -->|"HTTPS, OIDC login"| DASH
+    DASH -->|"/api/v1 (key: dashboard)"| CACHE
+    DASH -->|"/api/v1 (key: dashboard)"| TRADER
+    CACHE -->|"GraphQL, client_credentials"| GQL
+    CACHE -->|"own meters (lab 4b)"| ADP
+    CACHE <--> CDB
+    TRADER -->|"community totals only<br/>(key: trader)"| CACHE
+    TRADER <--> TDB
+    TRADER -->|"aggregated history"| AIT
+    AIT -->|"forecast day d"| TRADER
+    TRADER -->|"position, X-API-Key"| IMC
+    IMC -->|"market, allocation, trades"| TRADER
+    AIT -->|"daily totals API (M2)"| CACHE
+    DASH -.->|"login"| ID
+```
+
+### Responsibilities
+
+| Service | Project | Owns | Does | Does not |
+|---|---|---|---|---|
+| **Data cache** | `src/EgTtm.DataCache` (today still inside `EgDashboard.Web`) | SQLite cache of frozen days; later billing data | the **only** reader of OctoMesh; daily balances, day profiles, data quality, per-meter values; own meters and readings via the adapter (lab 4b); the role-protected daily-totals interface for AIT (M2); member billing (M3/M4, needs per-member data, so it stays here) | send anything to trading; hand per-meter data to anyone but the dashboard |
+| **Trader** | `src/EgTtm.Trader` | SQLite: positions per delivery day, idempotency keys, forecasts used, market status, allocations, trades, error log | fetches community totals from the data cache, the forecast (AIT, simulated until the contract exists), computes `E_net`, submits **at most one position per delivery day**, changes it before `closesAt`, collects the result after settlement | read OctoMesh; see per-meter data |
+| **Dashboard** | `src/EgDashboard.Web` | nothing persistent (Data Protection keys only) | web UI with OIDC login: community data from the data cache, position and trade result from the trader | call OctoMesh, AIT or the trading platform |
+
+Why three: the trader handles only aggregates, so per-meter (personal) data never reaches the process that talks to other organisations; a crash or bug in the trader cannot take the dashboard down; each service has its own Kubernetes resources and secrets (the trading API key is only in the trader pod, the OctoMesh secret only in the data cache pod). The price: two internal APIs with authentication, three images and deployments.
+
+### Internal APIs (version 1)
+
+All under `/api/v1`, JSON, `X-Request-Id` passed through and logged. Authentication: header `X-Api-Key`, **one key per calling service** (Kubernetes Secret), mapped to a caller name; allowed callers per endpoint. A missing or unknown key gives `401`, a known caller on an endpoint it may not use gives `403`; both are logged with request ID, caller, endpoint and remote address (mandatory security test, [requirements.md](requirements.md) R-SE-1). Error body as in the trade contract: `{ code, message, requestId }`. Reason for keys instead of OctoMesh tokens: no per-service OIDC clients yet ([decisions.md](decisions.md) #25).
+
+| Service | Endpoint | Allowed callers | Content |
+|---|---|---|---|
+| Data cache | `GET /api/v1/community/daily-balances?from=&to=` | dashboard, trader | community totals per Vienna day: consumption, production, G.03, G.01T, P.01T, D, U, completeness |
+| Data cache | `GET /api/v1/community/day-profile?date=` | dashboard, trader | community totals per 15-minute slot |
+| Data cache | `GET /api/v1/community/quality?from=&to=` | dashboard | quality per day (L1/L2/L3, gaps) |
+| Data cache | `GET /api/v1/metering-points`, `GET /api/v1/metering-points/{id}/values?date=` | **dashboard only** | master data and per-meter values (personal data) |
+| Data cache | daily totals for AIT (M2) | AIT (OctoMesh token with role, planned) | community totals only; contract with AIT open ([data-contract.md](data-contract.md#2-analytics-interface-eg--ait)) |
+| Trader | `GET /api/v1/positions?from=&to=`, `GET /api/v1/positions/{deliveryDate}` | dashboard | position per delivery day: forecast (source, version), `E_net`, type, kWh, status, platform IDs, allocation, trades, price, rejection/error reason, timestamps |
+| Trader | `POST /api/v1/runs` (`deliveryDate` optional) | operator | run the daily job now (demo, recovery) |
+
+### Daily flow of the trader
+
+Times: simulation of day d−1 at 04:30 UTC, day d−1 frozen from d 06:00 Vienna; `closesAt` is set per market by the platform (example in the contract: d−1 12:00 Vienna). The trader runs at a configurable time before `closesAt` (`Trader:RunAt`) and on `POST /api/v1/runs`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant T as Trader
+    participant C as Data cache
+    participant A as AIT forecast
+    participant P as Trading platform
+    participant D as Dashboard
+    T->>P: GET /markets?status=OPEN
+    P-->>T: market d (resolution DAY, closesAt)
+    T->>C: GET /api/v1/community/daily-balances (history)
+    C-->>T: community totals
+    T->>A: forecast request for d (aggregated history)
+    A-->>T: E_prod, E_cons, model version
+    Note over T: E_net = E_prod − E_cons, rounded to 0.001 kWh<br/>> 0 OFFER, < 0 DEMAND, 0 no message
+    T->>T: store plan + Idempotency-Key (before sending)
+    T->>P: POST /positions (Idempotency-Key)
+    P-->>T: 201 position OPEN
+    Note over T,P: before closesAt: new forecast → PUT /positions/{id}
+    P->>P: market close, settlement
+    T->>P: GET /markets/d (until SETTLED or FAILED)
+    T->>P: GET /markets/d/allocations, /trades
+    P-->>T: allocated kWh, price, amount
+    D->>T: GET /api/v1/positions
+    T-->>D: position and result for the page "Trading"
+```
+
+### Error behaviour
+
+| Case | Behaviour |
 |---|---|
-| Metering point registry | Master data of metering points: unique ID, type (consumer/producer/prosumer), status, activation/deactivation dates, change history |
-| Reading ingestion | Accepts 15-minute readings; validates (known and active metering point, unambiguous interval, kWh); idempotent; flags gaps; versions corrections |
-| Aggregation | Quarter-hour and daily sums of consumption and production; recalculates after corrections |
-| Forecast client | Fetches the day-ahead forecast from AIT Analytics; defined fallback or traceable error on outage |
-| Position service | `E_net = E_prod − E_cons` from the forecast; at most one position per delivery day; change or cancel only before market close |
-| Trading client | All authenticated `ENERGY_COMMUNITY` operations in OpenAPI draft 0.3.1 are implemented and tested against WireMock; ADMIN operations, public registration and live connection remain out of scope/planned |
-| Dashboard | Web UI: readings, data quality, position, trade result, errors |
-| Ops endpoints | Health and readiness, structured logs, metrics |
+| AIT down or no forecast for d | fallback: **simulated forecast** from the same weekday one week earlier (actuals from the data cache), stored with source `SIMULATED`; if that is missing too: no position, status `FORECAST_UNAVAILABLE` with the reason (shown in the dashboard) |
+| `E_net` rounds to 0 kWh | no message, status `ZERO_POSITION` |
+| platform 5xx or timeout on `POST /positions` | retry later with the **same** `Idempotency-Key` |
+| `429` | wait `Retry-After` seconds |
+| other 4xx | no retry; status `ERROR` with code, message and request ID |
+| `409 POSITION_ALREADY_EXISTS` | read the own position (`GET /positions?deliveryDate=`) and continue with `PUT` |
+| new forecast before `closesAt` (correction before close) | `PUT /positions/{id}` with the new amount (`PUT` cannot change the type); type change (offer ↔ demand) = `DELETE` + new `POST`. Whether a `CANCELLED` position blocks a new one is not specified in draft 0.3.1: open question to the IMC groups ([data-contract.md](data-contract.md#open-questions-about-the-trade-contract)) |
+| after `closesAt` / `409 MARKET_CLOSED` / `POSITION_NOT_MODIFIABLE` (correction after close) | the position is not changed; corrected actuals only go into history and deviation analysis |
+| position `REJECTED` (e.g. `ENERGY_COMMUNITY_NOT_ACTIVE`) | status and `rejectionReason` stored and shown |
+| market `FAILED` | status and `failureReason` stored; the trader keeps polling (the platform admin retries) |
+| data cache down | no position for now, error status; the next run retries |
+
+### Migration path from today's single app
+
+Each step keeps the system working ([roadmap.md](roadmap.md)):
+
+1. Trading client becomes a library (`src/EgTtm.TradingPlatform`).
+2. The data cache API is added to today's web app, which already contains the data cache logic.
+3. The trader is built as its own service against that API and the local trading simulator.
+4. The dashboard gets the page "Trading" (reads the trader).
+5. The data cache moves into its own service; the dashboard then reads only through the API.
+6. Kubernetes manifests for all three services.
 
 ## Offline dashboard (built, first building block)
 
@@ -94,7 +201,7 @@ The app's date logic uses its own clock registration (keyed `TimeProvider` `dash
 
 Container image deployed to our team namespace on the cluster `cloud-lab` (presumably `grp-eg-ttm`, to be confirmed). Lab rules are collected in [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab). The manifests in `kind/` already follow the points below except the Ingress and dash0; they run in a local kind cluster ([operations.md](operations.md#run-in-local-kubernetes-kind)) and are the starting point for the lab cluster. For the dashboard this means:
 
-- Cloud-Lab deployment is deferred until the access decision is explicitly recorded. Port-forwarding to localhost may be sufficient for a personal demo; otherwise authentication must be implemented before an Ingress is added. See [handelsplattform-kubernetes-plan.md](handelsplattform-kubernetes-plan.md).
+- **Access now:** Service of type `ClusterIP` without Ingress, reached with `kubectl port-forward` ([decisions.md](decisions.md) #26). The OIDC login is prepared but switched off until the infra team provides an OIDC client; only then the dashboard gets an Ingress.
 - **Only with a login.** An Ingress is reachable from the internet, and the dashboard shows personal data (15-minute values per metering point).
 - Ingress host following the scheme `<gruppe>-<dienst>.machasing.com`, e.g. `eg-ttm-dashboard.machasing.com`; HTTPS comes from the wildcard certificate (no `tls:` block).
 - **One replica**, deployment strategy `Recreate`: the SQLite cache lives on a `local-path` PVC (ReadWriteOnce, one node). A 1 GiB PVC mounted at `/data` is plenty.

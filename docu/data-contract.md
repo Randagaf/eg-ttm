@@ -57,7 +57,34 @@ One position per EG per delivery day: **either** an offer **or** a demand.
 | market-close reference | which market close this belongs to |
 | error / rejection reason | when rejected |
 
-Open points (course material, Oct 2026): how EGs reach the three platforms (all, or a fixed one); whether AIT matching is part of the platform.
+### Where the assignment's fields are in draft 0.3.1
+
+| Assignment (PDF slide 9) | Contract field |
+|---|---|
+| EG ID | from the API key (server side); `Position.energyCommunityId`, cross-platform `communityCode` (we use `eg-ttm`) |
+| delivery day | `deliveryDate` (`YYYY-MM-DD`, Vienna day) |
+| type offer / demand | `type` = `OFFER` / `DEMAND` |
+| forecast energy in kWh | `quantityKwh` (> 0, at most 3 decimals) |
+| unique message ID | `Idempotency-Key` (UUID per business operation) and the platform's position `id` |
+| created / modified | `Position.createdAt` / `updatedAt` |
+| accepted amount | `Allocation.allocatedKwh` |
+| uncovered / unsold amount | `Allocation.requestedKwh − allocatedKwh` with `reason` (`PARTIALLY_ALLOCATED`, `NOT_ALLOCATED`, `NOT_NEEDED`, `RESERVE_SHORTAGE`) |
+| purchase / sale price | `Trade.priceEurPerKwh`, `amountEur`, `direction` (`PLATFORM_BUYS` = we sold, `PLATFORM_SELLS` = we bought) |
+| trade status | `Position.status`, `Market.status` |
+| market-close reference | `Market.closesAt` / `closedAt` / `settledAt`, `MarketResult.ruleVersion` |
+| error / rejection reason | error `code` + `requestId`; `Position.rejectionReason`; `Market.failureReason` |
+
+### Open questions about the trade contract
+
+To clarify with the IMC groups; until then the simulator and the trader follow the interpretation given here.
+
+| Question | Our interpretation until answered |
+|---|---|
+| How do EGs reach the three platforms (all, or one fixed platform)? Hosts are still open (`servers`) | one configurable platform (`TradingPlatform:BaseUrl`) |
+| Does a `CANCELLED` position block a new `POST /positions` for the same day ("genau eine Position")? | only positions that are not `CANCELLED` count, so a type change is cancel + new submit |
+| The examples `beispiele_v0.3/gueltig/` and `ungueltig/` named in the contract | not received yet; will become test fixtures |
+| Version 1.0 (planned for M1) and the `/v1` path prefix | not published; we follow draft 0.3.1 |
+| Is AIT matching part of the platform? (course material, Oct 2026) | no |
 
 ## 2. Analytics interface (EG ↔ AIT)
 
