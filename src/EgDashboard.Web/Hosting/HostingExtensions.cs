@@ -95,13 +95,16 @@ public static partial class HostingExtensions
 
     public static WebApplication MapOperationsEndpoints(this WebApplication app)
     {
-        // Liveness: the process answers; no checks.
-        app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false, ResponseWriter = WriteJson });
+        // Liveness: the process answers; no checks. Probes stay reachable without a login (AAA rule).
+        app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false, ResponseWriter = WriteJson })
+            .AllowAnonymous();
 
         // Readiness: only what this instance needs to serve pages (the local cache).
-        app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = c => c.Tags.Contains(ReadyTag), ResponseWriter = WriteJson });
+        app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = c => c.Tags.Contains(ReadyTag), ResponseWriter = WriteJson })
+            .AllowAnonymous();
 
-        // Everything, for people: includes the OctoMesh status of the last call.
+        // Everything, for people: includes the OctoMesh status of the last call. Like /metrics it
+        // needs a login when the login is on (operational data is not public).
         app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = WriteJson });
 
         app.MapPrometheusScrapingEndpoint("/metrics");

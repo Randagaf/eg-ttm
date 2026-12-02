@@ -178,6 +178,7 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 | Microsoft.Extensions.Http | 11.0.0 | EgDashboard.OctoMesh | `HttpClient` factory for token and GraphQL calls |
 | Microsoft.Extensions.Http.Resilience | 11.0.0 | EgDashboard.OctoMesh | retries and timeouts (Polly) |
 | Microsoft.Extensions.Options.DataAnnotations | 11.0.0 | EgDashboard.OctoMesh | validates the configuration at start-up |
+| Microsoft.AspNetCore.Authentication.OpenIdConnect | 11.0.0 | EgDashboard.Web | login via OctoMesh Identity (OIDC), off by default |
 | Microsoft.Data.Sqlite | 11.0.0 | EgDashboard.Web | SQLite cache of frozen days |
 | OpenTelemetry.Extensions.Hosting | 1.21.0 | EgDashboard.Web | OpenTelemetry setup |
 | OpenTelemetry.Instrumentation.AspNetCore | 1.21.0 | EgDashboard.Web | request metrics |
@@ -199,7 +200,7 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 | Microsoft.Extensions.TimeProvider.Testing | 11.0.0 | OctoMesh, Web, Integration tests | fake clock |
 | bunit | 2.15.2 | EgDashboard.Web.Tests | Blazor component and page tests |
 | Microsoft.AspNetCore.Mvc.Testing | 11.0.0 | EgDashboard.IntegrationTests | whole app in memory (`WebApplicationFactory`) |
-| WireMock.Net | 2.31.0 | EgDashboard.IntegrationTests | fake OctoMesh (identity and GraphQL) |
+| WireMock.Net | 2.31.0 | EgDashboard.IntegrationTests | fake OctoMesh (identity, GraphQL, OIDC discovery) and fake trading platform |
 | Microsoft.Playwright | 1.64.1 | EgDashboard.IntegrationTests | browser tests; uses the installed Edge, so no `playwright install` is needed |
 
 ## Getting started

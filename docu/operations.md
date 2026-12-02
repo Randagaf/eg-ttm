@@ -61,7 +61,7 @@ The manifests are split into a base and one overlay per cluster (kustomize):
 | `deploy/kind/cluster.yaml` | kind cluster with one node (`kind create cluster --name eg-ttm --config deploy/kind/cluster.yaml`) |
 | `deploy/kind/kustomization.yaml` | namespace + `deploy/base` into namespace `grp-eg-ttm`, image `eg-ttm-dashboard:local`: `kubectl apply -k deploy/kind` |
 | `deploy/kind/namespace.yaml` | namespace `grp-eg-ttm` with the lab cluster's quota and PodSecurity labels (`enforce: baseline`, `warn: restricted`); only for kind, the lab namespace already exists |
-| `deploy/base/configmap.yaml` | the non-secret settings as environment variables (`OctoMesh__*`, `Data__CachePath=/data/…`) |
+| `deploy/base/configmap.yaml` | the non-secret settings as environment variables (`OctoMesh__*`, `Data__CachePath=/data/…`, `DataProtection__KeysPath=/data/keys`) |
 | `deploy/base/pvc.yaml` | 1 GiB `ReadWriteOnce` volume for the SQLite cache, default StorageClass (`standard` in kind, `local-path` in the lab) |
 | `deploy/base/deployment.yaml` | one replica, strategy `Recreate`, image set by the overlay (`IfNotPresent`), UID 1654, read-only root filesystem with `emptyDir` `/tmp`, no capabilities, no service account token; requests 100m/256Mi, limits 500m/512Mi; startup and liveness probe `/healthz`, readiness `/readyz` |
 | `deploy/base/service.yaml` | `ClusterIP` `eg-ttm-dashboard`, port 80 → 8080 |
@@ -150,6 +150,23 @@ kubectl -n grp-eg-ttm port-forward svc/eg-ttm-dashboard 8080:80     # http://loc
 | `CreateContainerConfigError` / `The ClientSecret field is required` | Secret `eg-ttm-dashboard` missing or empty: step 3, then `kubectl -n grp-eg-ttm rollout restart deploy/eg-ttm-dashboard` |
 | PVC `Pending` | `local-path` binds when the pod is scheduled (`WaitForFirstConsumer`); check the pod's events |
 
+## Switch on the login
+
+The dashboard logs people in with **OctoMesh Identity (OIDC)**, as the infra AAA rule asks; it is **off** until the infra team issues an OIDC client for us (groups cannot create one). With the login on, every page, `/health` and `/metrics` need a logged-in user of tenant `eg-ttm`; only the probes `/healthz` and `/readyz` stay open. Only then may the dashboard get an Ingress.
+
+What we need from the infra team: a client ID and secret (authorisation code flow with PKCE, confidential client), redirect URI `https://eg-ttm-dashboard.machasing.com/signin-oidc`, post-logout redirect URI `https://eg-ttm-dashboard.machasing.com/signout-callback-oidc`, scopes `openid profile`, login bound to tenant `eg-ttm` (`acr_values=tenant:eg-ttm`).
+
+In cloud-lab:
+
+1. Put the client ID into `deploy/cloud-lab/login/kustomization.yaml` (`Authentication__ClientId`; not a secret).
+2. Create the Secret with the client secret (hidden prompt as in [Deploy to cloud-lab](#deploy-to-cloud-lab)): `kubectl -n grp-eg-ttm create secret generic eg-ttm-dashboard-oidc --from-literal=Authentication__ClientSecret="$env:OIDC_SECRET" --dry-run=client -o yaml | kubectl apply -f -` (Git Bash: `"$OIDC_SECRET"`).
+3. Add `components: [login]` to `deploy/cloud-lab/kustomization.yaml` and `kubectl apply -k deploy/cloud-lab`. The component switches the login on and adds the Ingress `eg-ttm-dashboard.machasing.com` (class `nginx`, `force-ssl-redirect`, no `tls:` block).
+4. Check from outside the FH VPN: `https://eg-ttm-dashboard.machasing.com/` redirects to `connect.machasing.com`, `http://…` redirects to `https://…`, `/healthz` answers without login, `/metrics` does not.
+
+Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --project src/EgDashboard.Web`, then run with `Authentication__Enabled=true` and `Authentication__ClientId=<id>` (only if the client also allows `http://localhost:8080/signin-oidc`).
+
+`Authentication:Enabled` is read once at start-up; the app refuses to start if the final configuration says otherwise than at registration, so the login can never end up silently off.
+
 ## Configuration
 
 `appsettings.json`, overridable by environment variables (`Section__Key`, e.g. `OctoMesh__ClientSecret`). Invalid or missing settings stop the app at start-up with one critical log line and exit code 1.
@@ -177,6 +194,13 @@ kubectl -n grp-eg-ttm port-forward svc/eg-ttm-dashboard 8080:80     # http://loc
 | `TradingPlatform:BaseUrl` | — | API base URL; HTTPS is required except for loopback HTTP in local tests |
 | `TradingPlatform:ApiKey` | — | **secret**: user-secrets locally, environment variable or Kubernetes Secret; never in a repo file |
 | `TradingPlatform:RequestTimeout` | `00:00:30` | request timeout (greater than zero, at most five minutes) |
+| `Authentication:Enabled` | `false` | login via OctoMesh Identity (OIDC); read at start-up ([Switch on the login](#switch-on-the-login)) |
+| `Authentication:Authority` | `https://connect.machasing.com` | OIDC issuer (discovery document); HTTPS required |
+| `Authentication:Tenant` | `eg-ttm` | sent as `acr_values=tenant:<tenant>` |
+| `Authentication:ClientId` | — | OIDC client from the infra team; required when the login is on |
+| `Authentication:ClientSecret` | — | **secret**: user-secrets locally, Kubernetes Secret `eg-ttm-dashboard-oidc`; required when the login is on |
+| `Authentication:Scopes` | `openid profile` | requested scopes |
+| `DataProtection:KeysPath` | — (in Kubernetes `/data/keys`) | folder for the keys of the login cookie and Blazor circuits; on the volume they survive pod restarts |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | — | when set, metrics and traces are also exported via OTLP (e.g. dash0) |
 
 The trading client is currently exercised only by automated tests against WireMock. It performs no background requests. It implements the authenticated `ENERGY_COMMUNITY` operations from `Infos/HandelsplatformAPI.yaml` (draft 0.3.1): identity and own-profile read/update, market listing/details, position submission/list/read/update/cancel, allocations and trades. ADMIN operations, public registration, browser login/logout and unauthenticated health checks are not part of this machine client. To call it from application code, set `TradingPlatform:Enabled=true` and provide a confirmed API host and key. For local secret storage use `dotnet user-secrets set "TradingPlatform:ApiKey" "<key>" --project src/EgDashboard.Web`; never run `dotnet user-secrets list` or print the configuration. The API key must be supplied through a Kubernetes Secret if enabled in Kubernetes. API errors are surfaced as `TradingPlatformException` with status, code, request ID, details and any `Retry-After` header. Automatic retries are intentionally not configured; callers must retain and reuse the same `Idempotency-Key` if they explicitly retry a position submission.
@@ -185,10 +209,14 @@ The trading client is currently exercised only by automated tests against WireMo
 
 | Path | Purpose | Answer |
 |---|---|---|
-| `/healthz` | liveness: the process answers | always 200, no checks |
-| `/readyz` | readiness: the local cache can be used | 200, or 503 if the SQLite file cannot be opened |
+| `/healthz` | liveness: the process answers | always 200, no checks; no login needed |
+| `/readyz` | readiness: the local cache can be used | 200, or 503 if the SQLite file cannot be opened; no login needed |
 | `/health` | all checks for people | includes `octomesh`: outcome of the **last** call (Degraded after a failure); never calls OctoMesh itself |
 | `/metrics` | Prometheus text format | see Metrics |
+| `/signin-oidc`, `/signout-callback-oidc` | OIDC callbacks | only with the login on |
+| `POST /logout` | ends the session here and at OctoMesh Identity | only with the login on (button in the header) |
+
+With the login on, every path except `/healthz` and `/readyz` redirects to OctoMesh Identity when nobody is logged in (pages, `/health` and `/metrics` included).
 
 OctoMesh is deliberately **not** part of readiness: if the identity service or GraphQL is down, the app stays in service and still shows cached days; pages show the error.
 

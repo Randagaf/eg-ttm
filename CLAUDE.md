@@ -22,7 +22,7 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `tests/EgDashboard.IntegrationTests/` | Whole app via `WebApplicationFactory<Program>` against `FakeOctoMesh` and `FakeTradingPlatform` (WireMock.Net); process tests of the built app; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
 | `src/EgDashboard.Web/Dockerfile` | Container image of the dashboard (build context = repo root) |
 | `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |
-| `deploy/` | Kubernetes manifests (kustomize): `base/` (ConfigMap, PVC, Deployment, Service), overlays `kind/` (local cluster config, namespace with lab quota, local image) and `cloud-lab/` (FH cluster, image from `ghcr.io`, pull secret); no Secret, no Ingress |
+| `deploy/` | Kubernetes manifests (kustomize): `base/` (ConfigMap, PVC, Deployment, Service), overlays `kind/` (local cluster config, namespace with lab quota, local image) and `cloud-lab/` (FH cluster, image from `ghcr.io`, pull secret; optional component `cloud-lab/login` = OIDC login + Ingress, off until an OIDC client exists); no Secret in Git |
 | `scripts/container-smoke-test.sh` | Builds the image and checks it (non-root, read-only, health, JSON logs, no secret) |
 | `.gitattributes` | `*.sh` keep LF line endings |
 | `docu/` | Project documentation, see Documentation |

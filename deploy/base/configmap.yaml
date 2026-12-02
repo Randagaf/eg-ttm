@@ -11,3 +11,5 @@ data:
   OctoMesh__TokenUrl: https://connect.machasing.com/connect/token
   OctoMesh__AssetsUrl: https://assets.machasing.com
   Data__CachePath: /data/eg-dashboard-cache.db
+  # Keys for the login cookie and Blazor circuits on the volume, so they survive a pod restart.
+  DataProtection__KeysPath: /data/keys

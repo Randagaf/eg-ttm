@@ -113,12 +113,12 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
-| R-IN-1 | Nothing public without a login: every Ingress needs a login via OctoMesh Identity (OIDC); only health checks exempt | INF (AAA) | partial | no Ingress yet (access via `kubectl port-forward`); OIDC login prepared and switched off until an OIDC client exists |
+| R-IN-1 | Nothing public without a login: every Ingress needs a login via OctoMesh Identity (OIDC); only health checks exempt | INF (AAA) | partial | no Ingress yet (access via `kubectl port-forward`); OIDC login built and tested (`LoginTests`: only `/healthz`, `/readyz` anonymous), off until the infra team issues an OIDC client; Ingress only in the optional component `deploy/cloud-lab/login` |
 | R-IN-2 | Service to service: tokens from OctoMesh Identity (`client_credentials`); every person and service has its own access | INF (AAA) | partial | OctoMesh access per `client_credentials`; internal APIs use one key per caller until per-service OIDC clients exist ([decisions.md](decisions.md)) |
 | R-IN-3 | Least privilege: Kubernetes rights only in our namespace; OctoMesh roles via the lab group, never User/Tenant/SecretManagement | INF (AAA) | done | no extra roles requested; no RoleBindings |
 | R-IN-4 | Every pod has `resources.limits`; quota 4 CPU / 8 GiB / 20 GiB / 30 pods | INF | done | `deploy/base/deployment.yaml`; the kind namespace mirrors the quota |
 | R-IN-5 | PodSecurity `baseline` (enforced), `restricted` warned; no privileged, hostPath, hostNetwork | INF | done | non-root, read-only root fs, no capabilities, seccomp `RuntimeDefault` |
-| R-IN-6 | Ingress host `<gruppe>-<dienst>.machasing.com`, no `tls:` block | INF | open | prepared Ingress (not applied) |
+| R-IN-6 | Ingress host `<gruppe>-<dienst>.machasing.com`, no `tls:` block | INF | partial | `deploy/cloud-lab/login/ingress.yaml`: `eg-ttm-dashboard.machasing.com`, class `nginx`, `force-ssl-redirect`, no `tls:`; applied together with the login |
 | R-IN-7 | Community data only via the OctoMesh API; OctoMesh databases off limits | INF | done | GraphQL only |
 | R-IN-8 | Own application data in our namespace; backup is our job | INF | partial | SQLite on PVC; backup/restore proof due M5 (infra drills 29.01.) |
 | R-IN-9 | Observability via dash0 (OTLP), token only as a Secret | INF | partial | OTLP switch exists; dash0 dataset from 11.12. |

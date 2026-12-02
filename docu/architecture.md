@@ -194,6 +194,7 @@ The app's date logic uses its own clock registration (keyed `TimeProvider` `dash
 ### Hosting and container (`EgDashboard.Web/Hosting`, `Dockerfile`)
 
 - **Start-up:** options are validated at start; a missing client secret ends the app with one critical log line and exit code 1. The effective configuration (without the secret) is logged once the host has started.
+- **Login** (`Hosting/DashboardAuthentication.cs`): cookie + OpenID Connect (code flow with PKCE) against OctoMesh Identity, `acr_values=tenant:eg-ttm`, fallback policy "authenticated user" with only `/healthz` and `/readyz` anonymous, `X-Forwarded-Proto` from the Ingress, `POST /logout`. Off by default (`Authentication:Enabled`); the schemes are only registered when it is on. Data Protection keys go to `DataProtection:KeysPath` (on the PVC in Kubernetes).
 - **Logs** only to stdout (JSON lines; simple lines in Development). **Endpoints:** `/healthz`, `/readyz` (cache only, not OctoMesh), `/health`, `/metrics` (OpenTelemetry, OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set). Details: [operations.md](operations.md).
 - **Image:** multi-stage build; runtime `aspnet:11.0-resolute-chiseled-extra` (no shell, ICU + tzdata), non-root UID 1654, port 8080, cache volume `/data`, works with a read-only root filesystem. The publish step restores again after copying the sources, otherwise the package with `blazor.web.js` is missing and the pages are not interactive.
 
@@ -209,6 +210,6 @@ Container image deployed to our team namespace on the cluster `cloud-lab` (presu
 - `securityContext`: `runAsNonRoot`, UID 1654, `readOnlyRootFilesystem: true` with an `emptyDir` for `/tmp`; no privileges (namespace enforces PodSecurity `baseline`).
 - Probes: liveness `/healthz`, readiness `/readyz`.
 - Configuration via a ConfigMap (`OctoMesh__*`, `Data__*`), the client secret via a Kubernetes Secret (`OctoMesh__ClientSecret`), created by hand with `kubectl create secret`, never as a file in the repo.
-- ASP.NET Core Data Protection keys (used for Blazor circuits and antiforgery) are kept in the container's home directory; the container warns about this at start. With one replica this only means that open browser sessions reconnect after a pod restart; for more replicas the keys must be shared (e.g. on the PVC).
+- ASP.NET Core Data Protection keys (login cookie, Blazor circuits, antiforgery) are stored on the PVC (`DataProtection__KeysPath=/data/keys`), so a pod restart does not log users out; they are not encrypted at rest (the container warns about it), which is accepted like the cache itself ([security.md](security.md#threat-model-stride) T14).
 - Logs and metrics go to dash0 via the infra team's setup (stdout and OTLP).
 - External endpoints (AIT, trading platform, adapter) are configurable, secrets come from Kubernetes Secrets.

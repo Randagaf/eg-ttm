@@ -25,6 +25,9 @@ builder.Services.AddTradingPlatform(builder.Configuration);
 // Read-through layer: frozen, complete days are kept in a local SQLite file (section "Data").
 builder.Services.AddDashboardData(builder.Configuration);
 
+// Login via OctoMesh Identity (OIDC), off by default (section "Authentication").
+builder.Services.AddDashboardAuthentication(builder.Configuration);
+
 builder.Services.AddDashboardHealthChecks();
 builder.Services.AddDashboardTelemetry(builder.Configuration);
 
@@ -36,11 +39,13 @@ if (!app.Environment.IsDevelopment())
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 
-// No HTTPS redirection/HSTS: the dashboard only runs locally over http://localhost for now
-// (see docu/offline-dashboard-plan.md). TLS comes with the Kubernetes Ingress later.
+// No HTTPS redirection/HSTS in the app: TLS ends at the Kubernetes Ingress (with force-ssl-redirect);
+// without an Ingress the dashboard is reached through kubectl port-forward on localhost.
+app.UseDashboardAuthentication();
 app.UseAntiforgery();
 
 app.MapOperationsEndpoints();
+app.MapDashboardLogout();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

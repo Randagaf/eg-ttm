@@ -43,6 +43,7 @@ They show up as **skipped** in a normal run. Switch them on with an environment 
 |---|---|---|
 | `FakeOctoMesh` | IntegrationTests | identity (token endpoint) and GraphQL of tenant `eg-ttm`, built with WireMock.Net; answers per operation name (`DaySums`, `DayProfile`, …); can fail tokens (503) or queries (GraphQL errors) |
 | `FakeTradingPlatform` | IntegrationTests | all authenticated `ENERGY_COMMUNITY` API operations from OpenAPI draft 0.3.1 (identity/profile, markets, position lifecycle, allocations and trades); verifies methods, paths, query filters, headers, decimal JSON and idempotency, plus structured errors, timeout and `Retry-After` handling |
+| `FakeIdentity`, `LoginEnabledFactory` | IntegrationTests | OctoMesh Identity's discovery document (WireMock) and the app with the login on; `LoginTests` check the redirect (client, `acr_values`, PKCE, https behind the Ingress), anonymous probes, login for `/health` and `/metrics`, and that a missing client secret stops the start |
 | `DashboardFactory` / `FakeOctoMeshFactory` | IntegrationTests | the app in environment `Testing` (no user-secrets), temp cache, fake clock for the app's date logic ("now" = 15.11.2026 10:00 UTC) |
 | `FakeEnergyDataSource`, `ServiceHarness` | Web.Tests | OctoMesh behind `IEnergyDataSource`, counts calls, can fail per day or leave days without allocation |
 | `StubHandler`, `StaticTokenProvider`, `FakeGraphQlClient` | OctoMesh.Tests | HTTP, token and GraphQL layers |
@@ -56,6 +57,7 @@ Line coverage per production project (best value over the test projects): Core 1
 | Pitfall | What to do |
 |---|---|
 | A test project without tests fails `dotnet test` (exit code 8 under Microsoft.Testing.Platform) | create a test project together with its first tests |
+| Settings from `WebApplicationFactory.ConfigureAppConfiguration` are not visible while `Program` registers its services | for switches read at registration (`Authentication:Enabled`) use `builder.UseSetting(...)`, as `LoginEnabledFactory` does |
 | Replacing the global `TimeProvider` with a fake clock makes tests **hang**: Polly's retry delays wait on fake time | replace only the keyed clock `DataServiceCollectionExtensions.ClockKey` (as `DashboardFactory` does) |
 | Paging test data that always says `hasNextPage: true` loops forever | the data source aborts when the cursor does not advance; use proper page sequences in tests |
 | A connection to a closed port takes about 2 s on Windows; pages with 30 days then wait for 30 token attempts | token failures are not repeated for `TokenFailureCooldown`; use the fake OctoMesh in page tests |

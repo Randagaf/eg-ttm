@@ -86,7 +86,7 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 
 | # | Element / flow | STRIDE | Threat | Impact | Decision | Control or reason |
 |---|---|---|---|---|---|---|
-| T1 | F1 / P2 | S | someone on the internet opens the dashboard without being a member | H (personal data) | mitigate | no Ingress until the OIDC login is active (AAA rule); today access only via `kubectl port-forward`; with Ingress: OIDC login via OctoMesh Identity, fallback policy "authenticated" on every page |
+| T1 | F1 / P2 | S | someone on the internet opens the dashboard without being a member | H (personal data) | mitigate | no Ingress until the OIDC login is active (AAA rule); today access only via `kubectl port-forward`; with Ingress: OIDC login via OctoMesh Identity, fallback policy "authenticated" on every endpoint except the probes (built, `LoginTests`); the Ingress exists only in the same component as the login switch |
 | T2 | F1 | I | traffic read on the way (HTTP not redirected to HTTPS on 26.11.) | H | mitigate | Ingress with `force-ssl-redirect`, wildcard certificate; port-forward goes through the authenticated Kubernetes API tunnel |
 | T3 | F1 / P2 | E | logged-in user of another community or a non-member sees our data | H | mitigate (planned) | OIDC login only for the tenant `eg-ttm` (`acr_values=tenant:eg-ttm`), check the tenant claim; roles from OctoMesh for operator functions |
 | T4 | P2 | T | CSRF / script injection in pages | M | mitigate | Blazor antiforgery and HTML encoding by default; no raw HTML from data |
