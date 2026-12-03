@@ -1,6 +1,6 @@
 # Security: data flow, threat model, review
 
-Status (02.12.2026): DFD and STRIDE threat model for the **target design** (three services, [architecture.md](architecture.md#target-design-three-services)); task from the lab of 27.11.2026 ([lab-platform.md](lab-platform.md#tasks-from-the-lab-of-27112026-until-the-next-lab)). Rules from the infra team that apply to every group (login, least privilege, accounting): [lab-platform.md](lab-platform.md#infra-services-and-aaa-rules-service-catalogue-26112026). Requirements and their status: [requirements.md](requirements.md#5-security). Update this page when an element, a flow or a control changes.
+Status (03.12.2026): DFD (in three levels) and STRIDE threat model for the **target design** (three services, [architecture.md](architecture.md#target-design-three-services)); task from the lab of 27.11.2026 ([lab-platform.md](lab-platform.md#tasks-from-the-lab-of-27112026-until-the-next-lab)). Rules from the infra team that apply to every group (login, least privilege, accounting): [lab-platform.md](lab-platform.md#infra-services-and-aaa-rules-service-catalogue-26112026). Requirements and their status: [requirements.md](requirements.md#5-security). Update this page when an element, a flow or a control changes.
 
 ## Data classification
 
@@ -13,12 +13,64 @@ Status (02.12.2026): DFD and STRIDE threat model for the **target design** (thre
 
 ## Data flow diagram
 
-Elements: **E** external entity, **P** process, **DS** data store, **F** data flow. Dashed boxes are trust boundaries (TB). From the team's hand sketch `Infos/dfd_scetch.png`, extended with the flows of the target design (user login, trader → dashboard, secrets).
+From the team's hand sketch `Infos/dfd_scetch.png`, extended with the flows of the target design (user login, trader → dashboard, secrets) and split into levels: the main diagram shows the three services, the level-2 diagrams look inside one service each.
+
+| Level | Diagram | Shows |
+|---|---|---|
+| 0 | [Context](#level-0-context) | the energy community as **one** process P0 and everything it talks to |
+| 1 | [Services](#level-1-services-main-diagram) (main diagram) | P0 split into the services P1–P3 and their stores; all data flows of the application |
+| 1 | [Operations](#level-1-operations) | how the namespace is run: Secrets, `kubectl`, images, logs, other namespaces |
+| 2 | [P1 Data cache](#level-2-p1-data-cache), [P2 Dashboard](#level-2-p2-dashboard), [P3 Trader](#level-2-p3-trader) | the parts inside one service |
+
+Notation in all diagrams: rectangle = external entity (**E**), rounded box = process (**P**), cylinder = data store (**DS**), arrow = data flow (**F**) in the direction the data moves, dotted arrow = planned or unwanted flow, labelled frame = trust boundary (**TB**). On level 2 the parts of Pn are numbered **Pn.k** and flows that stay inside Pn **fn.k** (lowercase). A flow that crosses the edge of a process keeps its level-1 ID on every level, so the threat model below names it once. Elements of all levels: [Elements](#elements).
+
+### Level 0: context
 
 ```mermaid
 flowchart LR
-    E1(["E1 User<br/>(member / operator, browser)"])
-    E5(["E5 Team member<br/>with kubeconfig"])
+    E1["E1 User<br/>(member / operator, browser)"]
+    E5["E5 Team member<br/>with kubeconfig"]
+    subgraph TB1["TB1 Internet / public Ingress"]
+        ING["Ingress<br/>(only with login)"]
+    end
+    subgraph TB2["TB2 OctoMesh lab platform"]
+        E2["E2 OctoMesh<br/>tenant eg-ttm"]
+        E6["E6 OctoMesh Identity"]
+    end
+    subgraph TB3["TB3 Cluster cloud-lab"]
+        subgraph TB4["TB4 Namespace grp-eg-ttm"]
+            P0("P0 Energy community EG-TTM")
+        end
+        OTHER["Other namespaces<br/>(other teams)"]
+    end
+    subgraph TB5["TB5 Other organisations"]
+        E3["E3 Trading platforms<br/>(IMC)"]
+        E4["E4 Forecasting<br/>(AIT)"]
+    end
+
+    E1 -->|"F1 request, login"| ING
+    ING -->|"F1"| P0
+    P0 -->|"F2 pages incl. per-meter values"| E1
+    P0 -.->|"F3 user login<br/>F19 service token"| E6
+    E2 -->|"F4 master data, readings"| P0
+    P0 -.->|"F5 own meters (lab 4b)"| E2
+    P0 -->|"F10 position"| E3
+    E3 -->|"F11 market, result"| P0
+    P0 -.->|"F12 aggregated history"| E4
+    E4 -.->|"F13 forecast<br/>F14 daily totals request"| P0
+    E5 -->|"F17 operate"| P0
+    OTHER -.->|"F18 unwanted calls"| P0
+```
+
+What leaves TB4 towards other organisations (F10, F12, the answer to F14) is **community aggregate** only; personal data goes only to the logged-in user (F2) and otherwise stays between OctoMesh and our namespace (F4, F5).
+
+### Level 1: services (main diagram)
+
+P0 split into its three services. The operations flows F16–F18 are in the [operations view](#level-1-operations).
+
+```mermaid
+flowchart LR
+    E1["E1 User<br/>(member / operator, browser)"]
     subgraph TB1["TB1 Internet / public Ingress"]
         ING["Ingress<br/>(only with login)"]
     end
@@ -28,14 +80,12 @@ flowchart LR
     end
     subgraph TB3["TB3 Cluster cloud-lab (no NetworkPolicy between namespaces)"]
         subgraph TB4["TB4 Namespace grp-eg-ttm"]
-            P1["P1 Data cache"]
+            P1("P1 Data cache")
             DS1[("DS1 Cache DB<br/>PVC")]
-            P2["P2 Dashboard"]
-            P3["P3 Trader"]
+            P2("P2 Dashboard")
+            P3("P3 Trader")
             DS2[("DS2 Trader DB<br/>PVC")]
-            DS3[("DS3 Kubernetes<br/>Secrets")]
         end
-        OTHER["Other namespaces<br/>(other teams)"]
     end
     subgraph TB5["TB5 Other organisations"]
         E3["E3 Trading platforms<br/>(IMC)"]
@@ -46,24 +96,179 @@ flowchart LR
     ING -->|"F1"| P2
     P2 -->|"F2 pages incl. per-meter values"| E1
     P2 -.->|"F3 OIDC code flow"| E6
-    E2 -->|"F4 master data, 15-min readings<br/>GraphQL, client_credentials"| P1
-    P1 -->|"F5 own meters / readings (lab 4b)"| E2
+    P1 <-->|"F19 client_credentials token"| E6
+    E2 -->|"F4 master data, 15-min readings<br/>GraphQL"| P1
+    P1 -.->|"F5 own meters / readings (lab 4b)"| E2
     P1 <-->|"F6"| DS1
     P1 -->|"F7 community data + per-meter values<br/>(key: dashboard)"| P2
     P1 -->|"F8 community totals only<br/>(key: trader)"| P3
     P3 <-->|"F9"| DS2
     P3 -->|"F10 position, X-API-Key"| E3
     E3 -->|"F11 market, allocations, trades"| P3
-    P3 -->|"F12 aggregated history"| E4
-    E4 -->|"F13 forecast"| P3
-    E4 -->|"F14 daily totals request (M2)"| P1
+    P3 -.->|"F12 aggregated history"| E4
+    E4 -.->|"F13 forecast"| P3
+    E4 -.->|"F14 daily totals request (M2)"| P1
     P3 -->|"F15 position, trade result<br/>(key: dashboard)"| P2
-    DS3 -->|"F16 env vars at pod start"| P1
+```
+
+### Level 1: operations
+
+The same namespace seen from the people and platform services that run it. These flows carry secrets, images and logs rather than energy data.
+
+```mermaid
+flowchart LR
+    E5["E5 Team member<br/>with kubeconfig"]
+    subgraph TB3["TB3 Cluster cloud-lab (no NetworkPolicy between namespaces)"]
+        E7["E7 Kubernetes API server<br/>(FH IT)"]
+        subgraph TB4["TB4 Namespace grp-eg-ttm"]
+            DS3[("DS3 Kubernetes<br/>Secrets")]
+            P1("P1 Data cache")
+            P2("P2 Dashboard")
+            P3("P3 Trader")
+        end
+        OTHER["Other namespaces<br/>(other teams)"]
+    end
+    subgraph TB5["TB5 Other organisations"]
+        E8["E8 Image registry<br/>ghcr.io (private)"]
+        E9["E9 Observability<br/>dash0"]
+    end
+
+    E5 -->|"F17 kubectl / k9s<br/>(personal kubeconfig)"| E7
+    E7 -->|"F17 apply manifests,<br/>create / read Secrets"| DS3
+    E7 -->|"F17 port-forward, logs,<br/>POST /api/v1/runs (key: operator)"| TB4
+    DS3 -->|"F16 env vars at pod start<br/>(one Secret per service)"| P1
     DS3 -->|"F16"| P2
     DS3 -->|"F16"| P3
-    E5 -->|"F17 kubectl / k9s, port-forward"| TB4
-    OTHER -.->|"F18 unwanted: direct calls<br/>to our services"| P1
+    E8 -->|"F20 images (pull secret)"| TB4
+    TB4 -.->|"F21 logs, metrics<br/>(OTLP, planned 11.12.)"| E9
+    OTHER -.->|"F18 unwanted: direct calls<br/>to our Services"| P1
+    OTHER -.->|"F18"| P2
+    OTHER -.->|"F18"| P3
 ```
+
+### Level 2: P1 Data cache
+
+```mermaid
+flowchart LR
+    P2["P2 Dashboard"]
+    P3["P3 Trader"]
+    E4["E4 Forecasting<br/>(AIT)"]
+    E2["E2 OctoMesh<br/>tenant eg-ttm"]
+    E6["E6 OctoMesh Identity"]
+    DS1[("DS1 Cache DB<br/>SQLite day cache, PVC")]
+    subgraph P1["P1 Data cache (pod)"]
+        P11("P1.1 Internal API v1<br/>X-Api-Key, callers per endpoint")
+        P15("P1.5 AIT interface<br/>(planned, M2)")
+        P12("P1.2 Read-through service<br/>frozen-day rule, totals, quality")
+        DS4[("DS4 Short-term cache<br/>memory")]
+        P13("P1.3 OctoMesh client<br/>token, GraphQL, read-only guard")
+        P14("P1.4 Adapter writer<br/>(planned, lab 4b)")
+    end
+
+    P11 -->|"F7 community data + per-meter values<br/>(key: dashboard)"| P2
+    P11 -->|"F8 community totals only<br/>(key: trader)"| P3
+    E4 -.->|"F14 daily totals request"| P15
+    P12 -->|"f1.1 results for the allowed endpoint"| P11
+    P12 -.->|"f1.2 community totals only"| P15
+    P12 <-->|"F6 frozen complete days"| DS1
+    P12 <-->|"f1.3 open days, master data"| DS4
+    P13 -->|"f1.4 rows (at most 4 parallel queries)"| P12
+    E2 -->|"F4 master data, readings"| P13
+    P13 <-->|"F19 client_credentials token"| E6
+    P14 -.->|"F5 own meters / readings"| E2
+```
+
+| ID | Part | Notes |
+|---|---|---|
+| P1.1 | internal API v1 (`Api/DataCacheApiEndpoints.cs`) | missing or unknown key 401, known caller on a forbidden endpoint 403, both logged (T6, T7); per-meter and status endpoints for `dashboard` only |
+| P1.2 | read-through service (`Data/EnergyDataService.cs`) | per day: frozen and complete → DS1, otherwise OctoMesh through DS4; computes community totals and data quality |
+| P1.3 | OctoMesh client (`EgDashboard.OctoMesh`) | holds the OctoMesh client secret; token cooldown; refuses `mutation`/`subscription` (T11) |
+| P1.4 | adapter writer | planned for lab 4b: registers own meters and sends readings |
+| P1.5 | AIT interface | planned for M2: OctoMesh token with role, community totals only (T25) |
+
+### Level 2: P2 Dashboard
+
+```mermaid
+flowchart LR
+    E1["E1 User<br/>(browser)"]
+    ING["Ingress (TB1)"]
+    E6["E6 OctoMesh Identity"]
+    P1["P1 Data cache"]
+    P3["P3 Trader"]
+    DS5[("DS5 Data Protection keys<br/>PVC")]
+    subgraph P2["P2 Dashboard (pod)"]
+        P21("P2.1 Authentication<br/>OIDC, cookie, login required")
+        P22("P2.2 Pages<br/>Blazor Server")
+        P23("P2.3 Data cache client")
+        P24("P2.4 Trader client")
+    end
+
+    E1 -->|"F1"| ING
+    ING -->|"F1 HTTPS request"| P21
+    P21 -.->|"F3 OIDC code flow"| E6
+    P21 <-->|"f2.1 cookie and antiforgery keys"| DS5
+    P21 -->|"f2.2 authenticated request"| P22
+    P22 -->|"F2 pages incl. per-meter values"| E1
+    P1 -->|"F7 community data + per-meter values"| P23
+    P23 -->|"f2.3 balances, profiles, quality, meters, status"| P22
+    P3 -->|"F15 position, trade result"| P24
+    P24 -->|"f2.4 positions per delivery day"| P22
+```
+
+| ID | Part | Notes |
+|---|---|---|
+| P2.1 | authentication (`Hosting/DashboardAuthentication.cs`) | off until the infra team issues an OIDC client; then every endpoint except the probes needs a login (T1, T3); no Ingress without it |
+| P2.2 | pages (`Components/Pages/`) | overview, day profile, quality, metering points (personal data), status, trading; HTML-encoded output, antiforgery (T4) |
+| P2.3 | data cache client (`Data/DashboardData.cs`) | key `dashboard`; also sends "clear cache" from the status page |
+| P2.4 | trader client (`Trading/TraderClient.cs`) | key `dashboard`; read only |
+
+### Level 2: P3 Trader
+
+In kind, E3 is the trading platform simulator as the trader's sidecar on `127.0.0.1` ([decisions.md](decisions.md) #35); in cloud-lab there is no E3 until an IMC host exists.
+
+```mermaid
+flowchart LR
+    E5["E5 Team member<br/>(port-forward)"]
+    P1["P1 Data cache"]
+    P2["P2 Dashboard"]
+    E3["E3 Trading platforms<br/>(IMC)"]
+    E4["E4 Forecasting<br/>(AIT)"]
+    DS2[("DS2 Trader DB<br/>SQLite, PVC")]
+    subgraph P3["P3 Trader (pod)"]
+        P36("P3.6 Trader API v1<br/>X-Api-Key, callers per endpoint")
+        P31("P3.1 Scheduler<br/>Trader:RunAt")
+        P32("P3.2 Daily job<br/>per delivery day")
+        P33("P3.3 Forecast source<br/>simulated, later AIT")
+        P34("P3.4 Position planner<br/>E_net, type, quantity")
+        P35("P3.5 Trading client<br/>contract 0.3.1")
+    end
+
+    E5 -->|"F17 POST /api/v1/runs<br/>(key: operator)"| P36
+    P36 -->|"f3.1 run now"| P31
+    P31 -->|"f3.2 delivery day"| P32
+    P1 -->|"F8 community totals"| P33
+    P33 -.->|"F12 aggregated history"| E4
+    E4 -.->|"F13 forecast"| P33
+    P33 -->|"f3.3 forecast (source, version)"| P32
+    P32 <-->|"f3.4 forecast → planned position"| P34
+    P32 <-->|"F9 plan, Idempotency-Key,<br/>status history"| DS2
+    P32 <-->|"f3.5 position, platform answers"| P35
+    P35 -->|"F10 position, X-API-Key,<br/>Idempotency-Key"| E3
+    E3 -->|"F11 market, allocations, trades"| P35
+    DS2 -->|"F9 positions"| P36
+    P36 -->|"F15 position, trade result<br/>(key: dashboard)"| P2
+```
+
+| ID | Part | Notes |
+|---|---|---|
+| P3.1 | scheduler (`TraderHost.cs`) | runs the job at `Trader:RunAt` before `closesAt`; plans nothing without a configured platform |
+| P3.2 | daily job (`TraderService.cs`) | stores plan and `Idempotency-Key` before sending (T18); polls until `SETTLED` or `FAILED` |
+| P3.3 | forecast source (`Forecast.cs`) | `SIMULATED` from the data cache until the AIT contract exists (decision #29); F12/F13 planned |
+| P3.4 | position planner (`PositionPlanner.cs`) | pure calculation, no I/O |
+| P3.5 | trading client (`EgTtm.TradingPlatform`) | holds the trading API key (never logged, T17); retries only after 5xx with the same key (T22) |
+| P3.6 | trader API v1 (`TraderHost.cs`) | `dashboard` reads, `operator` starts runs; 401/403 logged (T6) |
+
+### Elements
 
 | ID | Element | Notes |
 |---|---|---|
@@ -72,13 +277,19 @@ flowchart LR
 | E3 | trading platforms (IMC) | contract draft 0.3.1, API key per platform |
 | E4 | AIT forecasting | contract not agreed yet |
 | E5 | team member with kubeconfig | personal kubeconfig, rights in our namespace only; can read Secrets |
-| E6 | OctoMesh Identity | issues service tokens (`client_credentials`) and user logins (OIDC) |
+| E6 | OctoMesh Identity | issues service tokens (`client_credentials`, F19) and user logins (OIDC, F3) |
+| E7 | Kubernetes API server | run by FH IT; checks kubeconfigs, tunnels port-forward |
+| E8 | image registry `ghcr.io` | private repository; read-only pull token as pull secret |
+| E9 | dash0 | logs and metrics from 11.12. (infra) |
+| P0 | energy community EG-TTM | level 0 only: P1–P3 with their stores |
 | P1 | data cache | only OctoMesh reader; holds the OctoMesh client secret |
 | P2 | dashboard | the only service with users; holds the OIDC client secret |
 | P3 | trader | the only service that talks to IMC; holds the trading API key; sees aggregates only |
 | DS1 | cache DB | SQLite on PVC: frozen days incl. per-meter values (personal) |
 | DS2 | trader DB | SQLite on PVC: positions, idempotency keys, forecasts, trades (aggregates) |
 | DS3 | Kubernetes Secrets | readable by everyone with namespace rights |
+| DS4 | short-term cache of P1 | in memory, lost with the pod: open days (60 s) incl. per-meter values (personal), master data (5 min) |
+| DS5 | Data Protection keys of P2 | `/data/keys` on the dashboard's PVC, not encrypted at rest; protect login cookies, Blazor circuits and antiforgery tokens |
 
 ## Threat model (STRIDE)
 
@@ -95,7 +306,7 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T7 | F8 / P1 | I | trader (or whoever has its key) reads per-meter data | H (data minimisation) | mitigate | per-endpoint caller list: per-meter endpoints only for `dashboard`; 403 + log for `trader` (mandatory security test, R-SE-1; built and tested) |
 | T8 | F7, F8, F15 | I / T | internal HTTP inside the namespace is unencrypted | L | accept | traffic stays in the cluster network; no mTLS/mesh in the lab; revisit with NetworkPolicies |
 | T9 | F7, F8, F15 | R | a caller denies having made a request | L | mitigate | request log with `X-Request-Id`, caller name, endpoint, status on stdout → dash0 |
-| T10 | F4 | S | fake OctoMesh endpoint answers our data cache | M | mitigate | HTTPS to `*.machasing.com` with certificate validation; endpoints from configuration, not from data |
+| T10 | F4 / F19 | S | fake OctoMesh endpoint answers our data cache, or receives its client secret | M | mitigate | HTTPS to `*.machasing.com` with certificate validation; endpoints from configuration, not from data |
 | T11 | F4 / F5 | E | the client `eg-ttm-api` can also write (`EnergyCommunityManagement`) and could change master data by mistake | M | mitigate | GraphQL guard refuses `mutation`/`subscription` (decision #5); adapter writes only from the data cache and only in lab 4b; ask for separate read/write clients |
 | T12 | F4 | D | OctoMesh or its identity is down (503 seen on 15.11.) | M | mitigate | cached frozen days stay available; readiness does not depend on OctoMesh (decision #11); token cooldown (decision #12) |
 | T13 | F4 | I | data of another tenant is returned | H | transfer | tenant isolation is OctoMesh's job (token bound to `tenant:eg-ttm`); our live tests read only our tenant |
@@ -116,8 +327,8 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T28 | P1–P3 | E | container breakout / privilege escalation | M | mitigate | non-root UID, read-only root filesystem, no capabilities, `allowPrivilegeEscalation: false`, seccomp `RuntimeDefault`, no service account token |
 | T29 | P1–P3 | D | a service uses too many resources (quota of the namespace) | L | mitigate | `requests`/`limits` on every pod; one replica each; quota checked in operations |
 | T30 | P3 / simulator | S / T | someone uses the simulator's dev accounts (fake keys in the repo) to place or settle positions | L | mitigate | the simulator runs only as the trader's sidecar on `127.0.0.1` (no Service, no Ingress), in kind by default and in cloud-lab only on purpose; it holds no real data and loses its state with the pod; the real trading API key is never used with it (decision #35) |
-| T30 | images (`ghcr.io`) | T | tampered or unknown image deployed | M | mitigate | private repository, pull secret; images built from tagged commits; later CI/CD template (11.12.) |
-| T31 | logs (dash0) | I | secrets or personal data in logs | M | mitigate | secrets never logged (tests); logs contain IDs and totals, not per-meter values |
+| T30 | F20 / E8 images (`ghcr.io`) | T | tampered or unknown image deployed | M | mitigate | private repository, pull secret; images built from tagged commits; later CI/CD template (11.12.) |
+| T31 | F21 / E9 logs (dash0) | I | secrets or personal data in logs | M | mitigate | secrets never logged (tests); logs contain IDs and totals, not per-meter values |
 | T32 | E6 | D | OctoMesh Identity down: no login, no service tokens | M | accept | infra rule; cached data stays visible to logged-in sessions; documented in operations |
 
 **Mandatory security test** (assignment slide 11, R-SE-1): "access to another community's data is rejected and logged" is covered by T3 (login only for our tenant), T6/T7 (internal APIs: unknown caller 401, wrong caller 403, both logged), T13 (OctoMesh tenant isolation) and T25 (AIT interface). Test protocol: automated tests per internal endpoint plus the access matrix test for M3.
