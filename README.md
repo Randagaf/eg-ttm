@@ -245,11 +245,20 @@ As containers, with the trader and the trading platform simulator, and all setti
 
 Read-only live tests against the real tenant run only on request (they use the OctoMesh secret from user-secrets):
 
+PowerShell:
+
+```powershell
+$env:EG_LIVE_TESTS = "1"
+dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Category=Live"
 ```
+
+Bash / Git Bash:
+
+```bash
 EG_LIVE_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Category=Live"
 ```
 
-In PowerShell set the variable first: `$env:EG_LIVE_TESTS = "1"`. Browser tests work the same way with `EG_E2E_TESTS=1` and `Category=E2E` (they need Microsoft Edge). All kinds of tests: [docu/testing.md](docu/testing.md).
+Without the variable the live tests only show up as skipped. In PowerShell it stays set for the rest of the session (`Remove-Item Env:EG_LIVE_TESTS` to switch it off). Browser tests work the same way with `EG_E2E_TESTS` and `Category=E2E` (they need Microsoft Edge). All kinds of tests: [docu/testing.md](docu/testing.md).
 
 Pages: overview (daily totals, key figures), day profile, metering points, data quality, trading (forecast, position and result per delivery day, from the trader), status. Health, metrics, logs and all settings: [docu/operations.md](docu/operations.md).
 

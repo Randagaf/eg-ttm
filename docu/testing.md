@@ -28,7 +28,12 @@ dotnet test --coverage                           # with code coverage (Microsoft
 
 ### Opt-in tests
 
-They show up as **skipped** in a normal run. Switch them on with an environment variable (PowerShell: `$env:EG_LIVE_TESTS = "1"` first).
+They show up as **skipped** in a normal run. Switch them on with an environment variable. The commands below are Bash syntax. In PowerShell, set the variable on its own line first, then run the command without the prefix:
+
+```powershell
+$env:EG_LIVE_TESTS = "1"     # or $env:EG_E2E_TESTS = "1"; stays set for the session
+dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Category=Live"
+```
 
 | Kind | Command | Needs |
 |---|---|---|
