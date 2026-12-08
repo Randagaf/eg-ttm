@@ -16,17 +16,17 @@ namespace: grp-eg-ttm
 resources:
   - ../base
 images:
-  # Pushed by hand to the private container registry of the FH GitLab, project fhs49991/eg-ttm
-  # (docu/decisions.md #36). The registry host must match "Deploy > Container Registry" of the
-  # project; set newTag to the pushed tag before applying.
+  # Pushed by hand as private packages to ghcr.io (docu/decisions.md #37; the FH GitLab has no
+  # container registry). Replace github-user with the GitHub account that owns the packages
+  # (lower case) and set newTag to the pushed tag before applying.
   - name: eg-ttm-dashboard
-    newName: its-git.fh-salzburg.ac.at:5050/fhs49991/eg-ttm/eg-ttm-dashboard
+    newName: ghcr.io/github-user/eg-ttm-dashboard
     newTag: "0.1.0"
   - name: eg-ttm-data-cache
-    newName: its-git.fh-salzburg.ac.at:5050/fhs49991/eg-ttm/eg-ttm-data-cache
+    newName: ghcr.io/github-user/eg-ttm-data-cache
     newTag: "0.1.0"
   - name: eg-ttm-trader
-    newName: its-git.fh-salzburg.ac.at:5050/fhs49991/eg-ttm/eg-ttm-trader
+    newName: ghcr.io/github-user/eg-ttm-trader
     newTag: "0.1.0"
 patches:
   - target:

@@ -20,7 +20,7 @@ Status: **next** (until the lab of ~04.12.), **planned**, **blocked** (dependenc
 
 | ID | Work package | Requirements | Depends on | Acceptance | Status | Who |
 |---|---|---|---|---|---|---|
-| WP-01 | Deploy the dashboard to cloud-lab (port-forward) | R-TE-3, LAB 1 | personal kubeconfig, FH GitLab registry token | pod Ready in `grp-eg-ttm`, `/readyz` 200, pages load via port-forward; status in lab-platform.md | next | |
+| WP-01 | Deploy the dashboard to cloud-lab (port-forward) | R-TE-3, LAB 1 | personal kubeconfig, ghcr.io token (GitHub account) | pod Ready in `grp-eg-ttm`, `/readyz` 200, pages load via port-forward; status in lab-platform.md | next | |
 | WP-02 | OpenAPI contract validation in tests (`OpenApiContract`) | R-TP-3 | — | every request of our client and every fake answer is validated against `Infos/HandelsplatformAPI.yaml` | done | |
 | WP-03 | Fix client and fake deviations from the contract (`intervalStart` with `Z`, decimals check, request ID echo, only documented status codes, consistent states) | R-TP-4, R-TP-10 | WP-02 | contract validation green | done | |
 | WP-04 | Stateful trading platform simulator implementing the whole contract (incl. ADMIN, login, settlement rule of group 1) | R-TP-15, LAB 3 | WP-02 | every endpoint × documented status code tested; golden tests with the contract examples (20.11.: margin 4.80 EUR; oversupply 75/45 kWh); our client runs a full market day against it | done | |

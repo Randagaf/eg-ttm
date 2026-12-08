@@ -125,27 +125,25 @@ All three Deployments: image set by the overlay (`IfNotPresent`), UID 1654, read
 
 ## Deploy to cloud-lab
 
-The FH cluster `cloud-lab` (rules: [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab)). Overlay `deploy/cloud-lab`: `deploy/base` (data cache, dashboard, trader) into namespace `grp-eg-ttm`, images from the container registry of the FH GitLab (project `fhs49991/eg-ttm`) with the pull secret `registry-pull` (patched into every Deployment), no trading platform and no simulator (the trader runs but plans nothing until an IMC host and key exist; [Trader in Kubernetes](#trader-in-kubernetes)), **no Ingress** (the dashboard has no active login yet, so it is reached with `kubectl port-forward` only; AAA rule, [decisions.md](decisions.md) #26). Done by a team member with their own kubeconfig; nothing here needs or stores a secret in the repo.
+The FH cluster `cloud-lab` (rules: [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab)). Overlay `deploy/cloud-lab`: `deploy/base` (data cache, dashboard, trader) into namespace `grp-eg-ttm`, images from `ghcr.io` (private packages of a GitHub account) with the pull secret `registry-pull` (patched into every Deployment), no trading platform and no simulator (the trader runs but plans nothing until an IMC host and key exist; [Trader in Kubernetes](#trader-in-kubernetes)), **no Ingress** (the dashboard has no active login yet, so it is reached with `kubectl port-forward` only; AAA rule, [decisions.md](decisions.md) #26). Done by a team member with their own kubeconfig; nothing here needs or stores a secret in the repo.
 
-You need: the personal kubeconfig from the infra team saved as `~/.kube/cloud-lab` (never commit or share it), FH VPN or eduroam, Docker, and a GitLab account on `its-git.fh-salzburg.ac.at` with at least the **Developer** role in the project `fhs49991/eg-ttm` (Maintainer to create the deploy token in step 3).
+You need: the personal kubeconfig from the infra team saved as `~/.kube/cloud-lab` (never commit or share it), FH VPN or eduroam, Docker, and a **GitHub account**. The code stays on the FH GitLab, which has no container registry; **no GitHub repository is needed**: the images are stored as private packages of a GitHub account, `ghcr.io/<github-user>/eg-ttm-*`.
 
-**1 Images into the GitLab container registry** (until the infra CI/CD template, [decisions.md](decisions.md) #36). In GitLab, open the project and go to **Deploy → Container Registry**: the page shows the registry host and the exact `docker login` command. The commands below assume GitLab's default `its-git.fh-salzburg.ac.at:5050`; if the page shows another host, use that one here and in `deploy/cloud-lab/kustomization.yaml`. If the menu entry is missing, the registry is switched off on this GitLab: ask the course staff.
-
-For the login create a personal access token (avatar → **Edit profile → Access tokens**) with the scopes `read_registry` and `write_registry` and a short expiry date. `docker login` asks for the password: paste the token there (it is not shown).
+**1 Images to ghcr.io** (GitHub's container registry, until the infra CI/CD template, [decisions.md](decisions.md) #37). Create a personal access token **(classic)** on GitHub (**Settings → Developer settings → Personal access tokens → Tokens (classic)**) with only the scope `write:packages` (GitHub adds `read:packages`) and a short expiry date; fine-grained tokens do not work for `ghcr.io`. `docker login` asks for the password: paste the token there (it is not shown).
 
 ```
 # PowerShell
-$REGISTRY_HOST = "its-git.fh-salzburg.ac.at:5050"
-$REGISTRY = "$REGISTRY_HOST/fhs49991/eg-ttm"
+$GITHUB_USER = "<github-user>"          # your GitHub user name, in lower case
+$REGISTRY = "ghcr.io/$GITHUB_USER"
 $TAG = git rev-parse --short HEAD
 
 # Git Bash
-REGISTRY_HOST=its-git.fh-salzburg.ac.at:5050
-REGISTRY=$REGISTRY_HOST/fhs49991/eg-ttm
+GITHUB_USER=<github-user>               # your GitHub user name, in lower case
+REGISTRY=ghcr.io/$GITHUB_USER
 TAG=$(git rev-parse --short HEAD)
 
 # both shells
-docker login $REGISTRY_HOST -u <gitlab-user>
+docker login ghcr.io -u $GITHUB_USER
 docker build -f src/EgTtm.DataCache/Dockerfile -t "$REGISTRY/eg-ttm-data-cache:$TAG" .
 docker build -f src/EgDashboard.Web/Dockerfile -t "$REGISTRY/eg-ttm-dashboard:$TAG" .
 docker build -f src/EgTtm.Trader/Dockerfile -t "$REGISTRY/eg-ttm-trader:$TAG" .
@@ -155,7 +153,7 @@ docker push "$REGISTRY/eg-ttm-trader:$TAG"
 echo $TAG
 ```
 
-Use a new tag per version (the short commit hash as above, or e.g. `0.2.0`), never `latest`. The project stays **private**, so the images do too. The three images then appear under **Deploy → Container Registry**. Set `newTag` of the three images under `images:` in `deploy/cloud-lab/kustomization.yaml` to the printed tag (and `newName` if the registry host differs) and commit that change.
+The first push creates the three packages (github.com → your profile → **Packages**); they are **private** and stay so. Use a new tag per version (the short commit hash as above, or e.g. `0.2.0`), never `latest`. Then set `newName` (replace `github-user`) and `newTag` (the printed tag) of the three images under `images:` in `deploy/cloud-lab/kustomization.yaml` and commit that change. A teammate who pushes later uses the same image names: the owner adds them on each package under **Package settings → Manage access** with the role `Write`.
 
 **2 Connect to the cluster:**
 
@@ -171,7 +169,7 @@ kubectl auth can-i create deployments -n grp-eg-ttm        # yes
 
 If the namespace is not `grp-eg-ttm`, change `namespace:` in `deploy/cloud-lab/kustomization.yaml` (and in this page and [lab-platform.md](lab-platform.md)).
 
-**3 Secrets** (by hand, once; running the commands again replaces them). The four internal keys are generated here and never typed or shown; keep `OPERATOR_KEY` in the shell (or a password manager) to start trader runs. The pull secret uses a **deploy token** of the project with **only** `read_registry` (GitLab: **Settings → Repository → Deploy tokens**, name e.g. `cloud-lab-pull`; GitLab shows its user name, `gitlab+deploy-token-…`, and the token only once). `--docker-server` must be the registry host exactly as in the image names (with the port):
+**3 Secrets** (by hand, once; running the commands again replaces them). The four internal keys are generated here and never typed or shown; keep `OPERATOR_KEY` in the shell (or a password manager) to start trader runs. The pull secret uses a second GitHub token (classic) with **only** `read:packages`, from the account that owns the packages (or from a teammate the owner gave `Read` access under **Manage access**):
 
 ```
 # PowerShell
@@ -182,9 +180,9 @@ $env:DASHBOARD_KEY = New-Key; $env:TRADER_KEY = New-Key; $env:DASHBOARD_TRADER_K
 kubectl -n grp-eg-ttm create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$env:OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$env:DASHBOARD_KEY" --from-literal=InternalApi__Callers__trader="$env:TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n grp-eg-ttm create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$env:DASHBOARD_KEY" --from-literal=TraderApi__ApiKey="$env:DASHBOARD_TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n grp-eg-ttm create secret generic eg-ttm-trader --from-literal=DataCache__ApiKey="$env:TRADER_KEY" --from-literal=Trader__Callers__dashboard="$env:DASHBOARD_TRADER_KEY" --from-literal=Trader__Callers__operator="$env:OPERATOR_KEY" --dry-run=client -o yaml | kubectl apply -f -
-$t = Read-Host -AsSecureString "deploy token"
+$t = Read-Host -AsSecureString "ghcr read token"
 $env:REGISTRY_TOKEN = [System.Net.NetworkCredential]::new('', $t).Password
-kubectl -n grp-eg-ttm create secret docker-registry registry-pull --docker-server=its-git.fh-salzburg.ac.at:5050 --docker-username=<deploy-token-user> --docker-password="$env:REGISTRY_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n grp-eg-ttm create secret docker-registry registry-pull --docker-server=ghcr.io --docker-username=<github-user> --docker-password="$env:REGISTRY_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 
 # Git Bash
 read -rs -p "client secret: " OctoMesh__ClientSecret && export OctoMesh__ClientSecret
@@ -193,11 +191,11 @@ DASHBOARD_TRADER_KEY="$(openssl rand -base64 32)" OPERATOR_KEY="$(openssl rand -
 kubectl -n grp-eg-ttm create secret generic eg-ttm-data-cache --from-literal=OctoMesh__ClientSecret="$OctoMesh__ClientSecret" --from-literal=InternalApi__Callers__dashboard="$DASHBOARD_KEY" --from-literal=InternalApi__Callers__trader="$TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n grp-eg-ttm create secret generic eg-ttm-dashboard --from-literal=DataCache__ApiKey="$DASHBOARD_KEY" --from-literal=TraderApi__ApiKey="$DASHBOARD_TRADER_KEY" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n grp-eg-ttm create secret generic eg-ttm-trader --from-literal=DataCache__ApiKey="$TRADER_KEY" --from-literal=Trader__Callers__dashboard="$DASHBOARD_TRADER_KEY" --from-literal=Trader__Callers__operator="$OPERATOR_KEY" --dry-run=client -o yaml | kubectl apply -f -
-read -rs -p "deploy token: " REGISTRY_TOKEN && export REGISTRY_TOKEN
-kubectl -n grp-eg-ttm create secret docker-registry registry-pull --docker-server=its-git.fh-salzburg.ac.at:5050 --docker-username=<deploy-token-user> --docker-password="$REGISTRY_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
+read -rs -p "ghcr read token: " REGISTRY_TOKEN && export REGISTRY_TOKEN
+kubectl -n grp-eg-ttm create secret docker-registry registry-pull --docker-server=ghcr.io --docker-username=<github-user> --docker-password="$REGISTRY_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-A pull secret `ghcr-pull` from an earlier attempt is no longer used: `kubectl -n grp-eg-ttm delete secret ghcr-pull --ignore-not-found`.
+A pull secret `ghcr-pull` from an earlier version of this page is no longer used: `kubectl -n grp-eg-ttm delete secret ghcr-pull --ignore-not-found`.
 
 Upgrading from the single-service deployment: the old Secret `eg-ttm-dashboard` still holds `OctoMesh__ClientSecret`, and `kubectl apply` keeps keys it does not mention. Run `kubectl -n grp-eg-ttm delete secret eg-ttm-dashboard` before creating it again, so the dashboard no longer has the OctoMesh secret.
 
@@ -227,9 +225,8 @@ kubectl -n grp-eg-ttm port-forward svc/eg-ttm-dashboard 8080:80     # http://loc
 |---|---|
 | `Unable to connect to the server` | VPN / eduroam missing, or `KUBECONFIG` not set in this shell |
 | `forbidden … in the namespace` | wrong namespace name, see step 2 |
-| `ErrImagePull` / `ImagePullBackOff`, `unauthorized` / `denied` | `registry-pull` missing, wrong deploy-token user or token, the token lacks `read_registry`, or `--docker-server` differs from the host in the image name (port!); `newName` must match the pushed image exactly (lower case) |
-| `ErrImagePull` with `i/o timeout` / `dial tcp` | the cluster cannot reach the GitLab registry: check the host under **Deploy → Container Registry**; if it is right, ask the infra team whether cloud-lab may pull from `its-git.fh-salzburg.ac.at` |
-| `docker login` / `docker push` times out | not in the FH network: FH VPN or eduroam |
+| `docker push` says `denied` / `unauthorized` | token is fine-grained or lacks `write:packages`; a teammate pushing to the owner's packages needs `Write` under **Manage access** |
+| `ErrImagePull` / `ImagePullBackOff`, `unauthorized` / `denied` | `registry-pull` missing, wrong user/token, the token lacks `read:packages`, or its account has no access to the packages; `newName` must match the pushed image exactly (lower case) |
 | `exceeded quota` | the namespace quota (4 CPU, 8 GiB, 20 GiB, 30 pods) is used up by other pods of the group |
 | `CreateContainerConfigError` / `The ClientSecret field is required` | Secret `eg-ttm-data-cache` missing or empty: step 3, then `kubectl -n grp-eg-ttm rollout restart deploy/eg-ttm-data-cache` |
 | dashboard says "The data cache refused the request" | the Secrets hold different keys: create all three again in one go (step 3) and restart the Deployments |

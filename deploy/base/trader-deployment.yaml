@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: trader
-          # Name and tag are set by the overlay (deploy/kind: local image, deploy/cloud-lab: FH GitLab registry).
+          # Name and tag are set by the overlay (deploy/kind: local image, deploy/cloud-lab: ghcr.io).
           image: eg-ttm-trader
           imagePullPolicy: IfNotPresent
           ports:
