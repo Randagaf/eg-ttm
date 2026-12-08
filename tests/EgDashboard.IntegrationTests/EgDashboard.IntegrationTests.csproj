@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Whole app via WebApplicationFactory against a fake OctoMesh (WireMock.Net),
-       plus opt-in live tests against the real tenant (trait Category=Live). -->
+  <!-- The data cache service and the dashboard via WebApplicationFactory against a fake OctoMesh
+       (WireMock.Net), the dashboard reading the data cache in memory; process tests of the built
+       data cache; opt-in live tests against the real tenant (trait Category=Live) and browser tests. -->
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\EgDashboard.Web\EgDashboard.Web.csproj" />
+    <ProjectReference Include="..\..\src\EgTtm.DataCache\EgTtm.DataCache.csproj" />
   </ItemGroup>
 
   <ItemGroup>

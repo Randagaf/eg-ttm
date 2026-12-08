@@ -1,5 +1,5 @@
 @page "/metering-points/{RtId}"
-@inject EnergyDataService Data
+@inject IDashboardData Data
 @inject NavigationManager Nav
 
 <PageTitle>Metering point · EG eg-ttm</PageTitle>
@@ -100,7 +100,7 @@ else if (_day is not null)
     private List<ChartSeries> _series = [];
     private List<string> _ticks = [];
     private List<string> _labels = [];
-    private OctoMeshException? _error;
+    private DataUnavailableException? _error;
     private bool _loading;
 
     protected override async Task OnParametersSetAsync()
@@ -117,7 +117,7 @@ else if (_day is not null)
                 Build(_day.Value);
             }
         }
-        catch (OctoMeshException ex)
+        catch (DataUnavailableException ex)
         {
             _error = ex;
             _day = null;

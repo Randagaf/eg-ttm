@@ -1,5 +1,5 @@
 @page "/day"
-@inject EnergyDataService Data
+@inject IDashboardData Data
 @inject NavigationManager Nav
 
 <PageTitle>Day profile · EG eg-ttm</PageTitle>
@@ -47,6 +47,47 @@
                    XHeader="Quarter hour" MaxXTicks="12" Loading="_loading" />
 
         <p class="origin">@Fmt.Origin(_profile, Data.Calendar)</p>
+
+        @if (_check is { Checked: true } check)
+        {
+            <section id="allocation-check" aria-label="Allocation check">
+                <h2>Allocation check</h2>
+                @if (check.IsConsistent)
+                {
+                    <p><StatusBadge Status="StatusBadge.Kind.Good" Label="Consistent" />
+                        Σ G.03 = @Fmt.Number(check.CoveredKwh, 3) kWh, Σ (G.01T − P.01T) = @Fmt.Number(check.NetContributedKwh, 3) kWh,
+                        within the rounding tolerance of @Fmt.Number(check.ToleranceKwh, 3) kWh (@check.Anchors anchors × 0.001 kWh per quarter hour).</p>
+                }
+                else
+                {
+                    <div class="banner warning" role="status">
+                        <strong>Inconsistent D+1 allocation: Δ @Fmt.Number(check.DifferenceKwh, 3) kWh, @check.SlotDeviations.Count quarter hours</strong>
+                        <span>Σ G.03 = @Fmt.Number(check.CoveredKwh, 3) kWh, Σ (G.01T − P.01T) = @Fmt.Number(check.NetContributedKwh, 3) kWh (tolerance @Fmt.Number(check.ToleranceKwh, 3) kWh). Reporting it to the course staff is our job; the platform corrects the allocation.</span>
+                    </div>
+                    @if (check.SlotDeviations.Count > 0)
+                    {
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>Quarter hour (Vienna)</th><th class="num">G.03 kWh</th><th class="num">G.01T − P.01T kWh</th><th class="num">Δ kWh</th></tr></thead>
+                                <tbody>
+                                    @foreach (var slot in check.SlotDeviations)
+                                    {
+                                        <tr>
+                                            <td>@Fmt.Local(slot.StartUtc, Data.Calendar, "HH:mm")</td>
+                                            <td class="num">@Fmt.Number(slot.CoveredKwh, 3)</td>
+                                            <td class="num">@Fmt.Number(slot.NetContributedKwh, 3)</td>
+                                            <td class="num">@Fmt.Number(slot.DifferenceKwh, 3)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    <p>Text for the report to the course staff (FH Teams or in the lab; it contains no token):</p>
+                    <pre class="report">@AllocationConsistency.Report(check, Data.Tenant, Data.Calendar)</pre>
+                }
+            </section>
+        }
     </div>
 }
 
@@ -56,10 +97,11 @@
     private DateOnly _day;
     private Sourced<DayProfile>? _profile;
     private Sourced<DailyBalance>? _balance;
+    private AllocationCheck? _check;
     private List<ChartSeries> _series = [];
     private List<string> _ticks = [];
     private List<string> _labels = [];
-    private OctoMeshException? _error;
+    private DataUnavailableException? _error;
     private bool _loading;
 
     protected override async Task OnParametersSetAsync()
@@ -72,12 +114,15 @@
             _balance = await Data.GetDailyBalanceAsync(_day, CancellationToken.None);
             _profile = await Data.GetDayProfileAsync(_day, CancellationToken.None);
             Build(_profile.Value, _balance.Value.IsAllocated);
+            // Only frozen days: an open day may still change.
+            _check = Data.IsFrozen(_day) ? AllocationConsistency.Check(_balance.Value, _profile.Value) : null;
         }
-        catch (OctoMeshException ex)
+        catch (DataUnavailableException ex)
         {
             _error = ex;
             _profile = null;
             _balance = null;
+            _check = null;
         }
         finally
         {

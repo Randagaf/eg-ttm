@@ -1,9 +1,9 @@
 using Bunit;
 using EgDashboard.Core;
-using EgDashboard.OctoMesh;
 using EgDashboard.Web.Components;
 using EgDashboard.Web.Components.Shared;
 using EgDashboard.Web.Data;
+using EgTtm.DataCache.Testing;
 
 namespace EgDashboard.Web.Tests.Components;
 
@@ -39,7 +39,7 @@ public class SmallComponentTests : BunitContext
     [Fact]
     public void Error_banner_shows_message_and_hint_but_no_stack_trace()
     {
-        var error = new OctoMeshException(OctoMeshErrorKind.Unreachable, "OctoMesh assets.machasing.com not reachable.", new HttpRequestException("socket"));
+        var error = new DataUnavailableException(DataProblem.OctoMeshUnreachable, "OctoMesh assets.machasing.com not reachable.", "req-1", new HttpRequestException("socket"));
 
         var cut = Render<ErrorBanner>(p => p.Add(c => c.Error, error));
 
@@ -109,13 +109,15 @@ public class SmallComponentTests : BunitContext
     }
 
     [Theory]
-    [InlineData(OctoMeshErrorKind.Authentication, "secret")]
-    [InlineData(OctoMeshErrorKind.Authorization, "StreamDataReader")]
-    [InlineData(OctoMeshErrorKind.GraphQl, "log")]
-    [InlineData(OctoMeshErrorKind.InvalidResponse, "log")]
-    public void Every_error_kind_has_a_hint(OctoMeshErrorKind kind, string expected)
+    [InlineData(DataProblem.DataCacheUnreachable, "DataCache:BaseUrl")]
+    [InlineData(DataProblem.DataCacheRefused, "DataCache:ApiKey")]
+    [InlineData(DataProblem.OctoMeshAuthentication, "secret")]
+    [InlineData(DataProblem.OctoMeshAuthorization, "StreamDataReader")]
+    [InlineData(DataProblem.OctoMeshQuery, "log")]
+    [InlineData(DataProblem.Other, "log")]
+    public void Every_error_kind_has_a_hint(DataProblem kind, string expected)
     {
-        Assert.Contains(expected, Fmt.Hint(new OctoMeshException(kind, "x")));
+        Assert.Contains(expected, Fmt.Hint(new DataUnavailableException(kind, "x")));
     }
 
     [Fact]

@@ -6,8 +6,8 @@ using Microsoft.Playwright;
 
 namespace EgDashboard.IntegrationTests.E2E;
 
-/// <summary>The app on real Kestrel with its static files (incl. blazor.web.js), against the fake OctoMesh.</summary>
-public sealed class BrowserAppFactory : FakeOctoMeshFactory
+/// <summary>The dashboard on real Kestrel with its static files (incl. blazor.web.js), reading the data cache against the fake OctoMesh.</summary>
+public sealed class BrowserAppFactory : DashboardFactory
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

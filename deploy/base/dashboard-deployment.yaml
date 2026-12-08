@@ -1,0 +1,84 @@
+# The dashboard (web UI): one replica (its keys on a ReadWriteOnce PVC), so "Recreate" instead of
+# a rolling update that would start a second pod on the same volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eg-ttm-dashboard
+  labels:
+    app: eg-ttm-dashboard
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: eg-ttm-dashboard
+  template:
+    metadata:
+      labels:
+        app: eg-ttm-dashboard
+    spec:
+      automountServiceAccountToken: false   # the app does not talk to the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654                     # user "app" of the chiseled image
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: dashboard
+          # Name and tag are set by the overlay (deploy/kind: local image, deploy/cloud-lab: ghcr.io).
+          image: eg-ttm-dashboard
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: eg-ttm-dashboard
+            - secretRef:
+                name: eg-ttm-dashboard      # DataCache__ApiKey, TraderApi__ApiKey, created by hand (docu/operations.md)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          # Give the process time to start before liveness counts.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          # Nothing external: an outage of the data cache shows as a banner, not as an unready pod.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: eg-ttm-dashboard-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

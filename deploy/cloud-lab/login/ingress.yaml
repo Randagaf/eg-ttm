@@ -1,0 +1,22 @@
+# Public entry for the dashboard, only together with the login (see kustomization.yaml).
+# No tls: block: the wildcard certificate *.machasing.com applies. Host scheme <gruppe>-<dienst>.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: eg-ttm-dashboard
+  annotations:
+    # HTTP is not redirected to HTTPS by default in cloud-lab (infra test of 26.11.).
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: eg-ttm-dashboard.machasing.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: eg-ttm-dashboard
+                port:
+                  number: 80

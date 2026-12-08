@@ -1,0 +1,13 @@
+# SQLite store of the trader: state per delivery day, idempotency keys, results and the append-only
+# history (the audit trail of what we sent). Not rebuildable from elsewhere: deleting the PVC loses
+# it (backup: roadmap). No storageClassName: the default class ("standard" in kind, "local-path" in the lab).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: eg-ttm-trader-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

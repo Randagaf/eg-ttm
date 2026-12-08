@@ -1,0 +1,18 @@
+# The services without anything cluster-specific. Overlays add the namespace, the images and
+# what the target cluster needs:  deploy/kind (local)  and  deploy/cloud-lab (FH cluster).
+# No Secrets here on purpose: they are created by hand (docu/operations.md), never stored in Git.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - data-cache-configmap.yaml
+  - data-cache-pvc.yaml
+  - data-cache-deployment.yaml
+  - data-cache-service.yaml
+  - dashboard-configmap.yaml
+  - dashboard-pvc.yaml
+  - dashboard-deployment.yaml
+  - dashboard-service.yaml
+  - trader-configmap.yaml
+  - trader-pvc.yaml
+  - trader-deployment.yaml
+  - trader-service.yaml

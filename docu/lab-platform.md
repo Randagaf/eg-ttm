@@ -23,7 +23,9 @@ Facts about the lab environment that matter for our work, collected from the cou
 - Example day 02.11.2026: consumption 497.9 kWh, production 450.4 kWh, covered 123.0 kWh, surplus 327.3 kWh, D 24.7 %, U 72.7 %, net −47.6 kWh (demand). Typical November: D about 25 %, U about 72 %.
 - Consumption is the same every day (497.87 kWh): the simulation has no weather or noise yet (announced for a later upgrade).
 - History in the archives from about 10.11.2024.
-- **The D+1 allocation was missing for 11.–14.11.2026** (no G.03, G.01T, P.01T) although those days were past the cut-off; earlier days are complete. Worth asking the course staff if it persists.
+- **The D+1 allocation was missing for 11.–14.11.2026** (no G.03, G.01T, P.01T) although those days were past the cut-off; earlier days are complete.
+- **Who does what** (course page 08, 17.11.): the platform runs the simulation and the D+1 allocation (every evening 20:00 UTC for the previous day; 96/92/100 values per anchor and day in G.03, G.01T, P.01T plus rollups) and catches up missing days. **We** detect gaps and inconsistencies (missing days, missing quarter hours, Σ G.03 ≠ Σ (G.01T − P.01T)), show them in the dashboard and report them to the course staff (FH Teams or in the lab; with day, tenant, register and anchor, never a token). We never start or write the allocation.
+- The allocation **rounds down to 0.001 kWh per quarter hour**, so G.01T is slightly below G.01: not a gap.
 - `connect.machasing.com` briefly answered **HTTP 503** on 15.11.2026.
 
 Technical details of the GraphQL interface (query names, archives, columns, pitfalls): [data-contract.md § 4](data-contract.md#4-octomesh-graphql-read-our-own-tenant).
@@ -33,6 +35,10 @@ Technical details of the GraphQL interface (query names, archives, columns, pitf
 - Simulation of the previous day at 04:30 UTC; distribution (D+1 allocation) job at 20:00 UTC, for days past their cut-off.
 - Reporting deadline / cut-off: **06:00 Europe/Vienna on the following day** (`CommunitySettings.AllocationCutOffTime`); later values for that day are rejected with `DAY_FROZEN`.
 - A community day starts at midnight Vienna: 22:00 UTC in summer, 23:00 UTC in winter; 92 or 100 quarter hours on DST days.
+
+### Own simulated metering points
+
+Optional (course page 04, 23.11.): extra plants whose values the simulation computes (e.g. more PV). A metering point created only in the EC app gets **no** values. Steps: (1) create it in the EC app (type, plant, name, 33-character number, partition factor; not possible in the Studio); (2) in the Studio data explorer set `Metering data source` = `Simulated`, the capacity in kWp (consumers: yearly consumption and load profile H0/G0/L0) and `State` = `Active`, note the rtId; (3) create the participation period with a GraphQL mutation in the playground (`from` = first day at midnight Vienna in UTC, one period per metering point; errors come with HTTP 200 in `errors`); (4) values from the next simulation run (04:30 UTC), allocation from `from` on. A reset `Full` deletes all `Simulated` metering points, own ones included. Example in `eg-lehrende`: "Studio-Test PV 20 kWp". The dashboard does not do these writes (it refuses mutations, decision #5); self-reported meters via the adapter are a different thing ([data-contract.md § 3](data-contract.md#3-octomesh-adapter-eg--lab-platform)).
 
 ## Kubernetes cluster "cloud-lab"
 
@@ -90,9 +96,9 @@ The course staff upgrades the platform in a window around **11.12.**, followed b
 From the team's notes (`Infos/27112026/`):
 
 1. Deploy the running dashboard into the FH Kubernetes cluster (the AAA rules above apply: no Ingress without a login).
-2. Security: a **threat model with STRIDE** (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege) on the **data flow diagram**: rate the impact of each threat and decide whether we handle it, accept it or something else. Additionally asked for: the finished application design, and the DFD including the threat model of our own community. Work in progress: [security.md](security.md).
+2. Security: a **threat model with STRIDE** (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege) on the **data flow diagram**: rate the impact of each threat and decide whether we handle it, accept it or something else. Additionally asked for: the finished application design, and the DFD including the threat model of our own community. Done: [security.md](security.md) (DFD, STRIDE table) and [architecture.md](architecture.md#target-design-three-services) (application design).
 3. Trading platform connection: simulate the data exchange locally against the interface (`Infos/HandelsplatformAPI.yaml`).
-4. Preliminary planning of the next steps.
+4. Preliminary planning of the next steps: [roadmap.md](roadmap.md).
 
 ## Reference tenants
 

@@ -1,0 +1,30 @@
+# Optional component: OIDC login + public Ingress. NOT active yet; it needs an OIDC client from
+# the infra team (AAA rule "nothing public without a login", docu/decisions.md #26).
+# Switch it on by adding to deploy/cloud-lab/kustomization.yaml:
+#   components:
+#     - login
+# and create the Secret first (steps: docu/operations.md#switch-on-the-login).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - ingress.yaml
+patches:
+  - target:
+      kind: ConfigMap
+      name: eg-ttm-dashboard
+    patch: |-
+      - op: add
+        path: /data/Authentication__Enabled
+        value: "true"
+      - op: add
+        path: /data/Authentication__ClientId
+        value: CHANGE-ME-oidc-client-id
+  - target:
+      kind: Deployment
+      name: eg-ttm-dashboard
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value:
+          secretRef:
+            name: eg-ttm-dashboard-oidc   # Authentication__ClientSecret, created by hand

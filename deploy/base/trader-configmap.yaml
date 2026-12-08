@@ -1,0 +1,17 @@
+# Settings of the trader without secrets (all keys: docu/operations.md#trader).
+# Its Secret "eg-ttm-trader" (DataCache__ApiKey, Trader__Callers__dashboard, Trader__Callers__operator,
+# later TradingPlatform__ApiKey) is created by hand: never as a file in the repo.
+# No trading platform yet: without TradingPlatform__Enabled the trader starts, stays ready and plans
+# nothing (POST /api/v1/runs answers 409 PLATFORM_NOT_CONFIGURED). With an IMC host add here:
+#   TradingPlatform__Enabled: "true"
+#   TradingPlatform__BaseUrl: https://<platform host>
+# For a rehearsal with the local simulator use the component deploy/components/trading-simulator.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: eg-ttm-trader
+data:
+  DataCache__BaseUrl: http://eg-ttm-data-cache
+  Trader__StorePath: /data/eg-ttm-trader.db
+  Trader__RunAtLocalTime: "09:00"
+  Trader__Interval: "00:15:00"

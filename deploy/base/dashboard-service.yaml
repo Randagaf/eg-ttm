@@ -1,0 +1,13 @@
+# Cluster-internal only (ClusterIP). No Ingress while the login is off (docu/decisions.md #26).
+# Reach it with: kubectl port-forward svc/eg-ttm-dashboard 8080:80
+apiVersion: v1
+kind: Service
+metadata:
+  name: eg-ttm-dashboard
+spec:
+  selector:
+    app: eg-ttm-dashboard
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

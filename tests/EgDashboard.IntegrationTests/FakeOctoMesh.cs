@@ -129,8 +129,8 @@ public sealed class FakeOctoMesh : IDisposable
         + "]}}]}}}}}";
 }
 
-/// <summary>The app wired to a <see cref="FakeOctoMesh"/>.</summary>
-public class FakeOctoMeshFactory : DashboardFactory
+/// <summary>The data cache service wired to a <see cref="FakeOctoMesh"/>.</summary>
+public class FakeOctoMeshFactory : DataCacheFactory
 {
     public FakeOctoMesh OctoMesh { get; } = new();
 

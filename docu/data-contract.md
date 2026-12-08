@@ -1,6 +1,6 @@
 # Data contracts
 
-All interfaces leaving the EG are versioned. Field names and formats below are **not final** until the shared trade contract is agreed. When it is, the agreed version is authoritative: link it here and follow it exactly.
+All interfaces leaving the EG are versioned. The trading-platform API reference is `Infos/HandelsplatformAPI.yaml` (OpenAPI draft 0.3.1); its final production version and host still need confirmation.
 
 ## Common conventions
 
@@ -14,7 +14,16 @@ All interfaces leaving the EG are versioned. Field names and formats below are *
 
 Shared by all EGs and all three IMC platforms. Schedule: v0.1 end of October, v1.0 early November (by M1). Source: course repo `docs/10-team-handelsplattform.md`, section "Datenvertrag Handel".
 
-**Status: agreed version not yet recorded here.** Add the version number and a link or copy of the agreed schema.
+**Status: draft implemented as an EG-side client.** `Infos/HandelsplatformAPI.yaml` contains the OpenAPI 3.1.0 draft 0.3.1; the platform hosts and final agreed version still need confirmation. The client follows the authenticated operations available to an `ENERGY_COMMUNITY` role:
+
+- Identity and own community profile: `GET /me`, `GET /energy-communities/{id}`, `PUT /energy-communities/{id}`.
+- Markets: `GET /markets`, `GET /markets/{deliveryDate}`.
+- Positions: `POST /positions`, filtered `GET /positions`, and `GET`, `PUT`, `DELETE /positions/{id}`.
+- Own settlement data: `GET /markets/{deliveryDate}/allocations` and `/trades`, including the contract query filters.
+
+The typed client (`src/EgTtm.TradingPlatform`) is disabled by default and tested against a WireMock fake; every request it sends and every answer of the fake is checked against the OpenAPI file (`OpenApiContract`). It sends `X-API-Key` and `X-Request-Id`, uses decimal JSON numbers and a caller-provided UUID `Idempotency-Key` for position submissions, and sends `intervalStart` as UTC with `Z` on a full quarter hour. Before sending it applies the contract's validation rules (`TradingContractRules`: quantity > 0, ≤ 1,000,000 and at most 3 decimals; prices 0–100 with at most 5 decimals; price expectation only for `OFFER`; profile name 1–120 / description 1–500 characters), so a request the platform would reject with 400 is never sent. It does not retry requests automatically; no live platform service is configured yet.
+
+The EG client intentionally does not implement ADMIN operations, public EG registration, browser login/logout, or unauthenticated health probes. It omits `energyCommunityId` from EG requests and filters because the server derives the caller's community from its credentials. For exact request/response shapes, status codes and error codes, use [the draft](../Infos/HandelsplatformAPI.yaml).
 
 ### Objects named in the course material
 
@@ -48,7 +57,39 @@ One position per EG per delivery day: **either** an offer **or** a demand.
 | market-close reference | which market close this belongs to |
 | error / rejection reason | when rejected |
 
-Open points (course material, Oct 2026): how EGs reach the three platforms (all, or a fixed one); whether AIT matching is part of the platform.
+### Where the assignment's fields are in draft 0.3.1
+
+| Assignment (PDF slide 9) | Contract field |
+|---|---|
+| EG ID | from the API key (server side); `Position.energyCommunityId`, cross-platform `communityCode` (we use `eg-ttm`) |
+| delivery day | `deliveryDate` (`YYYY-MM-DD`, Vienna day) |
+| type offer / demand | `type` = `OFFER` / `DEMAND` |
+| forecast energy in kWh | `quantityKwh` (> 0, at most 3 decimals) |
+| unique message ID | `Idempotency-Key` (UUID per business operation) and the platform's position `id` |
+| created / modified | `Position.createdAt` / `updatedAt` |
+| accepted amount | `Allocation.allocatedKwh` |
+| uncovered / unsold amount | `Allocation.requestedKwh − allocatedKwh` with `reason` (`PARTIALLY_ALLOCATED`, `NOT_ALLOCATED`, `NOT_NEEDED`, `RESERVE_SHORTAGE`) |
+| purchase / sale price | `Trade.priceEurPerKwh`, `amountEur`, `direction` (`PLATFORM_BUYS` = we sold, `PLATFORM_SELLS` = we bought) |
+| trade status | `Position.status`, `Market.status` |
+| market-close reference | `Market.closesAt` / `closedAt` / `settledAt`, `MarketResult.ruleVersion` |
+| error / rejection reason | error `code` + `requestId`; `Position.rejectionReason`; `Market.failureReason` |
+
+### Open questions about the trade contract
+
+To clarify with the IMC groups; until then the simulator and the trader follow the interpretation given here.
+
+| Question | Our interpretation until answered |
+|---|---|
+| How do EGs reach the three platforms (all, or one fixed platform)? Hosts are still open (`servers`) | one configurable platform (`TradingPlatform:BaseUrl`) |
+| Does a `CANCELLED` position block a new `POST /positions` for the same day ("genau eine Position")? | only positions that are not `CANCELLED` count, so a type change is cancel + new submit |
+| The examples `beispiele_v0.3/gueltig/` and `ungueltig/` named in the contract | not received yet; will become test fixtures |
+| Version 1.0 (planned for M1) and the `/v1` path prefix | not published; we follow draft 0.3.1 |
+| Is AIT matching part of the platform? (course material, Oct 2026) | no |
+| `DELETE` of an already cancelled position after `closesAt`: 200 (idempotent) or `409 MARKET_CLOSED`? | 200 without change (the simulator does so) |
+| What does `close` answer when the settlement fails? Only 200 (`SETTLED`) and 202 (`CLOSED`) are documented | 202 with the market as `CLOSED`; `GET /markets/{deliveryDate}` then shows `FAILED` |
+| Top-level `code` of a 400 with one problem: the specific code (e.g. `INVALID_QUANTITY`) or `VALIDATION_FAILED`? | one problem: its specific code; several: `VALIDATION_FAILED`; `details` always per field |
+| Unknown query parameters (the contract only forbids unknown body fields) | ignored |
+| The check order ("Alle anderen Endpoints: 401 → 429 → 403 …") allows `429` on every endpoint, but only registration and login document a `429` response | the client handles `429` with `Retry-After` on every call; our tests accept an undocumented `429` only on `GET /markets/{deliveryDate}` |
 
 ## 2. Analytics interface (EG ↔ AIT)
 
@@ -104,10 +145,41 @@ The offline dashboard reads tenant `eg-ttm` from `https://assets.machasing.com/t
 | Data quality | `L1`/`L2`/`L3` in the time series; the GraphQL enum of the entity spells it `L_1`/`L_2`/`L_3`. Only L1 and L2 may be billed |
 | Grouping (`a01`) | `groupingAggregation` with `groupByColumnPaths` (`obisCode`, `window_start`, `dataQuality`) and `columnPaths` `{ attributePath: "amount.value", aggregationType: SUM / COUNT }` → result columns `amountvalue_sum`, `amountvalue_count` |
 | Rollups (`a02`–`a06`) | only `Amount.Value` and `DataQuality` are rolled up (`amountvalue_sum`, `amountvalue_max`, `dataquality_max`; see `rollupQueryMetadata(rtId:)`), **per anchor**: there is no `obisCode` column. **Not used by us:** a `simple` query on `a03` ignored the `rtIds` filter, and its sums did not match the 15-minute values (about twice as high for 02.11.2026) |
-| Paging of rows | `rows(first, after)` is only stable with a `sortOrder` on a unique key (`window_start` + `rtId`). Without it, pages overlap: 111 unique rows out of 204 in the test |
+| Paging of rows | `rows(first, after)` was only stable with a `sortOrder` on a unique key (`window_start` + `rtId`); without it pages overlapped (111 unique rows out of 204 in the test). Fixed in OctoMesh 3.5.77 (lab since 17.11.2026): pages now have a fixed order by time, then `rtId`, and `sortOrder` is optional. We keep sending it |
 | Errors | execution errors with HTTP 200 in `errors` (e.g. `ASSET1004 Invalid column paths`); schema validation errors with HTTP 400 and `errors` (e.g. `PROVIDED_NON_NULL_ARGUMENTS`) |
+| Rounding | the D+1 allocation rounds down to 0.001 kWh per quarter hour, so G.01T is slightly below G.01 (course page 04): not a gap |
 | Data | simulated values have floating-point noise (e.g. `2.2e-16`): we round to 6 decimals. On 15.11.2026 the D+1 allocation (G.03, G.01T, P.01T) was missing for 11.–14.11. although those days were past the cut-off; earlier days were complete |
 
 The queries the dashboard sends are in `src/EgDashboard.OctoMesh/Queries.cs`.
 
 **Security note:** the generic interface is coarse. With this client the schema also offers system types (identity users, clients, secrets queries, …). The dashboard only sends the queries listed above, and its client refuses mutations. For the AIT interface (§ 2) this means: give AIT a curated, role-protected endpoint, never direct GraphQL access.
+
+## 5. Internal API of the data cache (v1)
+
+Between our own services ([architecture.md](architecture.md#internal-apis-version-1)); implemented by the data cache service (`src/EgTtm.DataCache/Api/`), shapes and routes in `src/EgTtm.DataCache.Contracts` (shared by the callers). Base path `/api/v1`, JSON (camelCase), days are Vienna days (`YYYY-MM-DD`), times UTC (RFC 3339), energy in kWh.
+
+**Authentication:** header `X-Api-Key` with the key of the calling service (`InternalApi:Callers:<caller>`, one key per service, at least 24 characters, from a Kubernetes Secret). Missing or unknown key: `401 UNAUTHORIZED`; a known caller on an endpoint it may not use: `403 FORBIDDEN`. Both are logged (category `EgTtm.DataCache.Access`: status, request ID, caller, endpoint, remote address; never the key). The data cache has no user login; the service is only reachable inside the cluster (ClusterIP, no Ingress). `X-Request-Id` (1–128 characters) is taken over or created and returned in the header and in every error body `{ code, message, requestId }`; the dashboard sends its own, so one ID connects both logs.
+
+| Endpoint | Callers | Answer |
+|---|---|---|
+| `GET /api/v1/community/daily-balances?from=&to=` | dashboard, trader | `DayRangeDto<DailyBalanceDto>`: per day community totals (consumption, production, G.03, G.01T, P.01T, shortfall, net, D, U), `frozen`, `allocated`, the allocation check, register totals with value counts; per day either `data` + `source` (`Live`/`Memory`/`Cache`, `retrievedAt`) or `error` |
+| `GET /api/v1/community/day-profile?date=` | dashboard, trader | `DayProfileDto`: every quarter hour of the day (92/96/100) with community totals per register |
+| `GET /api/v1/community/quality?from=&to=` | dashboard | `DayRangeDto<DayQualityDto>`: expected/received/missing values per register and quality level |
+| `GET /api/v1/metering-points` | **dashboard only** | master data of all metering points (personal data) |
+| `GET /api/v1/metering-points/{rtId}/values?date=` | **dashboard only** | 15-minute values per register of one metering point, with gaps (personal data); `404 NOT_FOUND` for an unknown rtId |
+| `GET /api/v1/status` | **dashboard only** | `DataCacheStatusDto` for the status page: `octoMeshReachable` (null before the first call), `lastSuccess` / `lastFailure` (time, operation, error kind, message), tenant, client ID, GraphQL and token URL, cache statistics (enabled, path, entries, bytes, oldest, newest), cut-off, time zone, latest frozen day. Never the client secret |
+| `POST /api/v1/cache/clear` | **dashboard only** | empties the day cache (needed after a simulation reset); `CacheClearedDto` with the number of removed entries; logged with caller and request ID |
+
+Errors: `400 VALIDATION_FAILED` (missing or invalid day, range end before start, more than `Data:MaxRangeDays` days), `502 UPSTREAM_ERROR` when OctoMesh fails for a single-value request, with `upstreamKind` in the error body (`Unreachable`, `Authentication`, `Authorization`, `Http`, `GraphQl`, `InvalidResponse`, …: the kind of OctoMesh failure, so the dashboard can show the right hint; ranges report failed days per day in `error`). Changes that break callers need a new version (`/api/v2`).
+
+## 6. Internal API of the trader (v1)
+
+Implemented in `src/EgTtm.Trader` (`TraderHost.cs`), shapes in `src/EgTtm.Trader.Contracts`. Base path `/api/v1`, JSON, header `X-Api-Key` per calling service (`Trader:Callers:dashboard`, `Trader:Callers:operator`, at least 24 characters), 401/403 logged (category `EgTtm.Trader.Access`) without the key, `X-Request-Id` passed through, error body `{ code, message, requestId }`.
+
+| Endpoint | Callers | Answer |
+|---|---|---|
+| `GET /api/v1/positions?from=&to=` | dashboard, operator | delivery days with stored state (at most 366 days) |
+| `GET /api/v1/positions/{deliveryDate}` | dashboard, operator | one `DeliveryDayDto`; `404 NOT_FOUND` when the trader has nothing for the day |
+| `POST /api/v1/runs?deliveryDate=` | **operator only** | plans the day (default: the next delivery day) and fetches the results of all unfinished days → `RunResultDto`; `409 PLATFORM_NOT_CONFIGURED` when no trading platform is configured (nothing planned or sent) |
+
+`DeliveryDayDto`: `status` (`NO_MARKET`, `FORECAST_UNAVAILABLE`, `ZERO_POSITION`, `PENDING_SUBMISSION`, `SUBMITTED`, `TOO_LATE`, `CLOSED`, `SETTLED`, `REJECTED`, `MARKET_FAILED`, `ERROR`) with `statusReason`; `forecast` (source `SIMULATED` until AIT, version, production, consumption, `basedOn`); `netKwh`, `positionType`, `quantityKwh`; `platform` (position ID, idempotency key, platform status, rejection reason); `market` (status, `closesAt`, `closedAt`, `settledAt`, `failureReason`); `settlement` (requested, allocated, not allocated kWh, reason, amount, trades with direction, price, amount); `lastError` (code, message, request ID); `history` (every step with time).

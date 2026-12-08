@@ -1,0 +1,38 @@
+# Data cache, dashboard and trader in the FH cluster "cloud-lab":  kubectl apply -k deploy/cloud-lab
+# Steps (image push, Secrets, port-forward): docu/operations.md#deploy-to-cloud-lab
+# - The namespace exists already (created by the infra team), so it is not part of this overlay.
+# - No Ingress: the dashboard is reached with kubectl port-forward until the OIDC login is
+#   switched on (AAA rule "nothing public without a login", docu/decisions.md #26).
+# - Secrets "eg-ttm-data-cache", "eg-ttm-dashboard", "eg-ttm-trader" and "registry-pull" (image
+#   pull token) are created by hand, never stored in Git.
+# - No trading platform yet: the trader plans nothing until TradingPlatform__* is set
+#   (deploy/base/trader-configmap.yaml). A rehearsal with the simulator sidecar: add
+#     components:
+#       - ../components/trading-simulator
+#   and the image eg-ttm-trading-simulator below.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: grp-eg-ttm
+resources:
+  - ../base
+images:
+  # Pushed by hand as private packages to ghcr.io (docu/decisions.md #37; the FH GitLab has no
+  # container registry). Replace github-user with the GitHub account that owns the packages
+  # (lower case) and set newTag to the pushed tag before applying.
+  - name: eg-ttm-dashboard
+    newName: ghcr.io/fhs51284/eg-ttm-dashboard
+    newTag: "341c99b"
+  - name: eg-ttm-data-cache
+    newName: ghcr.io/fhs51284/eg-ttm-data-cache
+    newTag: "341c99b"
+  - name: eg-ttm-trader
+    newName: ghcr.io/fhs51284/eg-ttm-trader
+    newTag: "341c99b"
+patches:
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: registry-pull

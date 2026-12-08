@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The trading platform simulator: settlement rule, every contract operation and rule, and our
+       trading client against it. Every answer is checked against the contract (OpenApiContract). -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\TradingPlatformSimulator\TradingPlatformSimulator.csproj" />
+    <ProjectReference Include="..\..\src\EgTtm.TradingPlatform\EgTtm.TradingPlatform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\TradingContract\*.cs" LinkBase="TradingContract" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+</Project>

@@ -14,7 +14,7 @@ namespace EgDashboard.IntegrationTests.Live;
 [Trait("Category", "Live")]
 public sealed class OctoMeshLiveTests : IDisposable
 {
-    private readonly WebApplicationFactory<Program> _factory = new();
+    private readonly WebApplicationFactory<EgTtm.DataCache.Data.EnergyDataService> _factory = new();
 
     public void Dispose() => _factory.Dispose();
 
@@ -24,7 +24,7 @@ public sealed class OctoMeshLiveTests : IDisposable
             "Live test against OctoMesh: set EG_LIVE_TESTS=1 to run it.");
 
         var secret = new ConfigurationBuilder()
-            .AddUserSecrets(typeof(Program).Assembly, optional: true)
+            .AddUserSecrets(typeof(EgTtm.DataCache.Data.EnergyDataService).Assembly, optional: true)
             .AddEnvironmentVariables()
             .Build()["OctoMesh:ClientSecret"];
         Assert.SkipWhen(string.IsNullOrEmpty(secret), "No client secret configured (dotnet user-secrets, see README).");

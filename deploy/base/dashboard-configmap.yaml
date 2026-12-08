@@ -1,0 +1,13 @@
+# Settings of the dashboard without secrets (all keys: docu/operations.md#configuration).
+# Its Secret "eg-ttm-dashboard" (DataCache__ApiKey, TraderApi__ApiKey) is created by hand:
+# never as a file in the repo. The dashboard has no OctoMesh access of its own.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: eg-ttm-dashboard
+data:
+  DataCache__BaseUrl: http://eg-ttm-data-cache
+  DataCache__Tenant: eg-ttm
+  TraderApi__BaseUrl: http://eg-ttm-trader
+  # Keys for the login cookie and Blazor circuits on the volume, so they survive a pod restart.
+  DataProtection__KeysPath: /data/keys

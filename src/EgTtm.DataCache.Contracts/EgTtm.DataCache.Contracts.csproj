@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Version 1 of the data cache's internal API (/api/v1): routes, callers and the JSON shapes.
+       Shared by the service that hosts the API and by its callers (trader, dashboard). No logic. -->
+
+</Project>

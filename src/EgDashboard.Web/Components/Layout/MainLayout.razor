@@ -1,4 +1,6 @@
 ﻿@inherits LayoutComponentBase
+@using EgDashboard.Web.Hosting
+@inject DashboardAuthenticationMode AuthMode
 
 <header class="app-header">
     <a class="app-title" href="">Energy community eg-ttm</a>
@@ -7,8 +9,21 @@
         <NavLink href="day">Day profile</NavLink>
         <NavLink href="metering-points">Metering points</NavLink>
         <NavLink href="quality">Data quality</NavLink>
+        <NavLink href="trading">Trading</NavLink>
         <NavLink href="status">Status</NavLink>
     </nav>
+    @if (AuthMode.Enabled)
+    {
+        <AuthorizeView>
+            <Authorized>
+                <form class="app-user" method="post" action="@DashboardAuthenticationExtensions.LogoutPath.TrimStart('/')" data-enhance="false">
+                    <AntiforgeryToken />
+                    <span>@context.User.Identity?.Name</span>
+                    <button type="submit">Log out</button>
+                </form>
+            </Authorized>
+        </AuthorizeView>
+    }
 </header>
 
 <main class="app-main">
@@ -16,7 +31,7 @@
 </main>
 
 <footer class="app-footer">
-    Offline dashboard · reads OctoMesh tenant eg-ttm (read-only) · local use only, no login
+    Dashboard · reads OctoMesh tenant eg-ttm (read-only) · @(AuthMode.Enabled ? "login via OctoMesh Identity" : "no login: reach it only through localhost or kubectl port-forward")
 </footer>
 
 <div id="blazor-error-ui" data-nosnippet>

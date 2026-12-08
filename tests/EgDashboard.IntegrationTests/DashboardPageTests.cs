@@ -3,11 +3,11 @@ using System.Net;
 namespace EgDashboard.IntegrationTests;
 
 /// <summary>The pages as a browser gets them (prerendered HTML), through the whole chain to the fake OctoMesh.</summary>
-public sealed class DashboardPageTests : IClassFixture<FakeOctoMeshFactory>
+public sealed class DashboardPageTests : IClassFixture<DashboardFactory>
 {
-    private readonly FakeOctoMeshFactory _app;
+    private readonly DashboardFactory _app;
 
-    public DashboardPageTests(FakeOctoMeshFactory app) => _app = app;
+    public DashboardPageTests(DashboardFactory app) => _app = app;
 
     private async Task<string> Get(string path)
     {
@@ -69,6 +69,6 @@ public sealed class DashboardPageTests : IClassFixture<FakeOctoMeshFactory>
         var html = await Get("/status");
 
         Assert.Contains("eg-ttm-api", html);
-        Assert.DoesNotContain(DashboardFactory.FakeSecret, html);
+        Assert.DoesNotContain(DataCacheFactory.FakeSecret, html);
     }
 }

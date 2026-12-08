@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The trader service: forecast for the next delivery day, E_net, at most one position per day on
+       the trading platform, results after settlement; read API for the dashboard. -->
+
+  <PropertyGroup>
+    <UserSecretsId>eg-ttm-trader</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EgTtm.DataCache.Contracts\EgTtm.DataCache.Contracts.csproj" />
+    <ProjectReference Include="..\EgTtm.Trader.Contracts\EgTtm.Trader.Contracts.csproj" />
+    <ProjectReference Include="..\EgTtm.TradingPlatform\EgTtm.TradingPlatform.csproj" />
+    <ProjectReference Include="..\EgTtm.Hosting\EgTtm.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EgTtm.Trader.Tests" />
+  </ItemGroup>
+
+</Project>

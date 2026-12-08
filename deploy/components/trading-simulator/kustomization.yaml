@@ -1,0 +1,49 @@
+# Optional component: the local trading platform simulator (whole trade contract, draft 0.3.1, in
+# memory, dev credentials) as a SIDECAR of the trader, for rehearsals without an IMC platform.
+# - It listens on 127.0.0.1:5080 only: reachable from the trader in the same pod (loopback, so the
+#   trader's rule "HTTPS except loopback" holds) and through kubectl port-forward, not from other
+#   pods or namespaces. No Service, never an Ingress.
+# - The trader talks to it with the simulator's community key "dev-eg-ttm-api-key", an obviously
+#   fake development value from tools/TradingPlatformSimulator/appsettings.Development.json; the
+#   admin key "dev-admin-api-key" closes markets. Both are no secrets of any real system.
+# - State is lost with every pod restart (markets are created again at start).
+# Included by deploy/kind; in cloud-lab only on purpose (docu/operations.md#trader-in-kubernetes).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: Deployment
+      name: eg-ttm-trader
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          # "env" wins over the Secret's envFrom, so a real TradingPlatform__ApiKey is not used here.
+          - name: TradingPlatform__Enabled
+            value: "true"
+          - name: TradingPlatform__BaseUrl
+            value: http://127.0.0.1:5080
+          - name: TradingPlatform__ApiKey
+            value: dev-eg-ttm-api-key
+      - op: add
+        path: /spec/template/spec/containers/-
+        value:
+          name: trading-simulator
+          image: eg-ttm-trading-simulator
+          imagePullPolicy: IfNotPresent
+          # No probes: kubelet cannot reach 127.0.0.1 in the pod. The trader retries on its next run.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp

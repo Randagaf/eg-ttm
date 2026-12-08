@@ -1,5 +1,5 @@
 @page "/metering-points"
-@inject EnergyDataService Data
+@inject IDashboardData Data
 
 <PageTitle>Metering points · EG eg-ttm</PageTitle>
 
@@ -70,7 +70,7 @@
 
 @code {
     private Sourced<IReadOnlyList<MeteringPoint>>? _points;
-    private OctoMeshException? _error;
+    private DataUnavailableException? _error;
     private string _kind = "";
     private string _search = "";
 
@@ -88,7 +88,7 @@
         {
             _points = await Data.GetMeteringPointsAsync(CancellationToken.None);
         }
-        catch (OctoMeshException ex)
+        catch (DataUnavailableException ex)
         {
             _error = ex;
         }

@@ -1,0 +1,84 @@
+# The data cache: the only OctoMesh reader. One replica (SQLite on a ReadWriteOnce PVC), so
+# "Recreate" instead of a rolling update that would start a second pod on the same volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eg-ttm-data-cache
+  labels:
+    app: eg-ttm-data-cache
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: eg-ttm-data-cache
+  template:
+    metadata:
+      labels:
+        app: eg-ttm-data-cache
+    spec:
+      automountServiceAccountToken: false   # the app does not talk to the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654                     # user "app" of the chiseled image
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: data-cache
+          # Name and tag are set by the overlay (deploy/kind: local image, deploy/cloud-lab: ghcr.io).
+          image: eg-ttm-data-cache
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: eg-ttm-data-cache
+            - secretRef:
+                name: eg-ttm-data-cache     # OctoMesh__ClientSecret, InternalApi__Callers__*, created by hand
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          # Give the process time to start before liveness counts.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          # Only the cache, not OctoMesh: an OctoMesh outage must not take the data cache out.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: eg-ttm-data-cache-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -5,7 +5,7 @@ using EgDashboard.Web.Components.Pages;
 using EgDashboard.Web.Data;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
+using EgTtm.DataCache.Testing;
 
 namespace EgDashboard.Web.Tests.Components;
 
@@ -16,10 +16,7 @@ public sealed class PageTests : BunitContext
 
     public PageTests()
     {
-        Services.AddSingleton(_h.Service());
-        Services.AddSingleton(_h.Status);
-        Services.AddSingleton(Options.Create(new OctoMeshOptions { Tenant = "eg-ttm", ClientId = "eg-ttm-api", ClientSecret = "never-shown" }));
-        Services.AddSingleton(Options.Create(_h.Options));
+        Services.AddSingleton<IDashboardData>(new LocalDashboardData(_h, _h.Service()));
     }
 
     protected override void Dispose(bool disposing)
@@ -107,7 +104,7 @@ public sealed class PageTests : BunitContext
         var cut = Page<DayProfilePage>("/day?date=2026-11-02");
 
         cut.WaitForAssertion(() => Assert.Contains("invalid_client", cut.Find(".banner").TextContent));
-        Assert.Contains("check client id and secret", cut.Find(".banner").TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("check its client id and secret", cut.Find(".banner").TextContent, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(cut.FindAll("svg"));
     }
 
@@ -159,6 +156,45 @@ public sealed class PageTests : BunitContext
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("tbody tr").Count));
         Assert.Contains("Gaps", cut.FindAll("tbody tr")[0].TextContent);     // 02.11. first (newest), no allocation
         Assert.Contains("Complete", cut.FindAll("tbody tr")[1].TextContent);
+    }
+
+    [Fact]
+    public void Quality_page_checks_the_allocation_of_every_frozen_day()
+    {
+        _h.Source.CoveredOffset = day => day == new DateOnly(2026, 11, 2) ? 5m : 0m;
+
+        var cut = Page<Quality>("/quality?from=2026-11-01&to=2026-11-02");
+
+        cut.WaitForAssertion(() => Assert.Contains("Δ 5.000 kWh", cut.FindAll("tbody tr")[0].TextContent));
+        Assert.Contains("Consistent", cut.FindAll("tbody tr")[1].TextContent);
+        Assert.Contains("day?date=2026-11-02#allocation-check", cut.FindAll("tbody tr")[0].InnerHtml);
+        Assert.Contains("Inconsistent allocation", cut.Find(".tiles").TextContent);
+    }
+
+    [Fact]
+    public void Day_profile_shows_inconsistent_quarter_hours_and_a_report_text_without_secrets()
+    {
+        _h.Source.CoveredOffset = _ => 5m;
+
+        var cut = Page<DayProfilePage>("/day?date=2026-11-02");
+
+        cut.WaitForAssertion(() => Assert.Contains("Inconsistent D+1 allocation", cut.Markup));
+        var report = cut.Find("pre.report").TextContent;
+        Assert.Contains("tenant eg-ttm, day 2026-11-02", report);
+        Assert.Contains("- 00:00:", report); // the first quarter hour, Vienna time
+        Assert.DoesNotContain("never-shown", cut.Markup);
+    }
+
+    [Fact]
+    public void Day_profile_confirms_a_consistent_allocation_and_skips_open_days()
+    {
+        var frozen = Page<DayProfilePage>("/day?date=2026-11-02");
+        frozen.WaitForAssertion(() => Assert.Contains("within the rounding tolerance", frozen.Find("#allocation-check").TextContent));
+        Assert.Empty(frozen.FindAll("pre.report"));
+
+        var open = Page<DayProfilePage>("/day?date=2026-11-15");
+        open.WaitForAssertion(() => Assert.Contains("is not frozen yet", open.Markup));
+        Assert.Empty(open.FindAll("#allocation-check"));
     }
 
     [Fact]
