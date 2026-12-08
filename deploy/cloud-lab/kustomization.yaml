@@ -20,14 +20,14 @@ images:
   # container registry). Replace github-user with the GitHub account that owns the packages
   # (lower case) and set newTag to the pushed tag before applying.
   - name: eg-ttm-dashboard
-    newName: ghcr.io/github-user/eg-ttm-dashboard
-    newTag: "0.1.0"
+    newName: ghcr.io/fhs51284/eg-ttm-dashboard
+    newTag: "341c99b"
   - name: eg-ttm-data-cache
-    newName: ghcr.io/github-user/eg-ttm-data-cache
-    newTag: "0.1.0"
+    newName: ghcr.io/fhs51284/eg-ttm-data-cache
+    newTag: "341c99b"
   - name: eg-ttm-trader
-    newName: ghcr.io/github-user/eg-ttm-trader
-    newTag: "0.1.0"
+    newName: ghcr.io/fhs51284/eg-ttm-trader
+    newTag: "341c99b"
 patches:
   - target:
       kind: Deployment
