@@ -322,7 +322,7 @@ If the data cache crashes with `The ClientSecret field is required`, its secret 
 
 ### Run in the FH cluster (cloud-lab)
 
-Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): the three services with images from `ghcr.io`, Secrets created by hand, no Ingress (reached with `kubectl port-forward` until the login is switched on), no trading platform yet (the trader plans nothing until an IMC host and key exist). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
+Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): the three services with images from the container registry of the FH GitLab (`its-git.fh-salzburg.ac.at`), Secrets created by hand, no Ingress (reached with `kubectl port-forward` until the login is switched on), no trading platform yet (the trader plans nothing until an IMC host and key exist). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
 
 ## Documentation
 

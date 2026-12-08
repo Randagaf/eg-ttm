@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: dashboard
-          # Name and tag are set by the overlay (deploy/kind: local image, deploy/cloud-lab: ghcr.io).
+          # Name and tag are set by the overlay (deploy/kind: local image, deploy/cloud-lab: FH GitLab registry).
           image: eg-ttm-dashboard
           imagePullPolicy: IfNotPresent
           ports:

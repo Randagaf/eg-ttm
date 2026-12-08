@@ -8,7 +8,7 @@ Status (03.12.2026): DFD (in three levels) and STRIDE threat model for the **tar
 |---|---|---|
 | **Personal** | 15-minute values per metering point, master data of members (names, addresses as display names), billing per member | OctoMesh, data cache, dashboard (after login). Never to the trader, AIT or the trading platforms |
 | **Community aggregate** | community totals per day or 15-minute slot, forecast, position, trades | data cache, trader, dashboard, AIT, trading platform (only what the contract asks for) |
-| **Secret** | OctoMesh client secret, trading API key, internal API keys, OIDC client secret, ghcr pull token, kubeconfig | Kubernetes Secrets in our namespace, user-secrets locally; never in Git, images, logs, screenshots or chats |
+| **Secret** | OctoMesh client secret, trading API key, internal API keys, OIDC client secret, registry pull token, kubeconfig | Kubernetes Secrets in our namespace, user-secrets locally; never in Git, images, logs, screenshots or chats |
 | **Operational** | logs, metrics, request IDs | stdout, `/metrics`, dash0 |
 
 ## Data flow diagram
@@ -129,7 +129,7 @@ flowchart LR
         OTHER["Other namespaces<br/>(other teams)"]
     end
     subgraph TB5["TB5 Other organisations"]
-        E8["E8 Image registry<br/>ghcr.io (private)"]
+        E8["E8 Image registry<br/>FH GitLab (private)"]
         E9["E9 Observability<br/>dash0"]
     end
 
@@ -279,7 +279,7 @@ flowchart LR
 | E5 | team member with kubeconfig | personal kubeconfig, rights in our namespace only; can read Secrets |
 | E6 | OctoMesh Identity | issues service tokens (`client_credentials`, F19) and user logins (OIDC, F3) |
 | E7 | Kubernetes API server | run by FH IT; checks kubeconfigs, tunnels port-forward |
-| E8 | image registry `ghcr.io` | private repository; read-only pull token as pull secret |
+| E8 | image registry of the FH GitLab (`its-git.fh-salzburg.ac.at`, project `fhs49991/eg-ttm`) | private project; read-only deploy token (`read_registry`) as pull secret |
 | E9 | dash0 | logs and metrics from 11.12. (infra) |
 | P0 | energy community EG-TTM | level 0 only: P1–P3 with their stores |
 | P1 | data cache | only OctoMesh reader; holds the OctoMesh client secret |
@@ -327,7 +327,7 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T28 | P1–P3 | E | container breakout / privilege escalation | M | mitigate | non-root UID, read-only root filesystem, no capabilities, `allowPrivilegeEscalation: false`, seccomp `RuntimeDefault`, no service account token |
 | T29 | P1–P3 | D | a service uses too many resources (quota of the namespace) | L | mitigate | `requests`/`limits` on every pod; one replica each; quota checked in operations |
 | T30 | P3 / simulator | S / T | someone uses the simulator's dev accounts (fake keys in the repo) to place or settle positions | L | mitigate | the simulator runs only as the trader's sidecar on `127.0.0.1` (no Service, no Ingress), in kind by default and in cloud-lab only on purpose; it holds no real data and loses its state with the pod; the real trading API key is never used with it (decision #35) |
-| T30 | F20 / E8 images (`ghcr.io`) | T | tampered or unknown image deployed | M | mitigate | private repository, pull secret; images built from tagged commits; later CI/CD template (11.12.) |
+| T30 | F20 / E8 images (FH GitLab registry) | T | tampered or unknown image deployed | M | mitigate | private project, pull secret; images built from tagged commits; later CI/CD template (11.12.) |
 | T31 | F21 / E9 logs (dash0) | I | secrets or personal data in logs | M | mitigate | secrets never logged (tests); logs contain IDs and totals, not per-meter values |
 | T32 | E6 | D | OctoMesh Identity down: no login, no service tokens | M | accept | infra rule; cached data stays visible to logged-in sessions; documented in operations |
 
@@ -367,7 +367,7 @@ The checklist from the lab is in `Infos/27112026/OWASP-SbD-Review-Checklist.xlsx
 | AC-04 | central authorisation at gateway | not available in the lab (no mesh); authorisation in each service, tested |
 | AC-05 | secret manager, rotation, no secrets in code/logs | Kubernetes Secrets, user-secrets locally; no secrets in code or logs (tested); rotation by hand |
 | AC-06 | regulatory controls (privacy) | 15-minute load profiles are personal data (GDPR): minimisation towards AIT/IMC, login, no per-meter export |
-| AC-07 | least privilege in CI/CD and tools | ghcr pull token read-only; CI/CD template (11.12.) with a ServiceAccount per group |
+| AC-07 | least privilege in CI/CD and tools | registry pull token read-only (deploy token with `read_registry` only); CI/CD template (11.12.) with a ServiceAccount per group |
 | MT-01 | structured logs with correlation IDs | JSON logs on stdout, `X-Request-Id` through all internal and trading calls |
 | MT-02 | metrics, SLOs, alerts | `/metrics`, OTLP to dash0 (from 11.12.), alerts by infra (15.01.) |
 | MT-03 | security and negative tests from the threat model | tests for T6/T7 (401/403), secrets not logged, trade contract errors |

@@ -3,8 +3,8 @@
 # - The namespace exists already (created by the infra team), so it is not part of this overlay.
 # - No Ingress: the dashboard is reached with kubectl port-forward until the OIDC login is
 #   switched on (AAA rule "nothing public without a login", docu/decisions.md #26).
-# - Secrets "eg-ttm-data-cache", "eg-ttm-dashboard", "eg-ttm-trader" and "ghcr-pull" (image pull
-#   token) are created by hand, never stored in Git.
+# - Secrets "eg-ttm-data-cache", "eg-ttm-dashboard", "eg-ttm-trader" and "registry-pull" (image
+#   pull token) are created by hand, never stored in Git.
 # - No trading platform yet: the trader plans nothing until TradingPlatform__* is set
 #   (deploy/base/trader-configmap.yaml). A rehearsal with the simulator sidecar: add
 #     components:
@@ -16,16 +16,17 @@ namespace: grp-eg-ttm
 resources:
   - ../base
 images:
-  # Pushed by hand to the private GitHub container registry (docu/decisions.md #27).
-  # Set newName to your registry path and newTag to the pushed tag before applying.
+  # Pushed by hand to the private container registry of the FH GitLab, project fhs49991/eg-ttm
+  # (docu/decisions.md #36). The registry host must match "Deploy > Container Registry" of the
+  # project; set newTag to the pushed tag before applying.
   - name: eg-ttm-dashboard
-    newName: ghcr.io/OWNER/eg-ttm-dashboard
+    newName: its-git.fh-salzburg.ac.at:5050/fhs49991/eg-ttm/eg-ttm-dashboard
     newTag: "0.1.0"
   - name: eg-ttm-data-cache
-    newName: ghcr.io/OWNER/eg-ttm-data-cache
+    newName: its-git.fh-salzburg.ac.at:5050/fhs49991/eg-ttm/eg-ttm-data-cache
     newTag: "0.1.0"
   - name: eg-ttm-trader
-    newName: ghcr.io/OWNER/eg-ttm-trader
+    newName: its-git.fh-salzburg.ac.at:5050/fhs49991/eg-ttm/eg-ttm-trader
     newTag: "0.1.0"
 patches:
   - target:
@@ -34,4 +35,4 @@ patches:
       - op: add
         path: /spec/template/spec/imagePullSecrets
         value:
-          - name: ghcr-pull
+          - name: registry-pull
