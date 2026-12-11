@@ -28,7 +28,8 @@ public enum PositionAction
 
 /// <summary>
 /// The day-ahead rule of the assignment (slides 6, 13): E_net = E_prod − E_cons from the forecast;
-/// positive → one offer, negative → one demand, zero → no trade message. At most one position per
+/// positive → one offer, negative → one demand, zero → no trade message. With an AIT forecast E_net is
+/// AIT's <c>netKwh</c> (surplus − shortfall = contributed production − consumption, decision #44). At most one position per
 /// delivery day; it is changed only while the market accepts changes.
 /// </summary>
 public static class PositionPlanner
@@ -36,7 +37,7 @@ public static class PositionPlanner
     public static PlannedPosition Plan(Forecast forecast)
     {
         ArgumentNullException.ThrowIfNull(forecast);
-        var net = forecast.ProductionKwh - forecast.ConsumptionKwh;
+        var net = forecast.NetKwh ?? forecast.ProductionKwh - forecast.ConsumptionKwh;
         var quantity = Math.Round(Math.Abs(net), TradingContractRules.QuantityDecimals, MidpointRounding.AwayFromZero);
         if (quantity == 0m)
         {

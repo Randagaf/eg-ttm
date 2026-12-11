@@ -61,6 +61,10 @@ public sealed class TraderStore
                 event TEXT NOT NULL,
                 detail TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS history_day ON history (delivery_date, id);
+            CREATE TABLE IF NOT EXISTS ait_forecasts (
+                delivery_date TEXT PRIMARY KEY,
+                state TEXT NOT NULL,
+                updated_at TEXT NOT NULL);
             """);
     }
 
@@ -140,6 +144,31 @@ public sealed class TraderStore
         }
 
         transaction.Commit();
+    }
+
+    /// <summary>The AIT job of a delivery day (requestId, status, result once DONE), or null.</summary>
+    public AitForecastRecord? GetAitForecast(DateOnly day)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT state FROM ait_forecasts WHERE delivery_date = $d";
+        command.Parameters.AddWithValue("$d", Key(day));
+        return command.ExecuteScalar() is string json ? JsonSerializer.Deserialize<AitForecastRecord>(json, Json) : null;
+    }
+
+    /// <summary>Stores the AIT job of a day; the requestId is stored before the request is sent.</summary>
+    public void SaveAitForecast(AitForecastRecord record)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO ait_forecasts (delivery_date, state, updated_at) VALUES ($d, $j, $u)
+            ON CONFLICT(delivery_date) DO UPDATE SET state = $j, updated_at = $u
+            """;
+        command.Parameters.AddWithValue("$d", Key(record.DeliveryDay));
+        command.Parameters.AddWithValue("$j", JsonSerializer.Serialize(record, Json));
+        command.Parameters.AddWithValue("$u", record.UpdatedAt.ToString("O"));
+        command.ExecuteNonQuery();
     }
 
     public IReadOnlyList<HistoryEntryDto> History(DateOnly day)

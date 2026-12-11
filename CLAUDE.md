@@ -18,7 +18,7 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `src/EgTtm.DataCache/` | Data cache service: the only OctoMesh reader; read-through layer with SQLite day cache (`Data/`) and the internal API v1 (`Api/`: keys of our services, OctoMesh tokens of AIT) |
 | `src/EgTtm.DataCache.Contracts/` | Routes, callers and JSON shapes of the data cache's internal API v1 (`/api/v1`, per-caller `X-Api-Key`; AIT with an OctoMesh token) |
 | `src/EgTtm.Hosting/` | Shared hosting of all services: stdout logging, OpenTelemetry, `/healthz` `/readyz` `/health` `/metrics`, start with a critical log on invalid configuration |
-| `src/EgTtm.Trader/` | Trader service: forecast (simulated), E_net, at most one position per delivery day on the trading platform, results; SQLite store with history; API `/api/v1` (per-caller keys) |
+| `src/EgTtm.Trader/` | Trader service: forecast (AIT contract v1.0 with simulated fallback, or simulated), E_net, at most one position per delivery day on the trading platform, results; SQLite store with history; API `/api/v1` (per-caller keys) |
 | `src/EgTtm.Trader.Contracts/` | Routes, callers, status values and JSON shapes of the trader API v1 |
 | `src/EgTtm.TradingPlatform/` | Client library of the shared trade contract (draft 0.3.1, `ENERGY_COMMUNITY` role), for the trader service |
 | `tests/Directory.Build.props` | Shared test settings: xUnit v3 (test projects are executables), code coverage, `using Xunit` |
@@ -30,8 +30,8 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `tests/EgTtm.TradingPlatform.Tests/` | Unit tests for the trading client against `FakeTradingPlatform` (WireMock.Net); tests of the contract checker |
 | `tools/TradingPlatformSimulator/` | Local, stateful trading platform implementing the whole trade contract (in memory, dev credentials; in Kubernetes only as the trader's sidecar on `127.0.0.1`, never behind a Service or Ingress) |
 | `tests/TradingPlatformSimulator.Tests/` | Simulator tests: settlement golden tests and invariants, every documented status of every operation, contract rules, our trading client against it |
-| `tests/EgTtm.Trader.Tests/` | Trader: PositionPlanner, and the service against the simulator (mandatory scenarios, retries, API) |
-| `tests/Shared/TradingContract/` | `OpenApiContract`: checks requests/responses against `Infos/HandelsplatformAPI.yaml` (linked as source into test projects, not a project) |
+| `tests/EgTtm.Trader.Tests/` | Trader: PositionPlanner, and the service against the simulator (mandatory scenarios, retries, API) and against `FakeAit` (AIT forecast, contract-checked) |
+| `tests/Shared/TradingContract/` | `OpenApiContract`: checks requests/responses against `Infos/HandelsplatformAPI.yaml`, or another OpenAPI file such as the AIT contract `Infos/openapi-v1.0.yaml` (linked as source into test projects, not a project) |
 | `tests/EgDashboard.IntegrationTests/` | Data cache (`DataCacheFactory`) and dashboard (`DashboardFactory`, talks to an in-memory data cache) via `WebApplicationFactory` against `FakeOctoMesh` (WireMock.Net); process tests of the built data cache; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
 | `src/EgTtm.DataCache/Dockerfile`, `src/EgDashboard.Web/Dockerfile`, `src/EgTtm.Trader/Dockerfile`, `tools/TradingPlatformSimulator/Dockerfile` | Container images of the three services and the simulator (build context = repo root) |
 | `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |

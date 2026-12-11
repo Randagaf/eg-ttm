@@ -73,6 +73,37 @@ public sealed class TradingPageTests : BunitContext
     }
 
     [Fact]
+    public void Shows_the_ait_forecast_with_model_quality_and_uncertainty()
+    {
+        var day = new DateOnly(2026, 11, 16);
+        var ait = new ForecastDto("AIT", "baseline-dow-1.0.0", 500m, 400m, day.AddDays(-2), DateTimeOffset.UnixEpoch, 80m,
+            new AitForecastInfoDto(Guid.NewGuid(), 28.4m, 56, 40m, 120m, 0.8m, "open-meteo", false));
+        _trader.Days.Add(FakeTraderClient.Day(day, TraderStatus.Submitted) with { Forecast = ait });
+
+        var cut = Page();
+
+        cut.WaitForAssertion(() => Assert.Contains("80.000 kWh net (AIT)", cut.Markup));
+        Assert.Contains("AIT baseline-dow-1.0.0, data until 2026-11-14", cut.Markup);
+        Assert.Contains("backtest MAE 28.4 kWh over 56 days, net 40 to 120 kWh (80.0 %)", cut.Markup);
+        Assert.DoesNotContain("Simulated forecast", cut.Markup);
+    }
+
+    [Fact]
+    public void A_fallback_to_the_simulated_forecast_is_shown_with_the_reason()
+    {
+        var day = new DateOnly(2026, 11, 16);
+        var simulated = new ForecastDto("SIMULATED", "same-weekday-last-week-1", 500m, 400m, day.AddDays(-7), DateTimeOffset.UnixEpoch,
+            FallbackReason: "AIT forecast service not reachable: timeout.");
+        _trader.Days.Add(FakeTraderClient.Day(day, TraderStatus.Submitted) with { Forecast = simulated });
+
+        var cut = Page();
+
+        cut.WaitForAssertion(() => Assert.Contains("AIT forecast missing", cut.Markup));
+        Assert.Contains("AIT forecast service not reachable: timeout.", cut.Markup);
+        Assert.Contains("instead of AIT", cut.Markup);
+    }
+
+    [Fact]
     public void Shows_position_result_price_and_the_simulated_forecast()
     {
         // "Today" in the harness is 15.11.2026, the next delivery day 16.11.

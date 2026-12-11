@@ -134,7 +134,10 @@ public sealed class TraderService(
         }
 
         var planned = PositionPlanner.Plan(forecast);
-        state.Forecast = new ForecastDto(forecast.Source, forecast.Version, forecast.ProductionKwh, forecast.ConsumptionKwh, forecast.BasedOn, forecast.RetrievedAt);
+        state.Forecast = new ForecastDto(forecast.Source, forecast.Version, forecast.ProductionKwh, forecast.ConsumptionKwh, forecast.BasedOn, forecast.RetrievedAt,
+            forecast.NetKwh,
+            forecast.Ait is { } a ? new AitForecastInfoDto(a.RequestId, a.BacktestMaeNetKwh, a.BacktestDays, a.NetKwhLower, a.NetKwhUpper, a.UncertaintyLevel, a.WeatherSource, a.WeatherFallback) : null,
+            forecast.FallbackReason);
         state.NetKwh = planned.NetKwh;
         state.PositionType = planned.Type?.ToString();
         state.QuantityKwh = planned.IsZero ? null : planned.QuantityKwh;

@@ -373,13 +373,21 @@ curl -X POST -H "X-Api-Key: local-operator-key-0123456789abc" "http://localhost:
 | `Trader:RunAtLocalTime` | `09:00` | from this Vienna time on, runs plan the next delivery day |
 | `Trader:Interval` | `00:15:00` | scheduler interval (≥ 10 s) |
 | `Trader:SchedulerEnabled` | `true` | `false`: runs only via `POST /api/v1/runs` |
-| `Trader:Forecast` / `SimulatedForecastLagDays` | `Simulated` / `7` | forecast source until an AIT service is connected (decision #29; the AIT client for contract v1.0 is not built yet, roadmap WP-33) |
+| `Trader:Forecast` | `Simulated` | `Simulated` (decision #29) or `Ait` (AIT forecast contract v1.0 with the settings `Ait:*` below, decision #44). Stays `Simulated` until AIT gives us a host and our API key |
+| `Trader:SimulatedForecastLagDays` | `7` | the simulated forecast for day d uses the actuals of d − this many days |
+| `Ait:BaseUrl` | — | AIT forecast service, HTTPS (http only on loopback); required with `Trader:Forecast=Ait` |
+| `Ait:ApiKey` | — | **secret**: our community's API key from AIT (`Authorization: Bearer`); Secret `eg-ttm-trader` key `Ait__ApiKey` or user-secrets, never in a repo file |
+| `Ait:CommunityId` | `eg-ttm` | `communityId` in the request; must match the key (else `403`) |
+| `Ait:PollInterval` / `PollTimeout` | `00:00:02` / `00:00:30` | status requests while the job is `PENDING`; after `PollTimeout` the run gives up and the next run (`Trader:Interval`) asks again with the same `requestId` |
+| `Ait:RequestTimeout` | `00:00:30` | per HTTP request |
+| `Ait:Fallback` | `Simulated` | while AIT has no usable forecast: `Simulated` = use the simulated forecast, marked with the reason (`fallbackReason`), corrected once AIT answers; `None` = no forecast, status `FORECAST_UNAVAILABLE`, no position |
+| `Ait:PlausibleMaxKwh` | `100000` | consumption or production per day above this, negative values, `netKwh` outside [−consumption, production] or `dataUntil` later than D−2: the result is refused (treated like no forecast) |
 | `Trader:Callers:dashboard` / `operator` | — | **secret**: keys of the callers of the trader API |
 | `DataCache:BaseUrl` / `ApiKey` / `RequestTimeout` | `http://localhost:8081` / — / `00:00:30` | data cache API; the key is **secret** (the data cache's key for caller `trader`) |
 | `TradingPlatform:*` | off | trading platform client (`Enabled`, `BaseUrl` HTTPS except loopback, `ApiKey` **secret**, `RequestTimeout`); Development: the local simulator. Off: the trader plans nothing (see above) |
 | `Logging:Format` | `json` (`simple` in Development) | log format on stdout |
 
-Endpoints: `/healthz`, `/readyz` (store usable), `/health` (also `trading-platform`: configured or not), `/metrics`, the API in [data-contract.md § 6](data-contract.md#6-internal-api-of-the-trader-v1). Logs: category `EgTtm.Trader.TraderScheduler` (effective configuration at start, without keys; the warning when no platform is configured), `EgTtm.Trader.TraderService` (every step per delivery day with status), `EgTtm.Trader.Access` (refused API calls), `EgTtm.TradingPlatform.TradingPlatformClient` (failed platform calls with request ID). Missing or invalid settings stop the start with one critical log line (exit code 1).
+Endpoints: `/healthz`, `/readyz` (store usable), `/health` (also `trading-platform`: configured or not), `/metrics`, the API in [data-contract.md § 6](data-contract.md#6-internal-api-of-the-trader-v1). Logs: category `EgTtm.Trader.TraderScheduler` (effective configuration at start incl. the forecast source and AIT host, without keys; the warning when no platform is configured), `EgTtm.Trader.TraderService` (every step per delivery day with status), `EgTtm.Trader.AitForecastSource` (job created / done with model version and net / failed / refused result / not reachable; **Error** when AIT refuses our key (`401`/`403`) or our request (`400`)), `EgTtm.Trader.FallbackForecastSource` (warning with the reason when the simulated forecast stands in), `EgTtm.Trader.Access` (refused API calls), `EgTtm.TradingPlatform.TradingPlatformClient` (failed platform calls with request ID). Missing or invalid settings stop the start with one critical log line (exit code 1).
 
 ## Local trading platform simulator
 
@@ -548,6 +556,8 @@ The cluster injects an OpenTelemetry agent into new or changed pods and sets `OT
 | dashboard: `Invalid configuration … DataCache:ApiKey` at start | key missing or shorter than 24 characters: user-secrets `DataCache:ApiKey` or `DataCache__ApiKey` |
 | every page: "The data cache service could not be reached" | data cache not running, or `DataCache:BaseUrl` wrong (locally `http://localhost:8081`) |
 | every page: "The data cache refused the request" | `DataCache:ApiKey` is not the data cache's `InternalApi:Callers:dashboard`; the data cache logs the 401 under `EgTtm.DataCache.Access` |
+| trader: `AIT refused our API key with HTTP 401/403` | `Ait:ApiKey` wrong or expired, or `Ait:CommunityId` does not belong to the key; fix the Secret `eg-ttm-trader` (`Ait__ApiKey`) and restart the trader |
+| trading page: "AIT forecast missing" | the reason is in the banner and the day's history: `does not know community eg-ttm yet` = AIT has no master data of ours (our daily-totals interface, roadmap WP-10); `still pending` = AIT is slow, the next run asks again; `refused` = implausible result; `not reachable` / `HTTP 5xx` = AIT outage |
 | AIT gets `401` from the data cache | the reason is in the data cache's `EgTtm.DataCache.Access` log: `token of client …` (wrong client or `InternalApi:Tokens:Clients:ait`), `token of tenant …` (token requested without `acr_values=tenant:eg-ttm`), `token expired`, `wrong issuer`, `wrong audience`, `signature not valid`; `both an API key and an Authorization header` |
 | AIT gets `503 UPSTREAM_ERROR` (`upstreamKind` `Identity`) | the data cache cannot fetch the signing keys from `InternalApi:Tokens:Issuer` (identity down, or wrong issuer URL); the Error log names the issuer |
 | `Token request rejected: HTTP 400 (invalid_client)` (data cache log) | wrong client id or secret, or tenant |

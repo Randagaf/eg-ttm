@@ -74,7 +74,33 @@ public static class TraderStatus
     public const string Error = "ERROR";
 }
 
-public sealed record ForecastDto(string Source, string Version, decimal ProductionKwh, decimal ConsumptionKwh, DateOnly? BasedOn, DateTimeOffset RetrievedAt);
+/// <summary>
+/// The forecast a position was planned from. <see cref="Source"/> <c>AIT</c> or <c>SIMULATED</c>;
+/// <see cref="Version"/> the model version; <see cref="BasedOn"/> the last day of data used (AIT:
+/// <c>dataUntil</c>). <see cref="NetKwh"/> is AIT's net (surplus − shortfall), which the position uses
+/// when present (decision #44). <see cref="FallbackReason"/>: why the simulated forecast stood in for AIT.
+/// </summary>
+public sealed record ForecastDto(
+    string Source,
+    string Version,
+    decimal ProductionKwh,
+    decimal ConsumptionKwh,
+    DateOnly? BasedOn,
+    DateTimeOffset RetrievedAt,
+    decimal? NetKwh = null,
+    AitForecastInfoDto? Ait = null,
+    string? FallbackReason = null);
+
+/// <summary>What AIT says about its forecast: job, backtest quality, uncertainty of net, weather data.</summary>
+public sealed record AitForecastInfoDto(
+    Guid RequestId,
+    decimal? BacktestMaeNetKwh,
+    int BacktestDays,
+    decimal? NetKwhLower,
+    decimal? NetKwhUpper,
+    decimal? UncertaintyLevel,
+    string WeatherSource,
+    bool WeatherFallback);
 
 public sealed record PlatformPositionDto(Guid? PositionId, Guid? IdempotencyKey, string? Status, string? RejectionReason, decimal? QuantityKwh, string? Type);
 

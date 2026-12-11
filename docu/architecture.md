@@ -83,7 +83,7 @@ All under `/api/v1`, JSON, `X-Request-Id` passed through and logged. **Data cach
 
 Times: simulation of day d−1 at 04:30 UTC, day d−1 frozen from d 06:00 Vienna; `closesAt` is set per market by the platform (example in the contract: d−1 12:00 Vienna). The trader runs at a configurable time before `closesAt` (`Trader:RunAt`) and on `POST /api/v1/runs`.
 
-The flow below is the target with the AIT forecast API v1.0 ([data-contract.md § 2](data-contract.md#forecast-api-v10-eg--ait)), which is **not built yet**: today the trader takes the simulated forecast from the data cache instead (actuals of d − 7, decision #29). AIT does not get our history from the trader; it reads it through our daily-totals interface (M2). AIT forecasts as of d−1 12:00 Vienna with data up to d−2.
+The flow below uses the AIT forecast API v1.0 ([data-contract.md § 2](data-contract.md#forecast-api-v10-eg--ait)), **built** (decision #44) and switched on with `Trader:Forecast=Ait` once AIT gives us a host and key; until then the trader takes the simulated forecast from the data cache (actuals of d − 7, decision #29). The `requestId` of a delivery day is stored before the first `POST`, every later run sends the same one (idempotent), a `DONE` result is checked and kept, and the position uses its `netKwh`. AIT does not get our history from the trader; it reads it through our daily-totals interface (M2). AIT forecasts as of d−1 12:00 Vienna with data up to d−2.
 
 ```mermaid
 sequenceDiagram
@@ -116,7 +116,7 @@ sequenceDiagram
 
 | Case | Behaviour |
 |---|---|
-| AIT down or no forecast for d | fallback: **simulated forecast** from the same weekday one week earlier (actuals from the data cache), stored with source `SIMULATED`; if that is missing too: no position, status `FORECAST_UNAVAILABLE` with the reason (shown in the dashboard). Planned for the AIT client: job `FAILED`, still `PENDING` at the trader's deadline, 5xx/timeout, `404 unknown-community` or `422 delivery-day-out-of-range` all count as "no forecast" with the problem `type` stored; `401`/`403` (wrong key or community) too, plus an error log; a retry reuses the same `requestId` |
+| AIT down or no forecast for d | job `FAILED`, still `PENDING` after `Ait:PollTimeout`, 5xx/timeout, `404 unknown-community`, `422 delivery-day-out-of-range`, `401`/`403` (wrong key or community, plus an error log) and an implausible result all count as "no forecast", with the reason stored. Fallback (`Ait:Fallback=Simulated`, default): **simulated forecast** from the same weekday one week earlier, stored with source `SIMULATED` and `fallbackReason`, shown as a warning; the next run asks AIT again (same `requestId`, a new one after `FAILED`, `404` of the job, `409` or a refused result) and corrects the position before close. Without fallback, or if the actuals are missing too: no position, status `FORECAST_UNAVAILABLE` with the reason (shown in the dashboard). A stored `DONE` result is never replaced by the fallback |
 | `E_net` rounds to 0 kWh | no message, status `ZERO_POSITION` |
 | platform 5xx or timeout on `POST /positions` | retry later with the **same** `Idempotency-Key` |
 | `429` | wait `Retry-After` seconds |

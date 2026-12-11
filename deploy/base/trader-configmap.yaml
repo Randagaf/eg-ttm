@@ -6,6 +6,10 @@
 #   TradingPlatform__Enabled: "true"
 #   TradingPlatform__BaseUrl: https://<platform host>
 # For a rehearsal with the local simulator use the component deploy/components/trading-simulator.
+# The forecast stays simulated until AIT gives us a host and our API key; then add here
+#   Trader__Forecast: Ait
+#   Ait__BaseUrl: https://<AIT forecast host>
+# and Ait__ApiKey to the Secret (docu/operations.md#trader, decision #44).
 apiVersion: v1
 kind: ConfigMap
 metadata:
