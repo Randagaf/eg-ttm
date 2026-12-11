@@ -143,7 +143,7 @@ flowchart LR
     E8 -->|"F20 images (pull secret)"| TB4
     E10 -->|"F22 push images<br/>(GITHUB_TOKEN, master only)"| E8
     E10 -->|"F23 kubectl apply<br/>(CI ServiceAccount, master only)"| E7
-    TB4 -.->|"F21 logs, metrics<br/>(OTLP, planned 11.12.)"| E9
+    TB4 -.->|"F21 logs, metrics, traces<br/>(stdout, injected OTel agent)"| E9
     OTHER -.->|"F18 unwanted: direct calls<br/>to our Services"| P1
     OTHER -.->|"F18"| P2
     OTHER -.->|"F18"| P3
@@ -283,7 +283,7 @@ flowchart LR
 | E6 | OctoMesh Identity | issues service tokens (`client_credentials`, F19) and user logins (OIDC, F3) |
 | E7 | Kubernetes API server | run by FH IT; checks kubeconfigs, tunnels port-forward |
 | E8 | image registry `ghcr.io` | private packages; read-only token (`read:packages`) as pull secret |
-| E9 | dash0 | logs and metrics from 11.12. (infra) |
+| E9 | dash0 | external provider (infra guide 07.12.): logs from stdout/stderr, pod metrics, traces from the injected agent; one dataset per group, personal read-only accounts, retention 30 days, until 28.02.2027; DEBUG/TRACE logs and health-check traces are dropped |
 | E10 | GitHub Actions (`.github/workflows/ci.yml`) | tests every push without secrets; on `master` pushes the images (F22) and deploys them with the group's CI ServiceAccount (F23), whose kubeconfig is a secret of the environment `cloud-lab` (only `master` can read it) |
 | P0 | energy community EG-TTM | level 0 only: P1–P3 with their stores |
 | P1 | data cache | only OctoMesh reader; holds the OctoMesh client secret |
@@ -332,7 +332,7 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T29 | P1–P3 | D | a service uses too many resources (quota of the namespace) | L | mitigate | `requests`/`limits` on every pod; one replica each; quota checked in operations |
 | T30 | P3 / simulator | S / T | someone uses the simulator's dev accounts (fake keys in the repo) to place or settle positions | L | mitigate | the simulator runs only as the trader's sidecar on `127.0.0.1` (no Service, no Ingress), in kind by default and in cloud-lab only on purpose; it holds no real data and loses its state with the pod; the real trading API key is never used with it (decision #35) |
 | T30 | F20 / E8 images (`ghcr.io`) | T | tampered or unknown image deployed | M | mitigate | private packages, pull secret; CI builds and pushes only `master` commits that passed tests and smoke test, tagged with the commit hash (never `latest`) and labelled with the commit (decision #39) |
-| T31 | F21 / E9 logs (dash0) | I | secrets or personal data in logs | M | mitigate | secrets never logged (tests); logs contain IDs and totals, not per-meter values |
+| T31 | F21 / E9 logs (dash0) | I | secrets or personal data in logs, which then sit at an external provider | M | mitigate | secrets never logged (tests); logs contain IDs and totals, not per-meter values; check `kubectl logs` before a rollout (infra rule); a leaked credential is reported to the infra team and rotated |
 | T32 | E6 | D | OctoMesh Identity down: no login, no service tokens | M | accept | infra rule; cached data stays visible to logged-in sessions; documented in operations |
 | T33 | E10 / F23 | E / I | a workflow changed on a feature branch (or a malicious pull request) reads the cluster credentials and deploys or reads Secrets | H | mitigate | the kubeconfig is an **environment** secret of `cloud-lab`, readable only by `master` runs (deployment branch rule); test jobs get no secret; `GITHUB_TOKEN` read-only except `packages: write` in the publish job; the CI ServiceAccount has rights in `grp-eg-ttm` only (infra); merges to `master` via pull request |
 | T35 | E5 / E6 | E / T | our team members hold **UserManagement** in the tenant (since 11.12., for OIDC clients only) and could change users, groups, roles or the platform's clients (`octo-…`, `energy-community-app`, `eg-ttm-api`), or give a client roles it does not need | H | mitigate | course rules (page 13) in [lab-platform.md](lab-platform.md#own-oidc-client-course-page-13-11122026): only clients `eg-ttm-*`, the dashboard client gets no roles and no `octo_api`, unused clients deleted; changes in the Studio by one person and noted in the team; Identity refuses roles we don't hold (`role-not-held`) |
@@ -376,9 +376,9 @@ The checklist from the lab is in `Infos/27112026/OWASP-SbD-Review-Checklist.xlsx
 | AC-06 | regulatory controls (privacy) | 15-minute load profiles are personal data (GDPR): minimisation towards AIT/IMC, login, no per-meter export |
 | AC-07 | least privilege in CI/CD and tools | registry pull token read-only (`read:packages` only); CI/CD template (11.12.) with a ServiceAccount per group |
 | MT-01 | structured logs with correlation IDs | JSON logs on stdout, `X-Request-Id` through all internal and trading calls |
-| MT-02 | metrics, SLOs, alerts | `/metrics`, OTLP to dash0 (from 11.12.), alerts by infra (15.01.) |
+| MT-02 | metrics, SLOs, alerts | `/metrics`; dash0 (pod metrics, traces, dashboard "Gruppen-Übersicht"), alerts by infra (15.01.) |
 | MT-03 | security and negative tests from the threat model | tests for T6/T7 (401/403), secrets not logged, trade contract errors |
 | MT-04 | SbD controls verifiable in tests | caller checks, idempotency, contract validation against the OpenAPI file |
 | MT-05 | API specs and runbooks published | [data-contract.md](data-contract.md), [operations.md](operations.md), decisions log |
 | MT-06 | incident response plan | open: runbook with roles and leaked-key procedure (roadmap, infra drills 29.01.) |
-| MT-07 | audit log retention ≥ 12 months | open: dash0 retention unknown; the trader DB keeps the trade history |
+| MT-07 | audit log retention ≥ 12 months | open: dash0 keeps logs 30 days (and ends 28.02.2027), so it is no audit store; the trader DB keeps the trade history |

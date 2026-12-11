@@ -428,7 +428,7 @@ How it behaves (all from the contract, details and tests in [testing.md](testing
 | `Data:MaxRangeDays` / `MaxParallelQueries` | `92` / `4` | largest date range per request / parallel OctoMesh queries |
 | `InternalApi:Callers:dashboard` / `InternalApi:Callers:trader` | — (no caller: every API request 401) | **secret**: key of each service that calls the API `/api/v1` (at least 24 characters, each different); Kubernetes Secret or user-secrets, never in a repo file. Generate e.g. with `openssl rand -base64 32` |
 | `Logging:Format` | `json` (`simple` in Development) | log format on stdout |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | — | when set, metrics and traces are also exported via OTLP (e.g. dash0) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | — | when set, metrics and traces are also exported via OTLP. In cloud-lab the cluster sets it for dash0: **never set it in our manifests** ([dash0](#dash0-cloud-lab)) |
 
 ### Dashboard (`src/EgDashboard.Web`)
 
@@ -511,6 +511,12 @@ OpenTelemetry with ASP.NET Core, HttpClient and runtime metrics in every service
 | `eg_ttm_data_cache_cache_hits_total` | `kind` | days served from SQLite |
 | `eg_ttm_data_cache_cache_misses_total` | `kind` | frozen days not in SQLite yet |
 | `eg_ttm_data_cache_octomesh_calls_total` | `kind`, `outcome` (`success`/`error`) | data requests to OctoMesh |
+
+### dash0 (cloud-lab)
+
+In cloud-lab the logs, pod metrics and traces of all three services go to **dash0** without anything in our manifests (infra guide of 07.12.2026, summary in [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab)): log in at `https://app.dash0.com` with your personal account and choose the dataset `grp-eg-ttm`. Logs: our JSON lines from stdout (only Information and above arrive; DEBUG/TRACE are dropped, use `kubectl logs`). Dashboard "Gruppen-Übersicht": CPU, memory, quota, restarts, log errors. Service names: `eg-ttm-data-cache`, `eg-ttm-dashboard`, `eg-ttm-trader`. Kept for 30 days, until 28.02.2027.
+
+The cluster injects an OpenTelemetry agent into new or changed pods and sets `OTEL_EXPORTER_OTLP_ENDPOINT`; never set that variable ourselves (it would switch the agent off). Because our services also switch on their own OTLP export when the variable is set (`AddServiceTelemetry`), check after the first deploy (roadmap WP-24) that dash0 shows each request **once** and that the agent works with the chiseled image and its read-only root filesystem; if traces arrive twice, either our own export or the agent (label `dash0.com/enable: "false"` on the Deployment) has to go.
 
 ## Troubleshooting
 

@@ -51,7 +51,7 @@ Status: **next** (until the lab of ~04.12.), **planned**, **blocked** (dependenc
 | WP-21 | Deviation analysis position vs. actuals; corrected actuals versioned | R-PO-5, R-RD-5 | WP-07 | page or report per delivery day | planned | |
 | WP-22 | Edge cases: day without production, late values, `L3` data | C08 M4 | WP-12 | tests per case | planned | |
 | WP-23 | Metering point management in the dashboard (create, change, deactivate, history) | R-MP-1, R-MP-2, R-DB-4 | WP-09 | functions with role check; history visible | planned | |
-| WP-24 | dash0 export (OTLP), dashboards, alerts | R-IN-9, MT-02 | dash0 dataset (11.12.) | logs and metrics of all services in dash0 | planned | |
+| WP-24 | dash0: accept the invitations, check logs, metrics and traces of all three services in dataset `grp-eg-ttm` (service names, no duplicate traces from agent + our own OTLP export, agent works with the read-only chiseled image, no secrets in logs); own dashboards, alerts (infra 15.01.) | R-IN-9, MT-02 | dash0 ready (guide 07.12.), WP-01 (pods in cloud-lab) | logs and metrics of all services in dash0, each request once ([operations.md](operations.md#dash0-cloud-lab)) | planned | |
 | WP-25 | Load test 200 calls / 60 s, p95 ≤ 2 s | R-IN-10 | WP-17 | protocol | planned | |
 | WP-26 | Security audit of another community (assignment from the course staff) | C08 M4 | assignment | audit report | planned | |
 | WP-27 | Switch to trade contract v1.0 when published; add the example datasets as fixtures | R-TP-3 | IMC groups | contract tests green on v1.0 | blocked | |

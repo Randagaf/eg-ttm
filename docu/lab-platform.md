@@ -53,7 +53,12 @@ From the infra team's onboarding (v1, 27.10.2026), its service catalogue (v1, 26
 - **Storage:** StorageClass `local-path` (default). A PVC lives on one node (ReadWriteOnce), no automatic backup, deleting the PVC deletes the data.
 - **Databases:** community data (meters, facilities, time series) only via the OctoMesh API of our tenant. The OctoMesh databases (MongoDB, RabbitMQ, CrateDB) are off limits. Our own application data goes into our own database in our namespace (infra provides a template by 11.12.); it lives on a PVC **without backup**, backup and maintenance are our job.
 - No network isolation between namespaces by default; NetworkPolicies (with the security board) are planned by 15.01.
-- **Observability:** dash0 with one dataset per group (prepared by the infra team, planned by 11.12., access by invitation; the group's token only as a Kubernetes Secret); services export via OTLP. Our app switches OTLP on when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- **Observability: dash0** (infra guide v1 of 07.12.2026, `Infos/dash0-fuer-gruppen.pdf`): one dataset per group, named like the namespace (`grp-eg-ttm`), only our own visible (the infra team sees all); a **personal, read-only dash0 account** per person by invitation to the FH address, then the infra team assigns it to the group (until then the dataset is missing; that is not an error); `https://app.dash0.com`, dataset switch top right. Retention **30 days**; the FH trial ends **28.02.2027**. **Nothing to set up in the cluster and no token:**
+  - **Logs:** everything the containers write to stdout and stderr (Logs). **Metrics:** CPU, memory and restarts of our pods (Resources). Dashboard "Gruppen-Übersicht": CPU and memory per pod, quota use, restarts, errors in the logs.
+  - **Traces** for .NET services without code changes: the cluster injects an **OpenTelemetry agent** into the container at pod start, only for pods created or changed after 07.12. It also sets `OTEL_EXPORTER_OTLP_ENDPOINT` (the collector): **never set it ourselves**, that switches the automatic setup off for the container. Own spans and metrics via the OpenTelemetry SDK need no token either.
+  - dash0 groups by **service name**: set it (env `OTEL_SERVICE_NAME` or pod label `app.kubernetes.io/name`) with the group as prefix; otherwise it is derived from the Deployment name. Ours are `eg-ttm-data-cache`, `eg-ttm-dashboard`, `eg-ttm-trader` (set in code, and the Deployment names).
+  - **Dropped before dash0:** logs of level DEBUG and TRACE (use `kubectl logs` / k9s for those) and traces of the health paths `/healthz`, `/readyz`, `/livez`, `/ready`. A Deployment with the label `dash0.com/enable: "false"` is not instrumented.
+  - Logs go to an **external provider**: no passwords, tokens, connection strings with credentials or personal data in logs; check a service's output with `kubectl logs` before rolling it out. Tell the infra team if credentials slipped into a log, the dataset is missing or no data arrives.
 - **k9s** (terminal UI for Kubernetes, `winget install k9s`) uses the same kubeconfig and rights as `kubectl`; `k9s --readonly` for looking only. Handout: `Infos/k9s.pdf`. Careful: in the `:secrets` view, `x` shows every Secret of the namespace in plain text; never in screenshots, slides or chats.
 
 ### Infra services and AAA rules (service catalogue, 26.11.2026)
@@ -62,7 +67,7 @@ Planned infra services, with the lab date by which they should be ready:
 
 | Ready by | Service |
 |---|---|
-| 11.12. | dash0 (logs, metrics, traces, one dataset per group); **CI/CD template** (GitHub Actions: build, image on `ghcr.io`, deploy into our namespace with a ServiceAccount per group); database template; example service with trace and dashboard |
+| 11.12. | dash0 (logs, metrics, traces, one dataset per group; ready, guide of 07.12. above); **CI/CD template** (GitHub Actions: build, image on `ghcr.io`, deploy into our namespace with a ServiceAccount per group); database template; example service with trace and dashboard |
 | 15.01. | alerts (quota full, `OOMKilled`, crash loops) in dash0; NetworkPolicies; namespaces, Ingress and Secrets of the three IMC trading platforms; **load test: 200 calls in 60 s, p95 ≤ 2 s** |
 | 29.01. | backup and restore, failure drills, runbook; optional central DB operator with backups |
 
