@@ -170,7 +170,7 @@ Only Git and the .NET 11 SDK are needed to build, test and run the dashboard. Ev
 Clone with the course repository (submodule `Infos/ExampleProject`, read-only reference material):
 
 ```
-git clone --recurse-submodules https://its-git.fh-salzburg.ac.at/fhs49991/eg-ttm.git
+git clone --recurse-submodules https://github.com/Randagaf/eg-ttm.git
 ```
 
 The SDK version is pinned in [`global.json`](global.json) (11.0.100, later 11.0.x feature bands are accepted). ASP.NET Core and Blazor come with the SDK as shared frameworks, not as NuGet packages.
@@ -259,6 +259,8 @@ EG_LIVE_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filte
 ```
 
 Without the variable the live tests only show up as skipped. In PowerShell it stays set for the rest of the session (`Remove-Item Env:EG_LIVE_TESTS` to switch it off). Browser tests work the same way with `EG_E2E_TESTS` and `Category=E2E` (they need Microsoft Edge). All kinds of tests: [docu/testing.md](docu/testing.md).
+
+On GitHub, every push to any branch builds, tests and runs the container smoke test ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), [docu/testing.md](docu/testing.md#continuous-integration)).
 
 Pages: overview (daily totals, key figures), day profile, metering points, data quality, trading (forecast, position and result per delivery day, from the trader), status. Health, metrics, logs and all settings: [docu/operations.md](docu/operations.md).
 
