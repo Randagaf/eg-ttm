@@ -1,6 +1,6 @@
 # Data contracts
 
-All interfaces leaving the EG are versioned. The trading-platform API reference is `Infos/HandelsplatformAPI.yaml` (OpenAPI draft 0.3.1); its final production version and host still need confirmation.
+All interfaces leaving the EG are versioned. The trading-platform API reference is `Infos/HandelsplatformAPI.yaml` (OpenAPI draft 0.3.1); its final production version and host still need confirmation. The AIT forecast API reference is `Infos/openapi-v1.0.yaml` (OpenAPI 3.1, version **1.0.0**, frozen on 27.11.2026); hosts and API keys still need confirmation.
 
 ## Common conventions
 
@@ -84,7 +84,7 @@ To clarify with the IMC groups; until then the simulator and the trader follow t
 | Does a `CANCELLED` position block a new `POST /positions` for the same day ("genau eine Position")? | only positions that are not `CANCELLED` count, so a type change is cancel + new submit |
 | The examples `beispiele_v0.3/gueltig/` and `ungueltig/` named in the contract | not received yet; will become test fixtures |
 | Version 1.0 (planned for M1) and the `/v1` path prefix | not published; we follow draft 0.3.1 |
-| Is AIT matching part of the platform? (course material, Oct 2026) | no |
+| Is AIT matching part of the platform? (course material, Oct 2026) | no (course page 09: AIT delivers forecasts to the communities, not to the platform; matching is still open there) |
 | `DELETE` of an already cancelled position after `closesAt`: 200 (idempotent) or `409 MARKET_CLOSED`? | 200 without change (the simulator does so) |
 | What does `close` answer when the settlement fails? Only 200 (`SETTLED`) and 202 (`CLOSED`) are documented | 202 with the market as `CLOSED`; `GET /markets/{deliveryDate}` then shows `FAILED` |
 | Top-level `code` of a 400 with one problem: the specific code (e.g. `INVALID_QUANTITY`) or `VALIDATION_FAILED`? | one problem: its specific code; several: `VALIDATION_FAILED`; `details` always per field |
@@ -93,10 +93,49 @@ To clarify with the IMC groups; until then the simulator and the trader follow t
 
 ## 2. Analytics interface (EG ↔ AIT)
 
-- EG provides **daily totals / daily profile of the community** ("Tagessummen/Tagesprofil"), role-protected, with a dedicated client for AIT. Due at **M2 (20.11.2026)**.
-- EG fetches the day-ahead forecast of production and consumption. AIT may only use data up to D−2 for a forecast of day D.
+Two directions (course page 09 "Team Prognose"):
 
-**Status: format not agreed with AIT yet.**
+- **AIT → EG, daily totals:** the EG provides **daily totals / daily profile of the community** ("Tagessummen/Tagesprofil"), role-protected, with a dedicated client for AIT. Due at **M2 (20.11.2026)**. After M2, AIT gets our data only through this interface (its read access to the reference tenants ended with M2). **Status: format not agreed with AIT yet** (see the reference below).
+- **EG → AIT, forecast:** the EG fetches the day-ahead forecast for delivery day D. **Status: contract v1.0 received** (below); not implemented yet, the trader still uses its simulated forecast (decision #29).
+
+### Forecast API v1.0 (EG → AIT)
+
+Source: `Infos/openapi-v1.0.yaml` ("AIT Prognose-Service – REST-Vertrag", 1.0.0 of 27.11.2026, frozen; later changes only additive). The same contract for **all three** AIT forecast services. Its only `servers` entry is `http://localhost:8080` (devkit): the cluster hosts are not published yet.
+
+- **Authentication:** `Authorization: Bearer <API key>`, **one API key per EG team, bound to exactly one `communityId`**; in the cluster only over HTTPS. The key is a secret (trader's Kubernetes Secret, like the trading API key).
+- **Asynchronous:** create a job with `POST /v1/forecasts`, fetch status and result with `GET /v1/forecasts/{requestId}`.
+- **Idempotent:** the caller generates `requestId` (UUID). The same `requestId` with the same body returns the existing job (`200`, body as for `GET`); with a different body `409`. Results are persistent and immutable.
+- **Time logic:** the delivery day is a local day in Europe/Vienna. For every D the forecast is made as of **D−1 12:00 Vienna**: only readings up to D−2 (`dataUntil ≤ deliveryDay − 2`) and only weather forecasts known then. Past delivery days are allowed (backtest).
+
+| Operation | Request | Answers |
+|---|---|---|
+| `POST /v1/forecasts` | `{ "requestId": "<uuid>", "communityId": "eg-ttm", "deliveryDay": "YYYY-MM-DD" }`, no other fields (`additionalProperties: false`) | `202` new job: `{ requestId, status: "PENDING", statusUrl }` + header `Location`; `200` same job already exists; `400` invalid JSON, field or date; `401` no or invalid key; `403` `communityId` does not belong to the key; `404` community unknown ("no master data received"); `409` same `requestId`, other body; `422` delivery day not forecastable (more than one day after the service's current date, or earlier than 7 days after the start of the history) |
+| `GET /v1/forecasts/{requestId}` | — | `200` job: `{ requestId, communityId, deliveryDay, status, receivedAt, completedAt, result, error }`, `status` = `PENDING` / `DONE` / `FAILED`, `result` set exactly when `DONE`, `error` (problem object) exactly when `FAILED`; `401`; `404` unknown **or another community's** job (no hint which) |
+
+`result` (`ForecastResult`):
+
+| Field | Meaning |
+|---|---|
+| `consumptionKwh` | Σ consumption (`1-1:1.9.0 G.01`) of the delivery day |
+| `productionKwh` | Σ production (`1-1:2.9.0 G.01`) of the delivery day |
+| `netKwh` | **surplus (`P.01T`) − shortfall (consumption − `G.03`)**; > 0 offer, < 0 demand. The contract says explicitly: **not** production − consumption (see the open question below) |
+| `uncertainty` | optional: `netKwhLower`, `netKwhUpper`, `level` (0 < level < 1) |
+| `quality` | required: `backtestMaeNetKwh` (MAE of net in the backtest, `null` exactly when `backtestDays` = 0), `backtestDays` |
+| `modelVersion`, `dataUntil`, `weatherSource`, `weatherFallback` | model version; last measurement day used (≤ D−2); e.g. `open-meteo`, `geosphere`, `fallback`; `true` when substitute weather data was used |
+| `intervals` | optional (stretch goal): 15-minute slots with `start` (ISO 8601, Vienna with offset), `consumptionKwh`, `productionKwh`, `netKwh` |
+
+Errors are Problem Details (RFC 9457, `application/problem+json`: `type`, `title`, `status`, optional `detail`, `instance`; never input data or secrets). Example `type`s: `…/problems/foreign-community`, `unknown-community`, `request-id-conflict`, `delivery-day-out-of-range`, `insufficient-history`, `invalid-request`, `unauthorized`, `forecast-not-found`.
+
+How the fields map to the assignment (PDF slide 8, R-FC-2): consumption, production and net → `consumptionKwh`, `productionKwh`, `netKwh`; model/forecast version → `modelVersion` (+ `dataUntil`); quality/uncertainty → `quality`, `uncertainty`; creation time → `completedAt`.
+
+### Open questions about the AIT interface
+
+| Question | Our interpretation until answered |
+|---|---|
+| Which of the three AIT services do we use, under which host, and who issues our API key? | none configured; the trader keeps the simulated forecast |
+| `netKwh` = `P.01T` − (consumption − `G.03`) = `G.01T` − consumption (contributed production) differs from the assignment's `E_net = E_prod − E_cons` (slide 6) and from our `PositionPlanner`, which uses measured production `G.01`. Which one is the position? | to decide in the team (open question in [roadmap.md](roadmap.md) WP-33); until then the trader keeps `G.01` production − consumption. The difference is the rounding of the allocation plus any participation factor below 1 |
+| How does AIT get our history and master data (`404` "no master data received")? Through our daily-totals interface (course page 09), a push from us, or something else? | open; part of WP-10 |
+| `communityId` for us: the tenant name `eg-ttm` (the contract's example uses `eg-lehrende`)? | `eg-ttm` |
 
 ### Reference: the course example "Tagessummen" (not a contract)
 

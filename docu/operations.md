@@ -276,9 +276,26 @@ Without the secret `CLOUD_LAB_KUBECONFIG` the deploy job ends green with the war
 
 ## Switch on the login
 
-The dashboard logs people in with **OctoMesh Identity (OIDC)**, as the infra AAA rule asks; it is **off** until the infra team issues an OIDC client for us (groups cannot create one). With the login on, every page, `/health` and `/metrics` need a logged-in user of tenant `eg-ttm`; only the probes `/healthz` and `/readyz` stay open. Only then may the dashboard get an Ingress.
+The dashboard logs people in with **OctoMesh Identity (OIDC)**, as the infra AAA rule asks; it is **off** until we have created our OIDC client. With the login on, every page, `/health` and `/metrics` need a logged-in user of tenant `eg-ttm`; only the probes `/healthz` and `/readyz` stay open. Only then may the dashboard get an Ingress.
 
-What we need from the infra team: a client ID and secret (authorisation code flow with PKCE, confidential client), redirect URI `https://eg-ttm-dashboard.machasing.com/signin-oidc`, post-logout redirect URI `https://eg-ttm-dashboard.machasing.com/signout-callback-oidc`, scopes `openid profile`, login bound to tenant `eg-ttm` (`acr_values=tenant:eg-ttm`).
+**Create the OIDC client** (since 11.12. we do it ourselves, course page 13; rules in [lab-platform.md](lab-platform.md#own-oidc-client-course-page-13-11122026)): log out of the Studio and in again once (the role UserManagement must be in the token), then Studio → **Access › Clients** (`https://studio.machasing.com/eg-ttm/identity/clients`) → new client. The dashboard is an app with a server (Blazor Server), so a **confidential** client:
+
+| Field | Value |
+|---|---|
+| Client ID | `eg-ttm-dashboard` (must start with `eg-ttm`) |
+| Client Name | `EG TTM Dashboard` (shown on the login page) |
+| Client URI | `https://eg-ttm-dashboard.machasing.com/` |
+| Allowed Grant Types | `authorization_code` (the app also uses PKCE) |
+| Require Client Secret | **on**, set a generated secret (`openssl rand -base64 32`); it goes only into the Secret below |
+| Redirect URIs | `https://eg-ttm-dashboard.machasing.com/signin-oidc` (character for character; for local tests also `http://localhost:8080/signin-oidc`) |
+| Post Logout Redirect URIs | `https://eg-ttm-dashboard.machasing.com/signout-callback-oidc` |
+| CORS Origins | none (the browser never fetches tokens itself) |
+| Scopes | `openid`, `profile` (add `role` once the dashboard checks roles; no `octo_api`: the dashboard never calls OctoMesh) |
+| Offline Access | off |
+| Auto-provision in child tenants | **off** |
+| Roles | none (people act with their own rights) |
+
+The app sends `acr_values=tenant:eg-ttm` (`Authentication:Tenant`) and uses the issuer `https://connect.machasing.com`. Common errors (course page 13): a tenant selection instead of our login page = `acr_values` missing; `The specified 'client_id' is invalid` = client searched in another tenant or a typo; `The specified 'redirect_uri' is not valid` = redirect URI differs (port, trailing `/`, `http`/`https`); no **Access** area or `403` on save = old token without UserManagement (log out and in).
 
 In cloud-lab:
 
@@ -340,7 +357,7 @@ curl -X POST -H "X-Api-Key: local-operator-key-0123456789abc" "http://localhost:
 | `Trader:RunAtLocalTime` | `09:00` | from this Vienna time on, runs plan the next delivery day |
 | `Trader:Interval` | `00:15:00` | scheduler interval (≥ 10 s) |
 | `Trader:SchedulerEnabled` | `true` | `false`: runs only via `POST /api/v1/runs` |
-| `Trader:Forecast` / `SimulatedForecastLagDays` | `Simulated` / `7` | forecast source until the AIT contract exists (decision #29) |
+| `Trader:Forecast` / `SimulatedForecastLagDays` | `Simulated` / `7` | forecast source until an AIT service is connected (decision #29; the AIT client for contract v1.0 is not built yet, roadmap WP-33) |
 | `Trader:Callers:dashboard` / `operator` | — | **secret**: keys of the callers of the trader API |
 | `DataCache:BaseUrl` / `ApiKey` / `RequestTimeout` | `http://localhost:8081` / — / `00:00:30` | data cache API; the key is **secret** (the data cache's key for caller `trader`) |
 | `TradingPlatform:*` | off | trading platform client (`Enabled`, `BaseUrl` HTTPS except loopback, `ApiKey` **secret**, `RequestTimeout`); Development: the local simulator. Off: the trader plans nothing (see above) |
@@ -411,7 +428,7 @@ How it behaves (all from the contract, details and tests in [testing.md](testing
 | `Data:MaxRangeDays` / `MaxParallelQueries` | `92` / `4` | largest date range per request / parallel OctoMesh queries |
 | `InternalApi:Callers:dashboard` / `InternalApi:Callers:trader` | — (no caller: every API request 401) | **secret**: key of each service that calls the API `/api/v1` (at least 24 characters, each different); Kubernetes Secret or user-secrets, never in a repo file. Generate e.g. with `openssl rand -base64 32` |
 | `Logging:Format` | `json` (`simple` in Development) | log format on stdout |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | — | when set, metrics and traces are also exported via OTLP (e.g. dash0) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | — | when set, metrics and traces are also exported via OTLP. In cloud-lab the cluster sets it for dash0: **never set it in our manifests** ([dash0](#dash0-cloud-lab)) |
 
 ### Dashboard (`src/EgDashboard.Web`)
 
@@ -430,7 +447,7 @@ The dashboard has no OctoMesh client and no OctoMesh secret: all data comes from
 | `Authentication:Enabled` | `false` | login via OctoMesh Identity (OIDC); read at start-up ([Switch on the login](#switch-on-the-login)) |
 | `Authentication:Authority` | `https://connect.machasing.com` | OIDC issuer (discovery document); HTTPS required |
 | `Authentication:Tenant` | `eg-ttm` | sent as `acr_values=tenant:<tenant>` |
-| `Authentication:ClientId` | — | OIDC client from the infra team; required when the login is on |
+| `Authentication:ClientId` | — | our OIDC client (e.g. `eg-ttm-dashboard`, created in the Studio: [Switch on the login](#switch-on-the-login)); required when the login is on |
 | `Authentication:ClientSecret` | — | **secret**: user-secrets locally, Kubernetes Secret `eg-ttm-dashboard-oidc`; required when the login is on |
 | `Authentication:Scopes` | `openid profile` | requested scopes |
 | `DataProtection:KeysPath` | — (in containers `/data/keys`) | folder for the keys of the login cookie and Blazor circuits; on the volume they survive pod restarts |
@@ -494,6 +511,12 @@ OpenTelemetry with ASP.NET Core, HttpClient and runtime metrics in every service
 | `eg_ttm_data_cache_cache_hits_total` | `kind` | days served from SQLite |
 | `eg_ttm_data_cache_cache_misses_total` | `kind` | frozen days not in SQLite yet |
 | `eg_ttm_data_cache_octomesh_calls_total` | `kind`, `outcome` (`success`/`error`) | data requests to OctoMesh |
+
+### dash0 (cloud-lab)
+
+In cloud-lab the logs, pod metrics and traces of all three services go to **dash0** without anything in our manifests (infra guide of 07.12.2026, summary in [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab)): log in at `https://app.dash0.com` with your personal account and choose the dataset `grp-eg-ttm`. Logs: our JSON lines from stdout (only Information and above arrive; DEBUG/TRACE are dropped, use `kubectl logs`). Dashboard "Gruppen-Übersicht": CPU, memory, quota, restarts, log errors. Service names: `eg-ttm-data-cache`, `eg-ttm-dashboard`, `eg-ttm-trader`. Kept for 30 days, until 28.02.2027.
+
+The cluster injects an OpenTelemetry agent into new or changed pods and sets `OTEL_EXPORTER_OTLP_ENDPOINT`; never set that variable ourselves (it would switch the agent off). Because our services also switch on their own OTLP export when the variable is set (`AddServiceTelemetry`), check after the first deploy (roadmap WP-24) that dash0 shows each request **once** and that the agent works with the chiseled image and its read-only root filesystem; if traces arrive twice, either our own export or the agent (label `dash0.com/enable: "false"` on the Deployment) has to go.
 
 ## Troubleshooting
 

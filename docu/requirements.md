@@ -7,9 +7,12 @@ Sources:
 | Key | Source |
 |---|---|
 | PDF | `Infos/VSYS_EG_WS26.pdf`, assignment "Semesterprojekt Energiegemeinschaften" (slide number) |
-| C08, C03, C04, C10 | course repo `Infos/ExampleProject/docs/08-team-energiegemeinschaft.md`, `03-…-fachlich.md`, `04-daten-und-simulation.md`, `10-team-handelsplattform.md` (checked against the state of 23.11.2026, commit `bafdb92`) |
+| C08, C03, C04, C10 | course repo `Infos/ExampleProject/docs/08-team-energiegemeinschaft.md`, `03-…-fachlich.md`, `04-daten-und-simulation.md`, `10-team-handelsplattform.md` (checked against the state of 11.12.2026, commit `f33b111`) |
 | API | trade contract `Infos/HandelsplatformAPI.yaml`, OpenAPI 3.1, draft **0.3.1** (section of the description) |
+| AIT | forecast contract `Infos/openapi-v1.0.yaml`, OpenAPI 3.1, version **1.0.0** (27.11.2026, frozen) |
 | INF | infra onboarding and service catalogue (26.11.2026), summarised in [lab-platform.md](lab-platform.md) |
+| C13 | course repo `docs/13-eigener-oidc-client.md` (11.12.2026, also `Infos/13-eigener-oidc-client.pdf`) and the matching change of `docs/02-zugang.md` |
+| T15 | tasks due 15.01.2027, received 11.12.2026 (numbered 1–6 in [lab-platform.md](lab-platform.md#tasks-until-15012027-received-11122026)) |
 | LAB | tasks from the lab of 27.11.2026 ([lab-platform.md](lab-platform.md#tasks-from-the-lab-of-27112026-until-the-next-lab)) |
 
 ## 1. Scope and system boundary
@@ -17,7 +20,7 @@ Sources:
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
 | R-SB-1 | Smart meters talk only to their own EG; analytics and trading get no access to single meters | PDF 3, 16 | partial | meters report to OctoMesh in our tenant; the trader sends only community totals (planned trader service, [architecture.md](architecture.md#target-design-three-services)) |
-| R-SB-2 | Analytics and trading receive **only the agreed aggregated data** (data minimisation) | PDF 11, 16 | partial | data cache API gives the trader community totals only, per-meter endpoints are dashboard-only (`Per_meter_data_is_only_for_the_dashboard_and_a_trader_attempt_is_logged`); the trader sends the platform only the community position (`TraderService`, tests against the simulator); AIT open |
+| R-SB-2 | Analytics and trading receive **only the agreed aggregated data** (data minimisation) | PDF 11, 16 | partial | data cache API gives the trader community totals only, per-meter endpoints are dashboard-only (`Per_meter_data_is_only_for_the_dashboard_and_a_trader_attempt_is_logged`); the trader sends the platform only the community position (`TraderService`, tests against the simulator); AIT: the forecast request v1.0 carries only `requestId`, `communityId`, `deliveryDay` (no data); the daily-totals interface for AIT is open |
 | R-SB-3 | Not our job: market pricing, allocation between communities, cluster operation, analytics model, trading of single members | PDF 16 | n/a | done by IMC, infra team, AIT |
 
 ## 2. Metering points and readings
@@ -44,15 +47,15 @@ Sources:
 | R-AG-1 | Quarter-hour and daily sums of consumption and production; basis for analytics and review | PDF 6 | done | `DailyBalance`, `DayProfile` (Core tests) |
 | R-AG-2 | Daily balance from the D+1 allocation (lab 4a) | C08 | done | `DailyBalance` from G.03, G.01T, P.01T |
 | R-AG-3 | Coverage ratio D and surplus ratio U | C03, C08 | done | `BalanceSummary` (`DailyBalanceTests`) |
-| R-FC-1 | Forecast request: EG ID, period and time zone, aggregated load and production profiles, optional context | PDF 8 | open | AIT contract not agreed ([data-contract.md § 2](data-contract.md#2-analytics-interface-eg--ait)); simulated forecast in the trader until then |
-| R-FC-2 | Forecast answer used: consumption, production, net energy, model/forecast version, quality/uncertainty | PDF 8 | open | stored with the position (trader, planned) |
+| R-FC-1 | Forecast request: EG ID, period and time zone, aggregated load and production profiles, optional context | PDF 8; AIT | open | contract v1.0: `POST /v1/forecasts` with `requestId`, `communityId`, `deliveryDay` (Vienna day); the profiles reach AIT through our daily-totals interface (M2, format open) ([data-contract.md § 2](data-contract.md#forecast-api-v10-eg--ait)); client not built, simulated forecast in the trader until then (WP-33) |
+| R-FC-2 | Forecast answer used: consumption, production, net energy, model/forecast version, quality/uncertainty | PDF 8; AIT | open | contract v1.0 `ForecastResult`: `consumptionKwh`, `productionKwh`, `netKwh`, `modelVersion`, `dataUntil`, `quality`, optional `uncertainty`; the trader stores source, version, production and consumption of its forecast today (simulated); storing the AIT fields: WP-33 |
 | R-FC-3 | Analytics outage: defined fallback or traceable error | PDF 13 | done | no forecast (data cache down or no actuals): status `FORECAST_UNAVAILABLE` with the reason, no position; an open position stays (`Analytics_outage_gives_a_traceable_status_and_no_position`). Fallback to the simulated forecast once AIT exists (decision #29) |
-| R-PO-1 | `E_net,d = E_prod,d − E_cons,d` from the **forecast**, not from actuals | PDF 6, 7 | done | `PositionPlanner.Plan` on the forecast (simulated until AIT: actuals of d − 7, marked `SIMULATED`); `PositionPlannerTests` |
+| R-PO-1 | `E_net,d = E_prod,d − E_cons,d` from the **forecast**, not from actuals | PDF 6, 7 | done | `PositionPlanner.Plan` on the forecast (simulated until AIT: actuals of d − 7, marked `SIMULATED`); `PositionPlannerTests`. Open: AIT's `netKwh` is `P.01T` − (consumption − `G.03`), explicitly not production − consumption ([data-contract.md](data-contract.md#open-questions-about-the-ait-interface)) |
 | R-PO-2 | Positive → offer, negative → demand, 0 → no trade message, status still traceable | PDF 6, 13 | done | rounded to 0.001 kWh; status `ZERO_POSITION` with history; tests `MandatoryScenarioTests` (trader against the simulator) |
 | R-PO-3 | At most one position per EG and delivery day | PDF 6; API "Allgemeine Konventionen" | done | one state per delivery day in the trader store; repeated runs send nothing new; `POSITION_ALREADY_EXISTS` → adopt the existing position (`Forecast_surplus_reports_exactly_one_offer`) |
 | R-PO-4 | Before market close: change or cancel as the contract allows; after close the trade is immutable | PDF 7, 13 | done | before `closesAt`: `PUT` (quantity), cancel + new (type change), cancel (now 0); afterwards nothing is sent, the note goes into the history (`Correction_before_close…`, `Correction_after_close…`) |
 | R-PO-5 | Corrected actuals update history and deviation analysis, never a closed trade | PDF 7, 13; C08 M4 | open | deviation position vs. actuals (M4) |
-| R-PO-6 | Daily position from the AIT forecast to the trading platform (test market) | C08 M3 | open | M3, see [roadmap.md](roadmap.md) |
+| R-PO-6 | Daily position from the AIT forecast to the trading platform (test market) | C08 M3; T15 (1, 2) | open | M3, see [roadmap.md](roadmap.md) |
 
 ## 4. Trading platform (contract draft 0.3.1)
 
@@ -62,7 +65,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 |---|---|---|---|---|
 | R-TP-1 | Outgoing message: EG ID, delivery day, type offer/demand, forecast kWh, unique message ID, created/modified time | PDF 9 | done | trader sends `TradingPositionRequest` (EG from the API key, `Idempotency-Key` as message ID); platform `id`, `createdAt`/`updatedAt` stored ([data-contract.md](data-contract.md#where-the-assignments-fields-are-in-draft-031)) |
 | R-TP-2 | Incoming result: accepted amount, uncovered/unsold amount, price, status, market-close reference, error or rejection reason | PDF 9 | done | stored by the trader per delivery day (`After_settlement_allocation_and_trades_are_stored`) and shown on the page `/trading` (allocated of requested kWh, unsold/uncovered, trades with price and amount, market status and close time, rejection reason, last error with request ID; `TradingPageTests`) |
-| R-TP-3 | Follow the shared contract exactly; test version 1.0 with reference data | PDF 9; C10 | partial | client per draft 0.3.1; `OpenApiContract` checks requests and responses against the OpenAPI file (`OpenApiContractTests`, all 100+ examples of the draft validate); every client test checks all exchanges with it; reference examples `beispiele_v0.3/` still to be obtained; v1.0 not published yet |
+| R-TP-3 | Follow the shared contract exactly; test version 1.0 with reference data | PDF 9; C10; T15 (2) | partial | client per draft 0.3.1; `OpenApiContract` checks requests and responses against the OpenAPI file (`OpenApiContractTests`, all 100+ examples of the draft validate); every client test checks all exchanges with it; reference examples `beispiele_v0.3/` still to be obtained; v1.0 not published yet |
 | R-TP-4 | JSON UTF-8, camelCase, UUIDs, `deliveryDate` = Vienna day, RFC 3339 times, kWh max. 3 / EUR/kWh max. 5 decimals, decimal types | API "Allgemeine Konventionen", "Validierung" | done (client) | `decimal` everywhere; `TradingContractRules` refuses what the contract forbids before sending (`Positions_the_contract_forbids_are_not_sent`); every request checked with `OpenApiContract`. Rounding of forecast values: trader (planned) |
 | R-TP-5 | Authentication with `X-API-Key`; API key is a secret | API "Allgemeine Konventionen", securitySchemes | done | `TradingPlatformClient` header; key only from user-secrets / Secret (never logged; `TradingPlatformClientTests`) |
 | R-TP-6 | `POST /positions` with a UUID `Idempotency-Key`, reused unchanged on retries; retry only after 5xx | API "Idempotenz und Wiederholungen" | done | key and body stored before sending (`PENDING_SUBMISSION`), resent unchanged after 5xx, timeout, lost answer or 429, never after other 4xx (`A_lost_answer_is_retried_with_the_same_key_and_books_only_once`) |
@@ -88,6 +91,10 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | R-SE-6 | 15-minute load profiles are personal data (data classification) | C08 | done | treated as personal in [security.md](security.md); dashboard only behind login once it has an Ingress |
 | R-SE-7 | Role concept in the tenant (persons, services, clients) | C08 M1 | open | to be written with the security board |
 | R-SE-8 | Security audit of another community (assignment from the course staff) | C08 M4 | open | M4 |
+| R-SE-9 | Finalised Secure-by-Design (SbD) project planning | T15 (3) | open | roadmap WP-34 |
+| R-SE-10 | SbD measures integrated | T15 (4) | partial | built: per-caller keys with 401/403 logging, idempotency, secrets never logged, container hardening, CI secrets only on `master` ([security.md](security.md#threat-model-stride)); planned ones: WP-35 |
+| R-SE-11 | Threat model incl. a STRIDE overview of the modules and the derived measures | T15 (5); LAB 2 | partial | DFD per service and STRIDE table T1–T35 per element and flow in [security.md](security.md); overview per module and the list of measures: WP-36 |
+| R-SE-12 | Completed planning of the ASVS Level 1 checks | T15 (6) | open | roadmap WP-37 |
 
 ## 6. Dashboard
 
@@ -102,7 +109,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
-| R-TE-1 | Documented API or data products; versioned data contracts | PDF 12 | partial | [data-contract.md](data-contract.md): trade contract 0.3.1, data cache API v1 (§ 5, `/api/v1`, shapes in `EgTtm.DataCache.Contracts`); AIT contract open |
+| R-TE-1 | Documented API or data products; versioned data contracts | PDF 12 | partial | [data-contract.md](data-contract.md): trade contract 0.3.1, data cache API v1 (§ 5, `/api/v1`, shapes in `EgTtm.DataCache.Contracts`), AIT forecast contract v1.0 (§ 2); daily-totals contract for AIT open |
 | R-TE-2 | Persistent storage | PDF 12 | done | SQLite day cache of the data cache on a PVC (`deploy/base/data-cache-pvc.yaml`), the dashboard's keys and the trader's store with its history on their own PVCs (`deploy/base/*-pvc.yaml`) |
 | R-TE-3 | Containerised app deployed on Kubernetes | PDF 12; LAB 1 | partial | images of the three services (and the simulator), kind rehearsal (all Ready; a position from real data settled through the simulator sidecar), `scripts/container-smoke-test.sh`, overlay `deploy/cloud-lab` with steps ([operations.md](operations.md#deploy-to-cloud-lab)); running in cloud-lab to be confirmed |
 | R-TE-4 | Health and readiness endpoints | PDF 12 | done | `/healthz`, `/readyz` in every service (shared `EgTtm.Hosting`; `OperationsEndpointTests`, `DashboardStartupTests`) |
@@ -115,17 +122,18 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
-| R-IN-1 | Nothing public without a login: every Ingress needs a login via OctoMesh Identity (OIDC); only health checks exempt | INF (AAA) | partial | no Ingress yet (access via `kubectl port-forward`); OIDC login built and tested (`LoginTests`: only `/healthz`, `/readyz` anonymous), off until the infra team issues an OIDC client; Ingress only in the optional component `deploy/cloud-lab/login` |
+| R-IN-1 | Nothing public without a login: every Ingress needs a login via OctoMesh Identity (OIDC); only health checks exempt | INF (AAA) | partial | no Ingress yet (access via `kubectl port-forward`); OIDC login built and tested (`LoginTests`: only `/healthz`, `/readyz` anonymous), off until we create our OIDC client (possible since 11.12., R-IN-13); Ingress only in the optional component `deploy/cloud-lab/login` |
 | R-IN-2 | Service to service: tokens from OctoMesh Identity (`client_credentials`); every person and service has its own access | INF (AAA) | partial | OctoMesh access per `client_credentials`; internal APIs use one key per caller until per-service OIDC clients exist ([decisions.md](decisions.md)) |
-| R-IN-3 | Least privilege: Kubernetes rights only in our namespace; OctoMesh roles via the lab group, never User/Tenant/SecretManagement | INF (AAA) | done | no extra roles requested; no RoleBindings |
+| R-IN-3 | Least privilege: Kubernetes rights only in our namespace; OctoMesh roles via the lab group, never Tenant/SecretManagement; UserManagement (granted 11.12.) only for our own OIDC clients | INF (AAA); C13 | done | no extra roles requested; no RoleBindings; UserManagement used only as in R-IN-13 |
 | R-IN-4 | Every pod has `resources.limits`; quota 4 CPU / 8 GiB / 20 GiB / 30 pods | INF | done | `deploy/base/*-deployment.yaml` and the simulator sidecar; the kind namespace mirrors the quota; our total in [operations.md](operations.md#deploy-to-cloud-lab) (limits 1.75 CPU / 1.75 GiB, 3 GiB) |
 | R-IN-5 | PodSecurity `baseline` (enforced), `restricted` warned; no privileged, hostPath, hostNetwork | INF | done | non-root, read-only root fs, no capabilities, seccomp `RuntimeDefault` |
 | R-IN-6 | Ingress host `<gruppe>-<dienst>.machasing.com`, no `tls:` block | INF | partial | `deploy/cloud-lab/login/ingress.yaml`: `eg-ttm-dashboard.machasing.com`, class `nginx`, `force-ssl-redirect`, no `tls:`; applied together with the login |
 | R-IN-7 | Community data only via the OctoMesh API; OctoMesh databases off limits | INF | done | GraphQL only |
 | R-IN-8 | Own application data in our namespace; backup is our job | INF | partial | SQLite on PVC; backup/restore proof due M5 (infra drills 29.01.) |
-| R-IN-9 | Observability via dash0 (OTLP), token only as a Secret | INF | partial | OTLP switch exists; dash0 dataset from 11.12. |
+| R-IN-9 | Observability via dash0: logs on stdout/stderr, traces through the agent the cluster injects; don't set `OTEL_EXPORTER_OTLP_ENDPOINT` ourselves; service name with the group as prefix; no secrets or personal data in logs | INF (dash0 guide 07.12.2026) | partial | JSON logs on stdout; service names `eg-ttm-*` set in code; the manifests don't set the endpoint; no secrets in logs (tested); checks in dash0 after the first cloud-lab deploy (WP-24) |
 | R-IN-10 | Load test: 200 calls in 60 s, p95 ≤ 2 s | INF (15.01.) | open | roadmap |
 | R-IN-11 | Values for a day are accepted until D+1 06:00 Vienna (`DAY_FROZEN`) | C08; lab-platform | done (read side) | `CommunityCalendar` frozen rule; adapter writes in lab 4b |
+| R-IN-13 | Own OIDC client for the web app: client ID starts with the tenant, only our own clients changed (never `octo-…`, `energy-community-app`, `octo-pipeline-sa-…`, `eg-ttm-api`), no changes to users, groups or roles, only needed roles, client secret only in a Kubernetes Secret, unused clients deleted; the app sends `acr_values=tenant:<tenant>` | C13 | partial | the dashboard sends `acr_values=tenant:eg-ttm` (`Authentication:Tenant`, `LoginTests`); the secret comes only from the Secret `eg-ttm-dashboard-oidc`; field values in [operations.md](operations.md#switch-on-the-login); the client itself is not created yet (WP-18) |
 | R-IN-12 | CI/CD via the infra template: GitHub Actions, images on `ghcr.io`, deploy into our namespace with one ServiceAccount per group, its token as a secret in GitHub | INF (11.12.) | partial | `.github/workflows/ci.yml`: tests on every push, images to `ghcr.io/randagaf` and deploy of every `master` (decision #39); deploy skipped until the ServiceAccount kubeconfig is stored in environment `cloud-lab` ([operations.md](operations.md#continuous-deployment-to-cloud-lab)) |
 
 ## 9. Mandatory test scenarios (PDF slide 13)
@@ -151,4 +159,4 @@ End-to-end demo: create metering points → import readings → compute position
 ## Open questions about the sources
 
 - The trade contract refers to example files `beispiele_v0.3/gueltig/` and `ungueltig/` that we don't have yet: ask the IMC groups; they become test fixtures.
-- Course repo checked against its state of 23.11.2026 (commit `bafdb92`); no trade contract v1.0 and no AIT contract there yet.
+- Course repo checked against its state of 11.12.2026 (commit `f33b111`); no trade contract v1.0 there yet. The AIT forecast contract v1.0 came as a file (`Infos/openapi-v1.0.yaml`), not through the course repo.

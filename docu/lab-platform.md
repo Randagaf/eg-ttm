@@ -53,7 +53,12 @@ From the infra team's onboarding (v1, 27.10.2026), its service catalogue (v1, 26
 - **Storage:** StorageClass `local-path` (default). A PVC lives on one node (ReadWriteOnce), no automatic backup, deleting the PVC deletes the data.
 - **Databases:** community data (meters, facilities, time series) only via the OctoMesh API of our tenant. The OctoMesh databases (MongoDB, RabbitMQ, CrateDB) are off limits. Our own application data goes into our own database in our namespace (infra provides a template by 11.12.); it lives on a PVC **without backup**, backup and maintenance are our job.
 - No network isolation between namespaces by default; NetworkPolicies (with the security board) are planned by 15.01.
-- **Observability:** dash0 with one dataset per group (prepared by the infra team, planned by 11.12., access by invitation; the group's token only as a Kubernetes Secret); services export via OTLP. Our app switches OTLP on when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- **Observability: dash0** (infra guide v1 of 07.12.2026, `Infos/dash0-fuer-gruppen.pdf`): one dataset per group, named like the namespace (`grp-eg-ttm`), only our own visible (the infra team sees all); a **personal, read-only dash0 account** per person by invitation to the FH address, then the infra team assigns it to the group (until then the dataset is missing; that is not an error); `https://app.dash0.com`, dataset switch top right. Retention **30 days**; the FH trial ends **28.02.2027**. **Nothing to set up in the cluster and no token:**
+  - **Logs:** everything the containers write to stdout and stderr (Logs). **Metrics:** CPU, memory and restarts of our pods (Resources). Dashboard "Gruppen-Übersicht": CPU and memory per pod, quota use, restarts, errors in the logs.
+  - **Traces** for .NET services without code changes: the cluster injects an **OpenTelemetry agent** into the container at pod start, only for pods created or changed after 07.12. It also sets `OTEL_EXPORTER_OTLP_ENDPOINT` (the collector): **never set it ourselves**, that switches the automatic setup off for the container. Own spans and metrics via the OpenTelemetry SDK need no token either.
+  - dash0 groups by **service name**: set it (env `OTEL_SERVICE_NAME` or pod label `app.kubernetes.io/name`) with the group as prefix; otherwise it is derived from the Deployment name. Ours are `eg-ttm-data-cache`, `eg-ttm-dashboard`, `eg-ttm-trader` (set in code, and the Deployment names).
+  - **Dropped before dash0:** logs of level DEBUG and TRACE (use `kubectl logs` / k9s for those) and traces of the health paths `/healthz`, `/readyz`, `/livez`, `/ready`. A Deployment with the label `dash0.com/enable: "false"` is not instrumented.
+  - Logs go to an **external provider**: no passwords, tokens, connection strings with credentials or personal data in logs; check a service's output with `kubectl logs` before rolling it out. Tell the infra team if credentials slipped into a log, the dataset is missing or no data arrives.
 - **k9s** (terminal UI for Kubernetes, `winget install k9s`) uses the same kubeconfig and rights as `kubectl`; `k9s --readonly` for looking only. Handout: `Infos/k9s.pdf`. Careful: in the `:secrets` view, `x` shows every Secret of the namespace in plain text; never in screenshots, slides or chats.
 
 ### Infra services and AAA rules (service catalogue, 26.11.2026)
@@ -62,7 +67,7 @@ Planned infra services, with the lab date by which they should be ready:
 
 | Ready by | Service |
 |---|---|
-| 11.12. | dash0 (logs, metrics, traces, one dataset per group); **CI/CD template** (GitHub Actions: build, image on `ghcr.io`, deploy into our namespace with a ServiceAccount per group); database template; example service with trace and dashboard |
+| 11.12. | dash0 (logs, metrics, traces, one dataset per group; ready, guide of 07.12. above); **CI/CD template** (GitHub Actions: build, image on `ghcr.io`, deploy into our namespace with a ServiceAccount per group); database template; example service with trace and dashboard |
 | 15.01. | alerts (quota full, `OOMKilled`, crash loops) in dash0; NetworkPolicies; namespaces, Ingress and Secrets of the three IMC trading platforms; **load test: 200 calls in 60 s, p95 ≤ 2 s** |
 | 29.01. | backup and restore, failure drills, runbook; optional central DB operator with backups |
 
@@ -71,11 +76,26 @@ The course staff upgrades the platform in a window around **11.12.**, followed b
 **AAA rules** (authentication, authorisation, accounting) for all groups:
 
 - **Nothing is public without a login.** Every Ingress is reachable from the internet, so every endpoint needs a login. Exceptions: health checks and similar technical endpoints without data (`/healthz`, `/ready`), and endpoints the infra team explicitly approves (e.g. webhooks). The rule is not enforced technically but checked by sampling.
-- **Our own services log users in via OctoMesh Identity (OIDC)**, no own user management. OIDC clients are presumably created by the infra team (groups have no rights for it). The infra team is checking whether the Ingress can do the login in front of the services (for the CI/CD template). If OctoMesh Identity is down, all group services are locked.
+- **Our own services log users in via OctoMesh Identity (OIDC)**, no own user management. **Since 11.12. we create the OIDC client of our web app ourselves** in the Studio (course page 13, see [below](#own-oidc-client-course-page-13-11122026)). The infra team is checking whether the Ingress can do the login in front of the services (for the CI/CD template). If OctoMesh Identity is down, all group services are locked.
 - **Service to service:** tokens from OctoMesh Identity (`client_credentials`), as our dashboard already does.
-- **Least privilege:** Kubernetes rights only in our namespace; OctoMesh roles only via the lab group (never UserManagement, TenantManagement, SecretManagement). No shared accounts: every person and every service has its own access.
+- **Least privilege:** Kubernetes rights only in our namespace; OctoMesh roles only via the lab group (never TenantManagement, SecretManagement; **UserManagement** in our own tenant since 11.12., released **only for our own OIDC clients**, course page 13). No shared accounts: every person and every service has its own access.
 - **Accounting:** every person has an own account; ingress access and group logs go to dash0. There is **no audit log of the Kubernetes API** (the API server belongs to FH IT).
 - Contact the infra team during lab hours for missing rights, a full quota, exceptions from the login rule, or leaked credentials.
+
+### Own OIDC client (course page 13, 11.12.2026)
+
+Groups hold the role **UserManagement** in their own tenant and create the OIDC client for their web app themselves: Studio → **Access › Clients** (`https://studio.machasing.com/eg-ttm/identity/clients`). Whoever logged in before 11.12. must log out and in once, otherwise the role is not in the token (no **Access** area, `403` on save).
+
+Rules of the course staff:
+
+- The client ID **starts with our tenant** (e.g. `eg-ttm-dashboard`).
+- **Change only our own clients.** Never touch the platform's clients: everything `octo-…`, `energy-community-app`, `octo-pipeline-sa-…` and `eg-ttm-api`; otherwise Studio, the EC app or pipelines stop working in our tenant.
+- **Don't change users, groups or roles**, although UserManagement could: it is released for clients only. New users and other rights still come from the course staff.
+- Give a client only the roles it really needs; roles we don't hold ourselves are refused (`role-not-held`). A web app whose users act with their own rights needs **no** roles.
+- A **client secret is like a password**: only in a Kubernetes Secret, never in the repo, a chat or a ticket.
+- Delete clients we no longer need.
+
+Service-to-service calls without a person keep using `eg-ttm-api` (`client_credentials`); page 13 says no new client is needed for that. The app must send **`acr_values=tenant:eg-ttm`**: without it, Identity shows a tenant selection where our client is unknown. Issuer `https://connect.machasing.com/`, user info at `https://connect.machasing.com/connect/userinfo`; with the scope `role` the token carries the person's roles. Field values for our dashboard: [operations.md](operations.md#switch-on-the-login).
 
 ## Course timeline (from the course repo, "~" = proposed)
 
@@ -85,9 +105,11 @@ The course staff upgrades the platform in a window around **11.12.**, followed b
 | **20.11.** | **M2**: communities provide metering points and **daily totals ("Tagessummen/Tagesprofil") via a role-protected interface for AIT** | the dashboard's Core and OctoMesh code can be reused (see data-contract.md § 2) |
 | 20.–23.11. | OctoMesh upgrade window | rerun the live tests afterwards |
 | 27.11. | Lab 4a: derive the daily balance from the D+1 allocation | already computed by `DailyBalance`. Tasks we took from this lab: see below |
+| 27.11. | **AIT forecast contract v1.0** frozen (`Infos/openapi-v1.0.yaml`, received 11.12.): asynchronous `POST`/`GET /v1/forecasts`, one API key per EG | [data-contract.md § 2](data-contract.md#forecast-api-v10-eg--ait); client: roadmap WP-33 |
 | ~04.12. | Lab 4b: own meters via the adapter (e.g. a battery as two meters) | adapter routes in data-contract.md § 3 |
 | ~11.12. | M3: billing on real data, position from the AIT forecast to a test market, access matrix test. Lab date; platform upgrade window, then freeze | |
-| 15.01. | lab date (infra: NetworkPolicies, IMC platform infrastructure, load test) | |
+| **11.12.** | groups get **UserManagement** in their tenant and create their own OIDC clients (course page 13) | unblocks the dashboard login (roadmap WP-18) |
+| **15.01.** | lab date (infra: NetworkPolicies, IMC platform infrastructure, load test) | **deadline for our tasks of 11.12.** (below): AIT integration, market connection, SbD planning and measures, STRIDE per module, ASVS Level 1 check plan |
 | ~22.01. | M4: market runs, trades in member billing, nine test scenarios, restore/failure proof | |
 | ~29.01. | M5: end-to-end demo, final presentation; submission of the teams | |
 
@@ -99,6 +121,19 @@ From the team's notes (`Infos/27112026/`):
 2. Security: a **threat model with STRIDE** (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege) on the **data flow diagram**: rate the impact of each threat and decide whether we handle it, accept it or something else. Additionally asked for: the finished application design, and the DFD including the threat model of our own community. Done: [security.md](security.md) (DFD, STRIDE table) and [architecture.md](architecture.md#target-design-three-services) (application design).
 3. Trading platform connection: simulate the data exchange locally against the interface (`Infos/HandelsplatformAPI.yaml`).
 4. Preliminary planning of the next steps: [roadmap.md](roadmap.md).
+
+### Tasks until 15.01.2027 (received 11.12.2026)
+
+To be prepared by the lab of 15.01.2027, with where we stand and the work packages in [roadmap.md](roadmap.md#until-15012027-tasks-of-1112):
+
+| # | Task | Where we stand / work packages |
+|---|---|---|
+| 1 | Integration of the predictions (AIT) service | contract v1.0 documented ([data-contract.md § 2](data-contract.md#forecast-api-v10-eg--ait)); AIT client WP-33, daily totals for AIT WP-10; host and API key from AIT still missing |
+| 2 | Finalise the market connection (IMC) | client and simulator for draft 0.3.1 done (WP-04, WP-07); open: contract v1.0 and example data (WP-27), host, API key and test market (WP-13); the infra team prepares the IMC platforms' namespaces by 15.01. |
+| 3 | Finalise the Secure-by-Design (SbD) project planning | WP-34 |
+| 4 | Integrate the SbD measures | WP-35 (the measures from WP-34) |
+| 5 | Threat model incl. a STRIDE overview of the modules and the derived measures | STRIDE table T1–T35 per element and flow and DFD per service exist ([security.md](security.md#threat-model-stride)); overview per module and the list of measures: WP-36 |
+| 6 | Completed planning of the ASVS Level 1 checks | WP-37 |
 
 ## Reference tenants
 

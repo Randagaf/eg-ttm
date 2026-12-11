@@ -56,7 +56,7 @@ flowchart LR
     P0 -.->|"F5 own meters (lab 4b)"| E2
     P0 -->|"F10 position"| E3
     E3 -->|"F11 market, result"| P0
-    P0 -.->|"F12 aggregated history"| E4
+    P0 -.->|"F12 forecast job<br/>(delivery day only)"| E4
     E4 -.->|"F13 forecast<br/>F14 daily totals request"| P0
     E5 -->|"F17 operate"| P0
     OTHER -.->|"F18 unwanted calls"| P0
@@ -105,7 +105,7 @@ flowchart LR
     P3 <-->|"F9"| DS2
     P3 -->|"F10 position, X-API-Key"| E3
     E3 -->|"F11 market, allocations, trades"| P3
-    P3 -.->|"F12 aggregated history"| E4
+    P3 -.->|"F12 forecast job<br/>(delivery day only)"| E4
     E4 -.->|"F13 forecast"| P3
     E4 -.->|"F14 daily totals request (M2)"| P1
     P3 -->|"F15 position, trade result<br/>(key: dashboard)"| P2
@@ -143,7 +143,7 @@ flowchart LR
     E8 -->|"F20 images (pull secret)"| TB4
     E10 -->|"F22 push images<br/>(GITHUB_TOKEN, master only)"| E8
     E10 -->|"F23 kubectl apply<br/>(CI ServiceAccount, master only)"| E7
-    TB4 -.->|"F21 logs, metrics<br/>(OTLP, planned 11.12.)"| E9
+    TB4 -.->|"F21 logs, metrics, traces<br/>(stdout, injected OTel agent)"| E9
     OTHER -.->|"F18 unwanted: direct calls<br/>to our Services"| P1
     OTHER -.->|"F18"| P2
     OTHER -.->|"F18"| P3
@@ -220,7 +220,7 @@ flowchart LR
 
 | ID | Part | Notes |
 |---|---|---|
-| P2.1 | authentication (`Hosting/DashboardAuthentication.cs`) | off until the infra team issues an OIDC client; then every endpoint except the probes needs a login (T1, T3); no Ingress without it |
+| P2.1 | authentication (`Hosting/DashboardAuthentication.cs`) | off until we create our OIDC client (possible since 11.12., course page 13); then every endpoint except the probes needs a login (T1, T3); no Ingress without it |
 | P2.2 | pages (`Components/Pages/`) | overview, day profile, quality, metering points (personal data), status, trading; HTML-encoded output, antiforgery (T4) |
 | P2.3 | data cache client (`Data/DashboardData.cs`) | key `dashboard`; also sends "clear cache" from the status page |
 | P2.4 | trader client (`Trading/TraderClient.cs`) | key `dashboard`; read only |
@@ -241,7 +241,7 @@ flowchart LR
         P36("P3.6 Trader API v1<br/>X-Api-Key, callers per endpoint")
         P31("P3.1 Scheduler<br/>Trader:RunAt")
         P32("P3.2 Daily job<br/>per delivery day")
-        P33("P3.3 Forecast source<br/>simulated, later AIT")
+        P33("P3.3 Forecast source<br/>simulated, later AIT v1.0")
         P34("P3.4 Position planner<br/>E_net, type, quantity")
         P35("P3.5 Trading client<br/>contract 0.3.1")
     end
@@ -250,7 +250,7 @@ flowchart LR
     P36 -->|"f3.1 run now"| P31
     P31 -->|"f3.2 delivery day"| P32
     P1 -->|"F8 community totals"| P33
-    P33 -.->|"F12 aggregated history"| E4
+    P33 -.->|"F12 forecast job<br/>(delivery day only)"| E4
     E4 -.->|"F13 forecast"| P33
     P33 -->|"f3.3 forecast (source, version)"| P32
     P32 <-->|"f3.4 forecast → planned position"| P34
@@ -266,7 +266,7 @@ flowchart LR
 |---|---|---|
 | P3.1 | scheduler (`TraderHost.cs`) | runs the job at `Trader:RunAt` before `closesAt`; plans nothing without a configured platform |
 | P3.2 | daily job (`TraderService.cs`) | stores plan and `Idempotency-Key` before sending (T18); polls until `SETTLED` or `FAILED` |
-| P3.3 | forecast source (`Forecast.cs`) | `SIMULATED` from the data cache until the AIT contract exists (decision #29); F12/F13 planned |
+| P3.3 | forecast source (`Forecast.cs`) | `SIMULATED` from the data cache (decision #29) until the AIT client is built (contract v1.0 received, WP-33); F12/F13 planned: F12 carries only `requestId`, `communityId`, `deliveryDay`, with the AIT API key as Bearer token |
 | P3.4 | position planner (`PositionPlanner.cs`) | pure calculation, no I/O |
 | P3.5 | trading client (`EgTtm.TradingPlatform`) | holds the trading API key (never logged, T17); retries only after 5xx with the same key (T22) |
 | P3.6 | trader API v1 (`TraderHost.cs`) | `dashboard` reads, `operator` starts runs; 401/403 logged (T6) |
@@ -278,12 +278,12 @@ flowchart LR
 | E1 | user | members and operators; today only team members via `kubectl port-forward`, later via Ingress + OIDC |
 | E2 | OctoMesh tenant `eg-ttm` | source of master data and readings; target of own meters (adapter) |
 | E3 | trading platforms (IMC) | contract draft 0.3.1, API key per platform |
-| E4 | AIT forecasting | contract not agreed yet |
+| E4 | AIT forecasting | forecast contract v1.0 (`Infos/openapi-v1.0.yaml`): one API key per EG, bound to our `communityId`, HTTPS in the cluster; another community's job answers `404`; host and key not issued yet. Daily-totals format (F14) not agreed |
 | E5 | team member with kubeconfig | personal kubeconfig, rights in our namespace only; can read Secrets |
 | E6 | OctoMesh Identity | issues service tokens (`client_credentials`, F19) and user logins (OIDC, F3) |
 | E7 | Kubernetes API server | run by FH IT; checks kubeconfigs, tunnels port-forward |
 | E8 | image registry `ghcr.io` | private packages; read-only token (`read:packages`) as pull secret |
-| E9 | dash0 | logs and metrics from 11.12. (infra) |
+| E9 | dash0 | external provider (infra guide 07.12.): logs from stdout/stderr, pod metrics, traces from the injected agent; one dataset per group, personal read-only accounts, retention 30 days, until 28.02.2027; DEBUG/TRACE logs and health-check traces are dropped |
 | E10 | GitHub Actions (`.github/workflows/ci.yml`) | tests every push without secrets; on `master` pushes the images (F22) and deploys them with the group's CI ServiceAccount (F23), whose kubeconfig is a secret of the environment `cloud-lab` (only `master` can read it) |
 | P0 | energy community EG-TTM | level 0 only: P1–P3 with their stores |
 | P1 | data cache | only OctoMesh reader; holds the OctoMesh client secret |
@@ -323,8 +323,8 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T20 | F10 | I | per-meter data in the position | H | mitigate | the trader has no per-meter data (T7); the position carries only community totals |
 | T21 | F11 | T | wrong or manipulated result (amount, price) | M | mitigate (planned) | validate results against our position (allocated ≤ requested, amount = quantity × price rounded); show deviations |
 | T22 | E3 | D | platform down, `429`, market `FAILED` | M | mitigate | timeouts, no blind retries (only after 5xx with the same key), `Retry-After`, status per delivery day in the dashboard |
-| T23 | F12 / F13 | I | AIT receives more than the agreed aggregates | M | mitigate | trader sends only community totals; contract with AIT lists the fields |
-| T24 | F13 | D / T | forecast missing, late or implausible | M | mitigate | defined fallback "simulated forecast" marked as such (decision #29) or error status; plausibility limits before submitting |
+| T23 | F12 / F13 | I | AIT receives more than the agreed aggregates | M | mitigate | the forecast request v1.0 has no data fields at all (`additionalProperties: false`); AIT's history comes only through the daily-totals interface (F14, community totals only) |
+| T24 | F13 | D / T | forecast missing, late or implausible | M | mitigate | defined fallback "simulated forecast" marked as such (decision #29) or error status; plausibility limits before submitting; v1.0 gives `modelVersion`, `dataUntil` (≤ D−2), `weatherFallback` and the backtest MAE to store and show |
 | T25 | F14 | S / E | someone other than AIT calls the daily totals API, or AIT asks for another community | H | mitigate (planned, M2) | OctoMesh token with tenant and role checked; only community totals; rejected requests logged (mandatory test) |
 | T26 | DS3 / E5 | I | everyone with namespace rights can read every Secret (`x` in k9s) | M | accept / transfer | only team members get kubeconfigs (infra); one Secret per service so a pod sees only its own (built: `eg-ttm-data-cache` holds the OctoMesh secret and the callers' keys, `eg-ttm-dashboard` only its keys for data cache and trader, `eg-ttm-trader` its keys and later the trading API key); no screenshots of `:secrets`; rotate when a key leaks |
 | T27 | E5 | R | no audit log of the Kubernetes API (who changed what) | L | transfer | API server belongs to FH IT; we document deployments in Git (manifests) and commit history |
@@ -332,9 +332,10 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T29 | P1–P3 | D | a service uses too many resources (quota of the namespace) | L | mitigate | `requests`/`limits` on every pod; one replica each; quota checked in operations |
 | T30 | P3 / simulator | S / T | someone uses the simulator's dev accounts (fake keys in the repo) to place or settle positions | L | mitigate | the simulator runs only as the trader's sidecar on `127.0.0.1` (no Service, no Ingress), in kind by default and in cloud-lab only on purpose; it holds no real data and loses its state with the pod; the real trading API key is never used with it (decision #35) |
 | T30 | F20 / E8 images (`ghcr.io`) | T | tampered or unknown image deployed | M | mitigate | private packages, pull secret; CI builds and pushes only `master` commits that passed tests and smoke test, tagged with the commit hash (never `latest`) and labelled with the commit (decision #39) |
-| T31 | F21 / E9 logs (dash0) | I | secrets or personal data in logs | M | mitigate | secrets never logged (tests); logs contain IDs and totals, not per-meter values |
+| T31 | F21 / E9 logs (dash0) | I | secrets or personal data in logs, which then sit at an external provider | M | mitigate | secrets never logged (tests); logs contain IDs and totals, not per-meter values; check `kubectl logs` before a rollout (infra rule); a leaked credential is reported to the infra team and rotated |
 | T32 | E6 | D | OctoMesh Identity down: no login, no service tokens | M | accept | infra rule; cached data stays visible to logged-in sessions; documented in operations |
 | T33 | E10 / F23 | E / I | a workflow changed on a feature branch (or a malicious pull request) reads the cluster credentials and deploys or reads Secrets | H | mitigate | the kubeconfig is an **environment** secret of `cloud-lab`, readable only by `master` runs (deployment branch rule); test jobs get no secret; `GITHUB_TOKEN` read-only except `packages: write` in the publish job; the CI ServiceAccount has rights in `grp-eg-ttm` only (infra); merges to `master` via pull request |
+| T35 | E5 / E6 | E / T | our team members hold **UserManagement** in the tenant (since 11.12., for OIDC clients only) and could change users, groups, roles or the platform's clients (`octo-…`, `energy-community-app`, `eg-ttm-api`), or give a client roles it does not need | H | mitigate | course rules (page 13) in [lab-platform.md](lab-platform.md#own-oidc-client-course-page-13-11122026): only clients `eg-ttm-*`, the dashboard client gets no roles and no `octo_api`, unused clients deleted; changes in the Studio by one person and noted in the team; Identity refuses roles we don't hold (`role-not-held`) |
 | T34 | E10 | T | a compromised third-party action or base image ends up in the deployed image | M | mitigate / accept | only actions of GitHub (`actions/*`) and Microsoft (`azure/setup-kubectl`), pinned to major versions; base images from `mcr.microsoft.com`; pinning to commit SHAs is possible later |
 
 **Mandatory security test** (assignment slide 11, R-SE-1): "access to another community's data is rejected and logged" is covered by T3 (login only for our tenant), T6/T7 (internal APIs: unknown caller 401, wrong caller 403, both logged), T13 (OctoMesh tenant isolation) and T25 (AIT interface). Test protocol: automated tests per internal endpoint plus the access matrix test for M3.
@@ -368,16 +369,16 @@ The checklist from the lab is in `Infos/27112026/OWASP-SbD-Review-Checklist.xlsx
 | RR-07 | quotas, rate limits at edges | namespace quota and limits; Ingress rate limiting is the infra team's; load test target 200 calls/60 s, p95 ≤ 2 s |
 | RR-08 | caching, back-pressure | SQLite + short-term cache; at most 4 parallel OctoMesh queries |
 | AC-01 | TLS/mTLS, verified service identity | TLS outside the cluster; inside: API keys per caller (no mesh, T8) |
-| AC-02 | central IdP, short-lived tokens | OctoMesh Identity for users (OIDC, prepared) and services (`client_credentials`) |
+| AC-02 | central IdP, short-lived tokens | OctoMesh Identity for users (OIDC, prepared; our own client since 11.12.) and services (`client_credentials`) |
 | AC-03 | RBAC/ABAC, least privilege | per-endpoint caller lists on internal APIs; OctoMesh roles via the lab group only |
 | AC-04 | central authorisation at gateway | not available in the lab (no mesh); authorisation in each service, tested |
 | AC-05 | secret manager, rotation, no secrets in code/logs | Kubernetes Secrets, user-secrets locally; no secrets in code or logs (tested); rotation by hand |
 | AC-06 | regulatory controls (privacy) | 15-minute load profiles are personal data (GDPR): minimisation towards AIT/IMC, login, no per-meter export |
 | AC-07 | least privilege in CI/CD and tools | registry pull token read-only (`read:packages` only); CI/CD template (11.12.) with a ServiceAccount per group |
 | MT-01 | structured logs with correlation IDs | JSON logs on stdout, `X-Request-Id` through all internal and trading calls |
-| MT-02 | metrics, SLOs, alerts | `/metrics`, OTLP to dash0 (from 11.12.), alerts by infra (15.01.) |
+| MT-02 | metrics, SLOs, alerts | `/metrics`; dash0 (pod metrics, traces, dashboard "Gruppen-Übersicht"), alerts by infra (15.01.) |
 | MT-03 | security and negative tests from the threat model | tests for T6/T7 (401/403), secrets not logged, trade contract errors |
 | MT-04 | SbD controls verifiable in tests | caller checks, idempotency, contract validation against the OpenAPI file |
 | MT-05 | API specs and runbooks published | [data-contract.md](data-contract.md), [operations.md](operations.md), decisions log |
 | MT-06 | incident response plan | open: runbook with roles and leaked-key procedure (roadmap, infra drills 29.01.) |
-| MT-07 | audit log retention ≥ 12 months | open: dash0 retention unknown; the trader DB keeps the trade history |
+| MT-07 | audit log retention ≥ 12 months | open: dash0 keeps logs 30 days (and ends 28.02.2027), so it is no audit store; the trader DB keeps the trade history |

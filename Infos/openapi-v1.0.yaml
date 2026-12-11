@@ -1,0 +1,369 @@
+openapi: 3.1.0
+info:
+  title: AIT Prognose-Service – REST-Vertrag
+  version: 1.0.0
+  description: |
+    Gemeinsamer, verbindlicher REST-Vertrag aller drei AIT-Prognose-Services für die EG-Teams.
+    v1.0 vom 27.11.2026, eingefroren; danach nur noch additive Änderungen.
+
+    **Asynchron:** Auftrag mit `POST /v1/forecasts` anlegen, Ergebnis mit `GET /v1/forecasts/{requestId}` abholen.
+
+    **Idempotent:** Gleiche `requestId` mit gleicher Nutzlast liefert denselben Auftrag (`200`), mit anderer Nutzlast `409`.
+
+    **Zeitlogik:** Der Liefertag ist ein lokaler Tag in Europe/Vienna. Vergangene Liefertage sind erlaubt
+    (Backtest, Leaderboard, Prüfskript). Für jeden Liefertag D gilt der Erstellungszeitpunkt D−1, 12:00 Europe/Vienna:
+    nur Messwerte bis D−2 (`dataUntil ≤ deliveryDay − 2`) und nur damals bekannte Wetterdaten (Vorhersage, nicht Beobachtung).
+  contact:
+    name: Thomas Weiß
+    email: tweiss-2.lba@fh-salzburg.ac.at
+servers:
+  - url: http://localhost:8080
+    description: lokal (Devkit)
+security:
+  - bearerAuth: []
+paths:
+  /v1/forecasts:
+    post:
+      operationId: createForecast
+      summary: Prognoseauftrag für einen Liefertag anlegen
+      description: |
+        Legt einen Auftrag an oder liefert einen bestehenden mit derselben `requestId` zurück.
+        Der API-Key ist an genau eine Gemeinschaft gebunden; `communityId` muss dazu passen.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForecastRequest'
+            example:
+              requestId: 4b8e2f9a-1c3d-4e5f-8a7b-9c0d1e2f3a4b
+              communityId: eg-lehrende
+              deliveryDay: '2026-11-13'
+      responses:
+        '202':
+          description: Neuer Auftrag angenommen
+          headers:
+            Location:
+              description: URL des Auftrags
+              schema:
+                type: string
+                example: /v1/forecasts/4b8e2f9a-1c3d-4e5f-8a7b-9c0d1e2f3a4b
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForecastAccepted'
+              example:
+                requestId: 4b8e2f9a-1c3d-4e5f-8a7b-9c0d1e2f3a4b
+                status: PENDING
+                statusUrl: /v1/forecasts/4b8e2f9a-1c3d-4e5f-8a7b-9c0d1e2f3a4b
+        '200':
+          description: Auftrag mit dieser `requestId` und identischer Nutzlast existiert bereits (idempotent). Körper wie bei `GET`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Forecast'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Der API-Key gehört zu einer anderen Gemeinschaft
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://ait.fh-salzburg.ac.at/problems/foreign-community
+                title: Gemeinschaft passt nicht zum API-Key
+                status: 403
+                instance: /v1/forecasts
+        '404':
+          description: Gemeinschaft unbekannt (keine Stammdaten empfangen)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://ait.fh-salzburg.ac.at/problems/unknown-community
+                title: Gemeinschaft unbekannt
+                status: 404
+                instance: /v1/forecasts
+        '409':
+          description: Gleiche `requestId`, andere Nutzlast
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://ait.fh-salzburg.ac.at/problems/request-id-conflict
+                title: requestId bereits mit anderer Nutzlast verwendet
+                status: 409
+                instance: /v1/forecasts/4b8e2f9a-1c3d-4e5f-8a7b-9c0d1e2f3a4b
+        '422':
+          description: |
+            Liefertag nicht prognostizierbar: mehr als 1 Tag nach dem aktuellen Datum der Service-Uhr,
+            oder früher als 7 Tage nach Beginn der Historie.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://ait.fh-salzburg.ac.at/problems/delivery-day-out-of-range
+                title: Liefertag nicht prognostizierbar
+                status: 422
+                detail: Liefertag liegt mehr als einen Tag in der Zukunft.
+                instance: /v1/forecasts
+  /v1/forecasts/{requestId}:
+    get:
+      operationId: getForecast
+      summary: Status und Ergebnis eines Auftrags abholen
+      description: |
+        Ein Auftrag einer anderen Gemeinschaft liefert `404` (keine Auskunft, ob er existiert).
+        Ergebnisse sind persistent und unveränderlich.
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Auftrag gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Forecast'
+              examples:
+                pending:
+                  value:
+                    requestId: 4b8e2f9a-1c3d-4e5f-8a7b-9c0d1e2f3a4b
+                    communityId: eg-lehrende
+                    deliveryDay: '2026-11-13'
+                    status: PENDING
+                    receivedAt: '2026-11-12T11:00:01Z'
+                    completedAt: null
+                    result: null
+                    error: null
+                done:
+                  value:
+                    requestId: 4b8e2f9a-1c3d-4e5f-8a7b-9c0d1e2f3a4b
+                    communityId: eg-lehrende
+                    deliveryDay: '2026-11-13'
+                    status: DONE
+                    receivedAt: '2026-11-12T11:00:01Z'
+                    completedAt: '2026-11-12T11:00:03Z'
+                    result:
+                      consumptionKwh: 431.4
+                      productionKwh: 120.7
+                      netKwh: -318.5
+                      uncertainty:
+                        netKwhLower: -360.0
+                        netKwhUpper: -280.0
+                        level: 0.8
+                      quality:
+                        backtestMaeNetKwh: 28.4
+                        backtestDays: 56
+                      modelVersion: baseline-dow-1.0.0
+                      dataUntil: '2026-11-11'
+                      weatherSource: open-meteo
+                      weatherFallback: false
+                    error: null
+                failed:
+                  value:
+                    requestId: 0e1d2c3b-4a59-4687-9a0b-c1d2e3f4a5b6
+                    communityId: eg-lehrende
+                    deliveryDay: '2026-11-13'
+                    status: FAILED
+                    receivedAt: '2026-11-12T11:05:00Z'
+                    completedAt: '2026-11-12T11:05:01Z'
+                    result: null
+                    error:
+                      type: https://ait.fh-salzburg.ac.at/problems/insufficient-history
+                      title: Zu wenig Historie und kein Ersatzpfad verfügbar
+                      status: 422
+                      instance: /v1/forecasts/0e1d2c3b-4a59-4687-9a0b-c1d2e3f4a5b6
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Auftrag unbekannt oder gehört zu einer anderen Gemeinschaft
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://ait.fh-salzburg.ac.at/problems/forecast-not-found
+                title: Auftrag nicht gefunden
+                status: 404
+                instance: /v1/forecasts/4b8e2f9a-1c3d-4e5f-8a7b-9c0d1e2f3a4b
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Ein API-Key je EG-Team, gebunden an genau eine `communityId`. Im Cluster nur über HTTPS.
+  responses:
+    BadRequest:
+      description: Ungültiges JSON, Pflichtfeld fehlt oder Datum ungültig
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://ait.fh-salzburg.ac.at/problems/invalid-request
+            title: Ungültiger Auftrag
+            status: 400
+            detail: deliveryDay muss das Format YYYY-MM-DD haben.
+            instance: /v1/forecasts
+    Unauthorized:
+      description: Kein oder ungültiger API-Key
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://ait.fh-salzburg.ac.at/problems/unauthorized
+            title: Nicht authentifiziert
+            status: 401
+  schemas:
+    ForecastRequest:
+      type: object
+      required: [requestId, communityId, deliveryDay]
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+          format: uuid
+          description: Vom Aufrufer erzeugt, Idempotenzschlüssel
+        communityId:
+          type: string
+          minLength: 1
+          description: Muss zur Gemeinschaft des API-Keys passen
+        deliveryDay:
+          type: string
+          format: date
+          description: Liefertag D, lokaler Tag Europe/Vienna
+    ForecastAccepted:
+      type: object
+      required: [requestId, status, statusUrl]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        status:
+          const: PENDING
+        statusUrl:
+          type: string
+    Forecast:
+      type: object
+      required: [requestId, communityId, deliveryDay, status, receivedAt, completedAt, result, error]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        communityId:
+          type: string
+        deliveryDay:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [PENDING, DONE, FAILED]
+        receivedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: [string, 'null']
+          format: date-time
+        result:
+          description: gesetzt genau bei `DONE`
+          oneOf:
+            - $ref: '#/components/schemas/ForecastResult'
+            - type: 'null'
+        error:
+          description: gesetzt genau bei `FAILED`
+          oneOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: 'null'
+    ForecastResult:
+      type: object
+      required: [consumptionKwh, productionKwh, netKwh, quality, modelVersion, dataUntil, weatherSource, weatherFallback]
+      properties:
+        consumptionKwh:
+          type: number
+          description: Σ Verbrauch (1-1:1.9.0 G.01) des Liefertags
+        productionKwh:
+          type: number
+          description: Σ Erzeugung (1-1:2.9.0 G.01) des Liefertags
+        netKwh:
+          type: number
+          description: Überschuss (P.01T) − Fehlmenge (Verbrauch − G.03); > 0 Angebot, < 0 Bedarf. Nicht Erzeugung − Verbrauch.
+        uncertainty:
+          type: object
+          description: optional, Intervall für netKwh
+          required: [netKwhLower, netKwhUpper, level]
+          properties:
+            netKwhLower:
+              type: number
+            netKwhUpper:
+              type: number
+            level:
+              type: number
+              exclusiveMinimum: 0
+              exclusiveMaximum: 1
+        quality:
+          type: object
+          description: Pflicht, Backtest des verwendeten Modells für diese Gemeinschaft
+          required: [backtestMaeNetKwh, backtestDays]
+          properties:
+            backtestMaeNetKwh:
+              type: [number, 'null']
+              minimum: 0
+              description: MAE für Netto im Backtest; null genau dann, wenn backtestDays = 0
+            backtestDays:
+              type: integer
+              minimum: 0
+        modelVersion:
+          type: string
+          minLength: 1
+        dataUntil:
+          type: string
+          format: date
+          description: letzter verwendeter Messtag, ≤ deliveryDay − 2
+        weatherSource:
+          type: string
+          description: z. B. open-meteo, geosphere, fallback
+        weatherFallback:
+          type: boolean
+          description: true, wenn Ersatzwetterdaten verwendet wurden
+        intervals:
+          type: array
+          description: optional (Stretch), 15-Minuten-Slots des Liefertags
+          items:
+            type: object
+            required: [start, consumptionKwh, productionKwh, netKwh]
+            properties:
+              start:
+                type: string
+                description: ISO 8601 Europe/Vienna mit Offset
+              consumptionKwh:
+                type: number
+              productionKwh:
+                type: number
+              netKwh:
+                type: number
+    Problem:
+      type: object
+      description: Problem Details nach RFC 9457, ohne Eingabedaten und ohne Secrets
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
