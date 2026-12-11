@@ -137,6 +137,22 @@ How the fields map to the assignment (PDF slide 8, R-FC-2): consumption, product
 | How does AIT get our history and master data (`404` "no master data received")? Through our daily-totals interface (course page 09), a push from us, or something else? | open; part of WP-10 |
 | `communityId` for us: the tenant name `eg-ttm` (the contract's example uses `eg-lehrende`)? | `eg-ttm` |
 
+### Questions to agree with AIT on the daily totals (roadmap step 3)
+
+To settle before the route `/ait/v1/…` is built (decision #41: format first). The right column is our proposal; it follows the course example below and what the data cache already computes.
+
+| # | Question | Our proposal |
+|---|---|---|
+| 1 | Which registers do you need? | consumption `1-1:1.9.0 G.01`, production `1-1:2.9.0 G.01`, `G.01T`, `G.03`, `P.01T` (your `netKwh` needs `P.01T`, consumption and `G.03`); never per metering point |
+| 2 | Daily totals, a 96-slot profile, or both? | daily totals per Vienna day; the 15-minute community profile (92/96/100 slots on DST days) as a second route if your model needs it |
+| 3 | Period per request, largest range, how far back? | `from`/`to` (Vienna days, inclusive), at most 92 days per request (our `Data:MaxRangeDays`), history from the first day of our tenant's data |
+| 4 | Missing and late values: how do you want to see data quality? | per day and register the value count (`expected`/`received`), a quality level (complete, gaps, missing), and whether the day is final (after 06:00 Vienna on d+1) or may still change |
+| 5 | Error format? | `application/problem+json` like your forecast contract (`type`, `title`, `status`, `detail`, `instance`), never input data |
+| 6 | Authentication and how the secret reaches you | `Authorization: Bearer` with an OctoMesh token of our client `eg-ttm-ait` (`client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`); the client secret handed over in person in the lab, never by chat, ticket or repo (course page 13) |
+| 7 | Address | `https://eg-ttm-ait.machasing.com/ait/v1/…` (only this path is public) |
+| 8 | How often and when do you call? | so we can size the rate limit (now 5 requests/s per client IP) and know when our data must be final (your forecast for D uses data up to D−2) |
+| 9 | Versioning | path version `/ait/v1`; later changes only additive, like your contract |
+
 ### Reference: the course example "Tagessummen" (not a contract)
 
 The course repo has a starting point (`Infos/ExampleProject/beispiele/tagessummen`, Python/FastAPI) that we can mirror; fields, units, error cases and authentication still have to be agreed with AIT.
