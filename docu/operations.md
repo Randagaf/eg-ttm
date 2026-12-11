@@ -127,9 +127,9 @@ All three Deployments: image set by the overlay (`IfNotPresent`), UID 1654, read
 
 The FH cluster `cloud-lab` (rules: [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab)). Overlay `deploy/cloud-lab`: `deploy/base` (data cache, dashboard, trader) into namespace `grp-eg-ttm`, images from `ghcr.io` (private packages of a GitHub account) with the pull secret `registry-pull` (patched into every Deployment), no trading platform and no simulator (the trader runs but plans nothing until an IMC host and key exist; [Trader in Kubernetes](#trader-in-kubernetes)), **no Ingress** (the dashboard has no active login yet, so it is reached with `kubectl port-forward` only; AAA rule, [decisions.md](decisions.md) #26). Done by a team member with their own kubeconfig; nothing here needs or stores a secret in the repo.
 
-You need: the personal kubeconfig from the infra team saved as `~/.kube/cloud-lab` (never commit or share it), FH VPN or eduroam, Docker, and a **GitHub account**. The code stays on the FH GitLab, which has no container registry; **no GitHub repository is needed**: the images are stored as private packages of a GitHub account, `ghcr.io/<github-user>/eg-ttm-*`.
+Every new `master` is deployed automatically by CI ([Continuous deployment to cloud-lab](#continuous-deployment-to-cloud-lab)); the steps below are the one-time setup (steps 2 and 3) and the manual way when CI cannot reach the cluster. You need: the personal kubeconfig from the infra team saved as `~/.kube/cloud-lab` (never commit or share it), FH VPN or eduroam, and for step 1 Docker and a **GitHub account**. The images are private packages on `ghcr.io/randagaf/eg-ttm-*`, pushed by CI.
 
-**1 Images to ghcr.io** (GitHub's container registry, until the infra CI/CD template, [decisions.md](decisions.md) #37). Create a personal access token **(classic)** on GitHub (**Settings → Developer settings → Personal access tokens → Tokens (classic)**) with only the scope `write:packages` (GitHub adds `read:packages`) and a short expiry date; fine-grained tokens do not work for `ghcr.io`. `docker login` asks for the password: paste the token there (it is not shown).
+**1 Images to ghcr.io** (only without CI: CI pushes every `master` commit, [decisions.md](decisions.md) #39; this is the manual way of #37). Create a personal access token **(classic)** on GitHub (**Settings → Developer settings → Personal access tokens → Tokens (classic)**) with only the scope `write:packages` (GitHub adds `read:packages`) and a short expiry date; fine-grained tokens do not work for `ghcr.io`. `docker login` asks for the password: paste the token there (it is not shown).
 
 ```
 # PowerShell
@@ -219,7 +219,7 @@ kubectl -n grp-eg-ttm port-forward svc/eg-ttm-dashboard 8080:80     # http://loc
 | + simulator sidecar (optional) | +50m / +250m | +128 / +256 MiB | — | — |
 | **total with simulator** | 350m / 1.75 | 896 MiB / 1.75 GiB | 3 GiB | 3 |
 
-**Update:** push new tags, change `newTag`, `kubectl apply -k deploy/cloud-lab` (strategy `Recreate`: short downtime). **Remove:** `kubectl delete -k deploy/cloud-lab` (also deletes the PVCs: the cache fills again from OctoMesh, but the **trader's history is lost**). The Secrets stay until deleted by hand.
+**Update:** done by CI on every push to `master`. By hand: push new tags, change `newTag`, `kubectl apply -k deploy/cloud-lab` (strategy `Recreate`: short downtime). **Remove:** `kubectl delete -k deploy/cloud-lab` (also deletes the PVCs: the cache fills again from OctoMesh, but the **trader's history is lost**). The Secrets stay until deleted by hand.
 
 | Symptom | Cause / fix |
 |---|---|
@@ -232,6 +232,47 @@ kubectl -n grp-eg-ttm port-forward svc/eg-ttm-dashboard 8080:80     # http://loc
 | dashboard says "The data cache refused the request" | the Secrets hold different keys: create all three again in one go (step 3) and restart the Deployments |
 | dashboard `CrashLoopBackOff` after the update to three services | `eg-ttm-dashboard` lacks `TraderApi__ApiKey` (the ConfigMap now sets `TraderApi__BaseUrl`): step 3 |
 | PVC `Pending` | `local-path` binds when the pod is scheduled (`WaitForFirstConsumer`); check the pod's events |
+
+## Continuous deployment to cloud-lab
+
+Every push to `master` on GitHub (`github.com/Randagaf/eg-ttm`) is deployed by the workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), after the tests and the container smoke test passed ([testing.md](testing.md#continuous-integration)):
+
+1. **Publish images:** builds data cache, dashboard and trader and pushes them as `ghcr.io/randagaf/eg-ttm-<service>:<short sha>` with the workflow's own `GITHUB_TOKEN` (no personal token). The packages are private and linked to the repository.
+2. **Deploy to cloud-lab** (GitHub environment `cloud-lab`): renders `deploy/cloud-lab` with this commit's tag, `kubectl apply`, waits up to 5 minutes per Deployment for `rollout status`, and on failure prints the pods and the last events. The job summary shows the deployed tag.
+
+Runs on `master` queue instead of cancelling each other, so a deploy is never cut off; only the newest waiting run is kept. **Redeploy** the current `master` (e.g. after the setup below): **Actions → CI → Run workflow** on `master`. CI applies the manifests only: the four Secrets (step 3 below) stay hand-made and are never touched by the workflow.
+
+**One-time setup** (by a repository admin):
+
+1. **Environment:** GitHub → repository **Settings → Environments → New environment** `cloud-lab`; under **Deployment branches and tags** choose **Selected branches and tags** and add `master`. Then only `master` runs can read its secret; a workflow changed on a feature branch cannot.
+2. **Cluster access:** the infra team's CI/CD template gives us a **ServiceAccount per group** with rights in `grp-eg-ttm` only; its token goes into GitHub as a secret (service catalogue). Store it as the environment secret **`CLOUD_LAB_KUBECONFIG`**: a complete kubeconfig for that ServiceAccount (server, CA, token, namespace `grp-eg-ttm`). If the infra team hands out only a token, build the kubeconfig in a temporary file and delete it afterwards. The server and the CA come from your personal kubeconfig. Don't use your personal kubeconfig itself: no shared accounts (AAA rule), and it expires after 180 days.
+
+   ```
+   # Git Bash; SERVER and CA_FILE from your personal kubeconfig, TOKEN from the infra team
+   export KUBECONFIG=$(mktemp)
+   kubectl config set-cluster cloud-lab --server="$SERVER" --certificate-authority="$CA_FILE" --embed-certs=true
+   read -rs -p "ServiceAccount token: " TOKEN && kubectl config set-credentials eg-ttm-ci --token="$TOKEN"
+   kubectl config set-context ci --cluster=cloud-lab --user=eg-ttm-ci --namespace=grp-eg-ttm
+   kubectl config use-context ci
+   kubectl auth can-i create deployments    # yes
+   # copy the file's content into the secret (Settings → Environments → cloud-lab → Add environment secret)
+   rm "$KUBECONFIG"; unset KUBECONFIG TOKEN
+   ```
+
+3. **Pull secret:** the Secret `registry-pull` in `grp-eg-ttm` must be able to read `ghcr.io/randagaf/eg-ttm-*` (a classic token with only `read:packages` from the account `Randagaf` or from a person it gave `Read` access to the packages). Create it as in step 3 of [Deploy to cloud-lab](#deploy-to-cloud-lab) with `--docker-username=randagaf`.
+4. **Package visibility:** after the first run, check under github.com/Randagaf → **Packages** that the three `eg-ttm-*` packages are **private**.
+
+Without the secret `CLOUD_LAB_KUBECONFIG` the deploy job ends green with the warning **Deploy skipped**: the images are pushed, nothing is deployed. A manual deploy then uses the printed tag (step 4 of [Deploy to cloud-lab](#deploy-to-cloud-lab)).
+
+| Symptom in the deploy job | Cause / fix |
+|---|---|
+| warning "Deploy skipped" | `CLOUD_LAB_KUBECONFIG` not set in environment `cloud-lab` (setup step 2) |
+| `Unable to connect to the server` / `i/o timeout` | the cluster API is reachable only from the FH network (VPN/eduroam), not from GitHub's runners. Ask the infra team how the template reaches the API; otherwise run a [self-hosted runner](https://docs.github.com/en/actions/hosting-your-own-runners) inside the FH network and set the repository variable `CLOUD_LAB_RUNNER` to its label (the deploy job then runs there; it needs `bash` and internet access to GitHub) |
+| `forbidden` | the ServiceAccount lacks a right in `grp-eg-ttm` (it needs to apply ConfigMaps, PVCs, Services and Deployments and read Deployments, ReplicaSets, pods and events): infra team |
+| `deploy/cloud-lab does not use ghcr.io/…` | `newName` in `deploy/cloud-lab/kustomization.yaml` does not match the registry CI pushes to (the repository owner in lower case) |
+| `rollout status` times out, pods in `ImagePullBackOff` | `registry-pull` cannot read the `randagaf` packages (setup step 3) |
+| `rollout status` times out, `CreateContainerConfigError` / `CrashLoopBackOff` | a hand-made Secret is missing or incomplete: troubleshooting table of [Deploy to cloud-lab](#deploy-to-cloud-lab) |
+| `denied` on `docker push` in "Publish images" | a package with that name already exists and is not linked to the repository: on the package, **Package settings → Manage Actions access**, add `eg-ttm` with role `Write` |
 
 ## Switch on the login
 

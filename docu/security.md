@@ -131,6 +131,7 @@ flowchart LR
     subgraph TB5["TB5 Other organisations"]
         E8["E8 Image registry<br/>ghcr.io (private)"]
         E9["E9 Observability<br/>dash0"]
+        E10["E10 CI/CD<br/>GitHub Actions"]
     end
 
     E5 -->|"F17 kubectl / k9s<br/>(personal kubeconfig)"| E7
@@ -140,6 +141,8 @@ flowchart LR
     DS3 -->|"F16"| P2
     DS3 -->|"F16"| P3
     E8 -->|"F20 images (pull secret)"| TB4
+    E10 -->|"F22 push images<br/>(GITHUB_TOKEN, master only)"| E8
+    E10 -->|"F23 kubectl apply<br/>(CI ServiceAccount, master only)"| E7
     TB4 -.->|"F21 logs, metrics<br/>(OTLP, planned 11.12.)"| E9
     OTHER -.->|"F18 unwanted: direct calls<br/>to our Services"| P1
     OTHER -.->|"F18"| P2
@@ -281,6 +284,7 @@ flowchart LR
 | E7 | Kubernetes API server | run by FH IT; checks kubeconfigs, tunnels port-forward |
 | E8 | image registry `ghcr.io` | private packages; read-only token (`read:packages`) as pull secret |
 | E9 | dash0 | logs and metrics from 11.12. (infra) |
+| E10 | GitHub Actions (`.github/workflows/ci.yml`) | tests every push without secrets; on `master` pushes the images (F22) and deploys them with the group's CI ServiceAccount (F23), whose kubeconfig is a secret of the environment `cloud-lab` (only `master` can read it) |
 | P0 | energy community EG-TTM | level 0 only: P1–P3 with their stores |
 | P1 | data cache | only OctoMesh reader; holds the OctoMesh client secret |
 | P2 | dashboard | the only service with users; holds the OIDC client secret |
@@ -327,9 +331,11 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T28 | P1–P3 | E | container breakout / privilege escalation | M | mitigate | non-root UID, read-only root filesystem, no capabilities, `allowPrivilegeEscalation: false`, seccomp `RuntimeDefault`, no service account token |
 | T29 | P1–P3 | D | a service uses too many resources (quota of the namespace) | L | mitigate | `requests`/`limits` on every pod; one replica each; quota checked in operations |
 | T30 | P3 / simulator | S / T | someone uses the simulator's dev accounts (fake keys in the repo) to place or settle positions | L | mitigate | the simulator runs only as the trader's sidecar on `127.0.0.1` (no Service, no Ingress), in kind by default and in cloud-lab only on purpose; it holds no real data and loses its state with the pod; the real trading API key is never used with it (decision #35) |
-| T30 | F20 / E8 images (`ghcr.io`) | T | tampered or unknown image deployed | M | mitigate | private packages, pull secret; images built from tagged commits; later CI/CD template (11.12.) |
+| T30 | F20 / E8 images (`ghcr.io`) | T | tampered or unknown image deployed | M | mitigate | private packages, pull secret; CI builds and pushes only `master` commits that passed tests and smoke test, tagged with the commit hash (never `latest`) and labelled with the commit (decision #39) |
 | T31 | F21 / E9 logs (dash0) | I | secrets or personal data in logs | M | mitigate | secrets never logged (tests); logs contain IDs and totals, not per-meter values |
 | T32 | E6 | D | OctoMesh Identity down: no login, no service tokens | M | accept | infra rule; cached data stays visible to logged-in sessions; documented in operations |
+| T33 | E10 / F23 | E / I | a workflow changed on a feature branch (or a malicious pull request) reads the cluster credentials and deploys or reads Secrets | H | mitigate | the kubeconfig is an **environment** secret of `cloud-lab`, readable only by `master` runs (deployment branch rule); test jobs get no secret; `GITHUB_TOKEN` read-only except `packages: write` in the publish job; the CI ServiceAccount has rights in `grp-eg-ttm` only (infra); merges to `master` via pull request |
+| T34 | E10 | T | a compromised third-party action or base image ends up in the deployed image | M | mitigate / accept | only actions of GitHub (`actions/*`) and Microsoft (`azure/setup-kubectl`), pinned to major versions; base images from `mcr.microsoft.com`; pinning to commit SHAs is possible later |
 
 **Mandatory security test** (assignment slide 11, R-SE-1): "access to another community's data is rejected and logged" is covered by T3 (login only for our tenant), T6/T7 (internal APIs: unknown caller 401, wrong caller 403, both logged), T13 (OctoMesh tenant isolation) and T25 (AIT interface). Test protocol: automated tests per internal endpoint plus the access matrix test for M3.
 

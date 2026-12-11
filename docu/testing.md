@@ -46,6 +46,17 @@ dotnet test --project tests/EgDashboard.IntegrationTests --filter-trait "Categor
 - **Browser tests** start the dashboard on Kestrel (its data cache in memory against the fake OctoMesh) and click through it in headless Edge: date presets, previous day, type filter, chart tooltip. They are the only tests that need a working interactive Blazor connection.
 - **Container smoke test** builds the data cache, dashboard, trader and simulator images, runs them on their own Docker network (dummy secret and keys, unreachable OctoMesh; the simulator in the trader's network namespace, like the sidecar) and checks: non-root user, read-only root filesystem, `/healthz` and `/readyz` of dashboard and trader, the status page shows the data cache's settings, calendar and cache file `/data/eg-ttm-data-cache.db` (dashboard → data cache API and keys), one trader run reaches the simulator (market) and the data cache (defined outcome `FORECAST_UNAVAILABLE` "No actuals …" without OctoMesh), the dashboard's trading page shows it, every script/stylesheet of the page loads (incl. `blazor.web.js`), JSON-only logs on stdout of all four, nothing on stderr, no secret or key in the logs, the start-up configuration lines.
 
+## Continuous integration
+
+GitHub Actions, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), runs on **every push to every branch** of `github.com/Randagaf/eg-ttm` (and by hand under **Actions → CI → Run workflow**). Two jobs run in parallel on `ubuntu-latest`:
+
+| Job | What | Needs |
+|---|---|---|
+| Build and test | `dotnet restore`, `dotnet build -c Release` (warnings are errors), `dotnet test -c Release`; the SDK comes from `global.json` | nothing: Live and E2E tests stay skipped (no `EG_LIVE_TESTS`/`EG_E2E_TESTS`) |
+| Container smoke test | `scripts/container-smoke-test.sh` with the tag `ci-<short sha>` | Docker of the runner; dummy keys only |
+
+Neither job uses a secret. A newer push to the same branch cancels the older run. The tests run on Linux in CI and mostly on Windows locally: path separators, case-sensitive file names and time zone IDs (`Europe/Vienna` works on both) are the usual differences. On `master` the same workflow then publishes the images and deploys them ([operations.md](operations.md#continuous-deployment-to-cloud-lab)).
+
 ## Test doubles
 
 | Double | Where | Stands in for |

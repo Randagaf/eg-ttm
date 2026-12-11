@@ -36,6 +36,7 @@ Status: **next** (until the lab of ~04.12.), **planned**, **blocked** (dependenc
 | WP-14 | M3: access matrix test (a foreign token is rejected) | R-SE-1 | WP-06, WP-10 | test protocol for every interface | planned | |
 | WP-31 | Consistency check of the D+1 allocation per day: Σ `G.03` = Σ (`G.01T` − `P.01T`) (tolerance for rounding down to 0.001 kWh per quarter hour and anchor), shown on `/quality` with day, register and anchor, plus a text to report it to the course staff | R-RD-8 | — | Core tests with consistent, inconsistent and rounded data; page test | done | |
 | WP-15 | Rerun the live tests after the platform upgrade (~11.12.) | — | upgrade window | `EG_LIVE_TESTS=1` green | planned | |
+| WP-32 | CI/CD on GitHub Actions: tests and smoke test on every push, images to `ghcr.io` and deploy to cloud-lab on every `master` | R-TE-7, R-IN-12 | CI ServiceAccount kubeconfig from the infra team (secret `CLOUD_LAB_KUBECONFIG`), cluster API reachable from the runner | push to `master` → three pods with the new tag Ready in `grp-eg-ttm` ([operations.md](operations.md#continuous-deployment-to-cloud-lab)) | CI done (11.12.); deploy blocked (ServiceAccount) | |
 
 ### Until M4 (~22.01.)
 
@@ -67,6 +68,7 @@ Status: **next** (until the lab of ~04.12.), **planned**, **blocked** (dependenc
 | What | From | Needed for | Asked |
 |---|---|---|---|
 | personal kubeconfig, namespace name confirmed | infra team | WP-01 | |
+| CI ServiceAccount for `grp-eg-ttm` (kubeconfig or token) and how GitHub runners reach the cluster API | infra team | WP-32 | |
 | OIDC client for the dashboard (code flow + PKCE, redirect URIs in operations.md) | infra team | WP-18 | |
 | per-service OctoMesh clients | infra team / course staff | WP-19 | |
 | forecast API contract and test access | AIT | WP-10, WP-13 | |

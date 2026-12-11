@@ -1,0 +1,163 @@
+# CI/CD of eg-ttm (docu/testing.md#continuous-integration, docu/operations.md#continuous-deployment-to-cloud-lab).
+# Every push to any branch: build + all tests (the opt-in Live/E2E tests stay skipped) and the
+# container smoke test of all four images. No secret is needed for any of it.
+# Every push to master, once both are green: push the three service images to ghcr.io and deploy
+# them to cloud-lab with the ServiceAccount kubeconfig of the GitHub environment "cloud-lab".
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to the same branch cancels the older run; on master runs queue instead, so a
+  # deploy is never cut off halfway (only the newest waiting run is kept).
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # No submodules: Infos/ExampleProject is course material the build does not need.
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test --no-build -c Release
+
+  smoke:
+    name: Container smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/container-smoke-test.sh "ci-${GITHUB_SHA::7}"
+
+  publish:
+    name: Publish images
+    # Pushes to master, and "Run workflow" on master (a redeploy).
+    if: github.ref == 'refs/heads/master'
+    needs: [test, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      registry: ${{ steps.meta.outputs.registry }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: meta
+        # Image names must be lower case; the tag is the short commit hash, never "latest".
+        run: |
+          echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push data cache, dashboard and trader
+        env:
+          REGISTRY: ${{ steps.meta.outputs.registry }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        # The simulator is not pushed: cloud-lab does not use it (deploy/cloud-lab).
+        run: |
+          for service in data-cache:src/EgTtm.DataCache dashboard:src/EgDashboard.Web trader:src/EgTtm.Trader; do
+            image="$REGISTRY/eg-ttm-${service%%:*}:$TAG"
+            docker build -f "${service#*:}/Dockerfile" -t "$image" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+            docker push "$image"
+            echo "- \`$image\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - if: always()
+        run: docker logout ghcr.io
+
+  deploy:
+    name: Deploy to cloud-lab
+    needs: publish
+    # A self-hosted runner inside the FH network, if the cluster API is not reachable from GitHub:
+    # set the repository variable CLOUD_LAB_RUNNER to its label.
+    runs-on: ${{ vars.CLOUD_LAB_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    # Holds the secret CLOUD_LAB_KUBECONFIG; restrict its deployment branches to master.
+    environment: cloud-lab
+    concurrency:
+      group: deploy-cloud-lab
+      cancel-in-progress: false
+    env:
+      NAMESPACE: grp-eg-ttm
+      REGISTRY: ${{ needs.publish.outputs.registry }}
+      TAG: ${{ needs.publish.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Cluster access
+        id: access
+        env:
+          CLOUD_LAB_KUBECONFIG: ${{ secrets.CLOUD_LAB_KUBECONFIG }}
+        run: |
+          if [ -z "$CLOUD_LAB_KUBECONFIG" ]; then
+            echo "::warning title=Deploy skipped::The secret CLOUD_LAB_KUBECONFIG of environment cloud-lab is not set. The images $REGISTRY/eg-ttm-*:$TAG are pushed, nothing is deployed (docu/operations.md#continuous-deployment-to-cloud-lab)."
+            echo "Deploy skipped: no \`CLOUD_LAB_KUBECONFIG\` in environment \`cloud-lab\`." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$CLOUD_LAB_KUBECONFIG" > "$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - if: steps.access.outputs.ready == 'true'
+        uses: azure/setup-kubectl@v4
+      - name: Render manifests with this commit's images
+        if: steps.access.outputs.ready == 'true'
+        # An overlay on top of deploy/cloud-lab that only swaps the tag; it exists on the runner only.
+        run: |
+          mkdir -p deploy/.ci
+          {
+            echo "apiVersion: kustomize.config.k8s.io/v1beta1"
+            echo "kind: Kustomization"
+            echo "resources: [../cloud-lab]"
+            echo "images:"
+            for service in data-cache dashboard trader; do
+              echo "  - name: $REGISTRY/eg-ttm-$service"
+              echo "    newTag: \"$TAG\""
+            done
+          } > deploy/.ci/kustomization.yaml
+          kubectl kustomize deploy/.ci > "$RUNNER_TEMP/cloud-lab.yaml"
+          # deploy/cloud-lab must name the same registry, or the tag swap above silently does nothing.
+          for service in data-cache dashboard trader; do
+            grep -q "image: $REGISTRY/eg-ttm-$service:$TAG\$" "$RUNNER_TEMP/cloud-lab.yaml" \
+              || { echo "::error::deploy/cloud-lab does not use $REGISTRY/eg-ttm-$service"; exit 1; }
+          done
+      - name: Apply
+        if: steps.access.outputs.ready == 'true'
+        run: kubectl apply -f "$RUNNER_TEMP/cloud-lab.yaml"
+      - name: Wait for the rollout
+        if: steps.access.outputs.ready == 'true'
+        run: |
+          for deployment in eg-ttm-data-cache eg-ttm-dashboard eg-ttm-trader; do
+            kubectl -n "$NAMESPACE" rollout status "deploy/$deployment" --timeout=5m
+          done
+          echo "Deployed \`$TAG\` to \`$NAMESPACE\`." >> "$GITHUB_STEP_SUMMARY"
+      - name: Show pods and events
+        if: failure() && steps.access.outputs.ready == 'true'
+        run: |
+          kubectl -n "$NAMESPACE" get pods -o wide || true
+          kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp | tail -30 || true
+      - name: Remove the kubeconfig
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kubeconfig" "$RUNNER_TEMP/cloud-lab.yaml"

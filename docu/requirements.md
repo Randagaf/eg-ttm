@@ -108,7 +108,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | R-TE-4 | Health and readiness endpoints | PDF 12 | done | `/healthz`, `/readyz` in every service (shared `EgTtm.Hosting`; `OperationsEndpointTests`, `DashboardStartupTests`) |
 | R-TE-5 | Structured logs and metrics | PDF 12 | done | JSON on stdout, `/metrics`, OTLP (`StdoutLoggingProcessTests`, `OperationsEndpointTests`) |
 | R-TE-6 | Configurable external endpoints | PDF 12 | done | `OctoMesh:*`, `TradingPlatform:*`, `DataCache:BaseUrl`, `TraderApi:BaseUrl` ([operations.md](operations.md#configuration)) |
-| R-TE-7 | Automated tests | PDF 12 | done | [testing.md](testing.md) |
+| R-TE-7 | Automated tests | PDF 12 | done | [testing.md](testing.md); run by GitHub Actions on every push (`.github/workflows/ci.yml`, [testing.md](testing.md#continuous-integration)) |
 | R-TE-8 | Architecture and operations documentation, data model and example data | PDF 15 | partial | [architecture.md](architecture.md), [operations.md](operations.md); data model doc and example data partial |
 
 ## 8. Lab platform and infra rules
@@ -126,6 +126,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | R-IN-9 | Observability via dash0 (OTLP), token only as a Secret | INF | partial | OTLP switch exists; dash0 dataset from 11.12. |
 | R-IN-10 | Load test: 200 calls in 60 s, p95 ≤ 2 s | INF (15.01.) | open | roadmap |
 | R-IN-11 | Values for a day are accepted until D+1 06:00 Vienna (`DAY_FROZEN`) | C08; lab-platform | done (read side) | `CommunityCalendar` frozen rule; adapter writes in lab 4b |
+| R-IN-12 | CI/CD via the infra template: GitHub Actions, images on `ghcr.io`, deploy into our namespace with one ServiceAccount per group, its token as a secret in GitHub | INF (11.12.) | partial | `.github/workflows/ci.yml`: tests on every push, images to `ghcr.io/randagaf` and deploy of every `master` (decision #39); deploy skipped until the ServiceAccount kubeconfig is stored in environment `cloud-lab` ([operations.md](operations.md#continuous-deployment-to-cloud-lab)) |
 
 ## 9. Mandatory test scenarios (PDF slide 13)
 

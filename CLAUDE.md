@@ -35,7 +35,8 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `tests/EgDashboard.IntegrationTests/` | Data cache (`DataCacheFactory`) and dashboard (`DashboardFactory`, talks to an in-memory data cache) via `WebApplicationFactory` against `FakeOctoMesh` (WireMock.Net); process tests of the built data cache; opt-in `Live/` and `E2E/` (Playwright + Edge) tests |
 | `src/EgTtm.DataCache/Dockerfile`, `src/EgDashboard.Web/Dockerfile`, `src/EgTtm.Trader/Dockerfile`, `tools/TradingPlatformSimulator/Dockerfile` | Container images of the three services and the simulator (build context = repo root) |
 | `.dockerignore` | Keeps `Infos/` (credential files), tests, docs and caches out of the image build |
-| `deploy/` | Kubernetes manifests (kustomize): `base/` (per service `data-cache-*`, `dashboard-*`, `trader-*`: ConfigMap, PVC, Deployment, Service), component `components/trading-simulator` (simulator as the trader's sidecar on `127.0.0.1`), overlays `kind/` (local cluster config, namespace with lab quota, local images, simulator component) and `cloud-lab/` (FH cluster, images from `ghcr.io`, pull secret; optional component `cloud-lab/login` = OIDC login + Ingress, off until an OIDC client exists); no Secret in Git |
+| `deploy/` | Kubernetes manifests (kustomize): `base/` (per service `data-cache-*`, `dashboard-*`, `trader-*`: ConfigMap, PVC, Deployment, Service), component `components/trading-simulator` (simulator as the trader's sidecar on `127.0.0.1`), overlays `kind/` (local cluster config, namespace with lab quota, local images, simulator component) and `cloud-lab/` (FH cluster, images from `ghcr.io/randagaf` pushed by CI, which also sets the tag on deploy; pull secret; optional component `cloud-lab/login` = OIDC login + Ingress, off until an OIDC client exists); no Secret in Git |
+| `.github/workflows/ci.yml` | GitHub Actions: build, `dotnet test` and the container smoke test on every push; on `master` also push the images to `ghcr.io/randagaf` and deploy to cloud-lab (environment `cloud-lab`, secret `CLOUD_LAB_KUBECONFIG`; `docu/operations.md#continuous-deployment-to-cloud-lab`) |
 | `scripts/container-smoke-test.sh` | Builds all four images and checks them together (non-root, read-only, health, dashboard → data cache and trader, trader → data cache and simulator, JSON logs, no secret) |
 | `.gitattributes` | `*.sh` keep LF line endings |
 | `docu/` | Project documentation, see Documentation |
@@ -72,7 +73,7 @@ Blazor/UI pitfalls: inside Razor code blocks `<text>` is a Razor keyword, so wra
 
 Docker pitfall: don't `dotnet publish --no-restore` after a restore that only saw the `.csproj` files. The SDK adds `Microsoft.AspNetCore.App.Internal.Assets` (which carries `blazor.web.js`) only when it sees `.razor` files; without it the published page renders but is not interactive. bUnit and HTTP tests don't notice this; the smoke test's asset check and the E2E browser tests do.
 
-Package pitfalls on .NET 11: use `Microsoft.*` packages in version 11.x, and don't reference packages the SDK already provides (`NU1510` fails the build because warnings are errors). `dotnet sln add` also adds referenced projects since SDK 10: use `--include-references false` when they are already in the solution.
+Package pitfalls on .NET 11: use `Microsoft.*` packages in version 11.x, and don't reference packages the SDK already provides (`NU1510` fails the build because warnings are errors). `dotnet sln add` also adds referenced projects since SDK 10: use `--include-references false` when they are already in the solution. NuGet audit warnings (`NU1901`–`NU1904`) are errors too, and a cached local restore skips the audit: check with `dotnet restore --force` (CI always restores fresh); fix a vulnerable transitive package with a `PackageVersion` under "Security pins" in `Directory.Packages.props` (transitive pinning is on).
 
 When projects are added or removed, update the table above in the same change.
 
@@ -81,7 +82,7 @@ The shared Rider config under `.idea/.idea.EG-TTM/.idea/` is committed on purpos
 ## Git workflow
 
 - **Every change goes on a feature branch** (`feature/<topic>`), never directly on `master`, and is committed **step by step**: one commit per logical step, each building and passing `dotnet test`, with the matching docs in the same commit.
-- Merge into `master` via a merge request on `its-git.fh-salzburg.ac.at`. Push and open merge requests only when asked.
+- Merge into `master` via a pull request on GitHub (`github.com/Randagaf/eg-ttm`, remote `hub`; the FH GitLab remote `origin` is the old home). CI runs on every push, and every new `master` is deployed to cloud-lab (`.github/workflows/ci.yml`). Push and open pull requests only when asked.
 - Stage files by path; don't commit stray files in the repo root (downloaded tools, crash dumps) or changes inside the `Infos/ExampleProject` submodule.
 
 ## Documentation
