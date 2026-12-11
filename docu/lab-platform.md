@@ -109,7 +109,7 @@ Service-to-service calls without a person keep using `eg-ttm-api` (`client_crede
 | ~04.12. | Lab 4b: own meters via the adapter (e.g. a battery as two meters) | adapter routes in data-contract.md § 3 |
 | ~11.12. | M3: billing on real data, position from the AIT forecast to a test market, access matrix test. Lab date; platform upgrade window, then freeze | |
 | **11.12.** | groups get **UserManagement** in their tenant and create their own OIDC clients (course page 13) | unblocks the dashboard login (roadmap WP-18) |
-| 15.01. | lab date (infra: NetworkPolicies, IMC platform infrastructure, load test) | |
+| **15.01.** | lab date (infra: NetworkPolicies, IMC platform infrastructure, load test) | **deadline for our tasks of 11.12.** (below): AIT integration, market connection, SbD planning and measures, STRIDE per module, ASVS Level 1 check plan |
 | ~22.01. | M4: market runs, trades in member billing, nine test scenarios, restore/failure proof | |
 | ~29.01. | M5: end-to-end demo, final presentation; submission of the teams | |
 
@@ -121,6 +121,19 @@ From the team's notes (`Infos/27112026/`):
 2. Security: a **threat model with STRIDE** (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege) on the **data flow diagram**: rate the impact of each threat and decide whether we handle it, accept it or something else. Additionally asked for: the finished application design, and the DFD including the threat model of our own community. Done: [security.md](security.md) (DFD, STRIDE table) and [architecture.md](architecture.md#target-design-three-services) (application design).
 3. Trading platform connection: simulate the data exchange locally against the interface (`Infos/HandelsplatformAPI.yaml`).
 4. Preliminary planning of the next steps: [roadmap.md](roadmap.md).
+
+### Tasks until 15.01.2027 (received 11.12.2026)
+
+To be prepared by the lab of 15.01.2027, with where we stand and the work packages in [roadmap.md](roadmap.md#until-15012027-tasks-of-1112):
+
+| # | Task | Where we stand / work packages |
+|---|---|---|
+| 1 | Integration of the predictions (AIT) service | contract v1.0 documented ([data-contract.md § 2](data-contract.md#forecast-api-v10-eg--ait)); AIT client WP-33, daily totals for AIT WP-10; host and API key from AIT still missing |
+| 2 | Finalise the market connection (IMC) | client and simulator for draft 0.3.1 done (WP-04, WP-07); open: contract v1.0 and example data (WP-27), host, API key and test market (WP-13); the infra team prepares the IMC platforms' namespaces by 15.01. |
+| 3 | Finalise the Secure-by-Design (SbD) project planning | WP-34 |
+| 4 | Integrate the SbD measures | WP-35 (the measures from WP-34) |
+| 5 | Threat model incl. a STRIDE overview of the modules and the derived measures | STRIDE table T1–T35 per element and flow and DFD per service exist ([security.md](security.md#threat-model-stride)); overview per module and the list of measures: WP-36 |
+| 6 | Completed planning of the ASVS Level 1 checks | WP-37 |
 
 ## Reference tenants
 

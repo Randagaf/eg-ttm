@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. Target design (02.12.2026): **three services** (data cache, trader, dashboard; `docu/architecture.md`), built step by step along `docu/roadmap.md`. All three are built and deploy together (kind rehearsed; cloud-lab without Ingress, `kubectl port-forward`); no real trading platform yet: in kind the trader trades with the simulator as a sidecar, in cloud-lab it plans nothing until an IMC host exists; the OIDC login is built but off until we create our own OIDC client in the Studio (allowed since 11.12., course page 13). M1 role concept and the M2 AIT daily-totals interface are still open; next milestone M3 (~11.12.).
+The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rider**. Target design (02.12.2026): **three services** (data cache, trader, dashboard; `docu/architecture.md`), built step by step along `docu/roadmap.md`. All three are built and deploy together (kind rehearsed; cloud-lab without Ingress, `kubectl port-forward`); no real trading platform yet: in kind the trader trades with the simulator as a sidecar, in cloud-lab it plans nothing until an IMC host exists; the OIDC login is built but off until we create our own OIDC client in the Studio (allowed since 11.12., course page 13). M1 role concept and the M2 AIT daily-totals interface are still open; next deadline **15.01.2027**: AIT integration, market connection, SbD planning and measures, STRIDE per module, ASVS Level 1 check plan (`docu/lab-platform.md`, work packages WP-33 to WP-37 in `docu/roadmap.md`).
 
 | Path | What it is |
 |---|---|

@@ -12,6 +12,7 @@ Sources:
 | AIT | forecast contract `Infos/openapi-v1.0.yaml`, OpenAPI 3.1, version **1.0.0** (27.11.2026, frozen) |
 | INF | infra onboarding and service catalogue (26.11.2026), summarised in [lab-platform.md](lab-platform.md) |
 | C13 | course repo `docs/13-eigener-oidc-client.md` (11.12.2026, also `Infos/13-eigener-oidc-client.pdf`) and the matching change of `docs/02-zugang.md` |
+| T15 | tasks due 15.01.2027, received 11.12.2026 (numbered 1–6 in [lab-platform.md](lab-platform.md#tasks-until-15012027-received-11122026)) |
 | LAB | tasks from the lab of 27.11.2026 ([lab-platform.md](lab-platform.md#tasks-from-the-lab-of-27112026-until-the-next-lab)) |
 
 ## 1. Scope and system boundary
@@ -54,7 +55,7 @@ Sources:
 | R-PO-3 | At most one position per EG and delivery day | PDF 6; API "Allgemeine Konventionen" | done | one state per delivery day in the trader store; repeated runs send nothing new; `POSITION_ALREADY_EXISTS` → adopt the existing position (`Forecast_surplus_reports_exactly_one_offer`) |
 | R-PO-4 | Before market close: change or cancel as the contract allows; after close the trade is immutable | PDF 7, 13 | done | before `closesAt`: `PUT` (quantity), cancel + new (type change), cancel (now 0); afterwards nothing is sent, the note goes into the history (`Correction_before_close…`, `Correction_after_close…`) |
 | R-PO-5 | Corrected actuals update history and deviation analysis, never a closed trade | PDF 7, 13; C08 M4 | open | deviation position vs. actuals (M4) |
-| R-PO-6 | Daily position from the AIT forecast to the trading platform (test market) | C08 M3 | open | M3, see [roadmap.md](roadmap.md) |
+| R-PO-6 | Daily position from the AIT forecast to the trading platform (test market) | C08 M3; T15 (1, 2) | open | M3, see [roadmap.md](roadmap.md) |
 
 ## 4. Trading platform (contract draft 0.3.1)
 
@@ -64,7 +65,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 |---|---|---|---|---|
 | R-TP-1 | Outgoing message: EG ID, delivery day, type offer/demand, forecast kWh, unique message ID, created/modified time | PDF 9 | done | trader sends `TradingPositionRequest` (EG from the API key, `Idempotency-Key` as message ID); platform `id`, `createdAt`/`updatedAt` stored ([data-contract.md](data-contract.md#where-the-assignments-fields-are-in-draft-031)) |
 | R-TP-2 | Incoming result: accepted amount, uncovered/unsold amount, price, status, market-close reference, error or rejection reason | PDF 9 | done | stored by the trader per delivery day (`After_settlement_allocation_and_trades_are_stored`) and shown on the page `/trading` (allocated of requested kWh, unsold/uncovered, trades with price and amount, market status and close time, rejection reason, last error with request ID; `TradingPageTests`) |
-| R-TP-3 | Follow the shared contract exactly; test version 1.0 with reference data | PDF 9; C10 | partial | client per draft 0.3.1; `OpenApiContract` checks requests and responses against the OpenAPI file (`OpenApiContractTests`, all 100+ examples of the draft validate); every client test checks all exchanges with it; reference examples `beispiele_v0.3/` still to be obtained; v1.0 not published yet |
+| R-TP-3 | Follow the shared contract exactly; test version 1.0 with reference data | PDF 9; C10; T15 (2) | partial | client per draft 0.3.1; `OpenApiContract` checks requests and responses against the OpenAPI file (`OpenApiContractTests`, all 100+ examples of the draft validate); every client test checks all exchanges with it; reference examples `beispiele_v0.3/` still to be obtained; v1.0 not published yet |
 | R-TP-4 | JSON UTF-8, camelCase, UUIDs, `deliveryDate` = Vienna day, RFC 3339 times, kWh max. 3 / EUR/kWh max. 5 decimals, decimal types | API "Allgemeine Konventionen", "Validierung" | done (client) | `decimal` everywhere; `TradingContractRules` refuses what the contract forbids before sending (`Positions_the_contract_forbids_are_not_sent`); every request checked with `OpenApiContract`. Rounding of forecast values: trader (planned) |
 | R-TP-5 | Authentication with `X-API-Key`; API key is a secret | API "Allgemeine Konventionen", securitySchemes | done | `TradingPlatformClient` header; key only from user-secrets / Secret (never logged; `TradingPlatformClientTests`) |
 | R-TP-6 | `POST /positions` with a UUID `Idempotency-Key`, reused unchanged on retries; retry only after 5xx | API "Idempotenz und Wiederholungen" | done | key and body stored before sending (`PENDING_SUBMISSION`), resent unchanged after 5xx, timeout, lost answer or 429, never after other 4xx (`A_lost_answer_is_retried_with_the_same_key_and_books_only_once`) |
@@ -90,6 +91,10 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | R-SE-6 | 15-minute load profiles are personal data (data classification) | C08 | done | treated as personal in [security.md](security.md); dashboard only behind login once it has an Ingress |
 | R-SE-7 | Role concept in the tenant (persons, services, clients) | C08 M1 | open | to be written with the security board |
 | R-SE-8 | Security audit of another community (assignment from the course staff) | C08 M4 | open | M4 |
+| R-SE-9 | Finalised Secure-by-Design (SbD) project planning | T15 (3) | open | roadmap WP-34 |
+| R-SE-10 | SbD measures integrated | T15 (4) | partial | built: per-caller keys with 401/403 logging, idempotency, secrets never logged, container hardening, CI secrets only on `master` ([security.md](security.md#threat-model-stride)); planned ones: WP-35 |
+| R-SE-11 | Threat model incl. a STRIDE overview of the modules and the derived measures | T15 (5); LAB 2 | partial | DFD per service and STRIDE table T1–T35 per element and flow in [security.md](security.md); overview per module and the list of measures: WP-36 |
+| R-SE-12 | Completed planning of the ASVS Level 1 checks | T15 (6) | open | roadmap WP-37 |
 
 ## 6. Dashboard
 

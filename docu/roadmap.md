@@ -12,7 +12,7 @@ Planning of the next steps as of 02.12.2026 (updated 11.12.2026 with the new cou
 | cloud-lab overlay (port-forward), OIDC login prepared | |
 | data cache as its own service (WP-16); all three services deployable together, trader with the simulator as sidecar in kind (WP-17) | **M3** (~11.12.): position from the AIT forecast to a test market (WP-13), member billing (WP-12), access matrix test (WP-14) |
 | CI on GitHub Actions, images to `ghcr.io` (WP-32; the deploy waits for the CI ServiceAccount) | |
-| new on 11.12.: AIT forecast contract v1.0 (client: WP-33), own OIDC client allowed (login: WP-18), dash0 ready (WP-24) | |
+| new on 11.12.: AIT forecast contract v1.0 (client: WP-33), own OIDC client allowed (login: WP-18), dash0 ready (WP-24) | **15.01.**: AIT integration, market connection, SbD planning and measures, STRIDE per module, ASVS Level 1 check plan (WP-33, WP-10, WP-27, WP-13, WP-34–37) |
 
 ## Work packages
 
@@ -35,11 +35,22 @@ Status: **next** (until the next lab), **planned**, **blocked** (dependency miss
 | WP-11 | M1 catch-up: role concept (persons, services, clients) with the security board | R-SE-7, R-IN-2 | security board | documented in security.md | planned | |
 | WP-12 | M3: basic member billing from `G.03` / `G.01T − P.01T` (L1/L2 only) in the data cache | C08 M3, decision #30 | WP-06 | billing per member and day on real data, quality rule tested | planned | |
 | WP-13 | M3: position from the AIT forecast to a **test market** of a real platform | R-PO-6 | WP-33, platform host + API key, WP-07 | one position per day in the test market, result in the dashboard | blocked (AIT host + key, IMC host) | |
-| WP-33 | AIT forecast client per contract v1.0 (`Infos/openapi-v1.0.yaml`): `POST /v1/forecasts` with a stored `requestId`, poll `GET /v1/forecasts/{requestId}`, Bearer key from the trader's Secret, problem types mapped to statuses, simulated forecast as fallback; store `modelVersion`, `dataUntil`, `quality`, `uncertainty`; team decision on `netKwh` vs. `G.01` production − consumption ([data-contract.md](data-contract.md#open-questions-about-the-ait-interface)); contract tests against the YAML like `OpenApiContract` | R-FC-1, R-FC-2, R-FC-3, R-PO-1 | WP-07; for live use: AIT host + API key | tests against a fake AIT for `DONE`, `FAILED`, `PENDING` at the deadline, 401/403/404/409/422 and outage; dashboard shows source `AIT` with model version | next (contract available, can be built against a fake) | |
+| WP-33 | AIT forecast client per contract v1.0 (`Infos/openapi-v1.0.yaml`): `POST /v1/forecasts` with a stored `requestId`, poll `GET /v1/forecasts/{requestId}`, Bearer key from the trader's Secret, problem types mapped to statuses, simulated forecast as fallback; store `modelVersion`, `dataUntil`, `quality`, `uncertainty`; team decision on `netKwh` vs. `G.01` production − consumption ([data-contract.md](data-contract.md#open-questions-about-the-ait-interface)); contract tests against the YAML like `OpenApiContract` | R-FC-1, R-FC-2, R-FC-3, R-PO-1 | WP-07; for live use: AIT host + API key | tests against a fake AIT for `DONE`, `FAILED`, `PENDING` at the deadline, 401/403/404/409/422 and outage; dashboard shows source `AIT` with model version | next (contract available, can be built against a fake); **due 15.01.**, task 1 "AIT integration" | |
 | WP-14 | M3: access matrix test (a foreign token is rejected) | R-SE-1 | WP-06, WP-10 | test protocol for every interface | planned | |
 | WP-31 | Consistency check of the D+1 allocation per day: Σ `G.03` = Σ (`G.01T` − `P.01T`) (tolerance for rounding down to 0.001 kWh per quarter hour and anchor), shown on `/quality` with day, register and anchor, plus a text to report it to the course staff | R-RD-8 | — | Core tests with consistent, inconsistent and rounded data; page test | done | |
 | WP-15 | Rerun the live tests after the platform upgrade (~11.12.) | — | upgrade window | `EG_LIVE_TESTS=1` green | planned | |
 | WP-32 | CI/CD on GitHub Actions: tests and smoke test on every push, images to `ghcr.io` and deploy to cloud-lab on every `master` | R-TE-7, R-IN-12 | CI ServiceAccount kubeconfig from the infra team (secret `CLOUD_LAB_KUBECONFIG`), cluster API reachable from the runner | push to `master` → three pods with the new tag Ready in `grp-eg-ttm` ([operations.md](operations.md#continuous-deployment-to-cloud-lab)) | CI done (11.12.); deploy blocked (ServiceAccount) | |
+
+### Until 15.01.2027 (tasks of 11.12.)
+
+The six tasks due on 15.01. ([lab-platform.md](lab-platform.md#tasks-until-15012027-received-11122026)): (1) AIT integration = WP-33 + WP-10; (2) market connection = WP-27 + WP-13; (3)–(6) are the new packages below.
+
+| ID | Work package | Requirements | Depends on | Acceptance | Status | Who |
+|---|---|---|---|---|---|---|
+| WP-34 | **SbD project planning** (task 3): which measures are built by when and by whom: the "mitigate" controls of the STRIDE table that are still planned (T3, T15, T21, T25, T35), the open OWASP checklist items (AS-01 NetworkPolicy, MT-06 incident response, MT-07 audit retention), the role concept (WP-11) and the ASVS findings (WP-37) | R-SE-9 | WP-36, WP-37, WP-11 | plan in [security.md](security.md): every measure with owner, date and a work package or the reason it is accepted | next | |
+| WP-35 | **Integrate the SbD measures** (task 4) from WP-34, e.g. tenant claim and roles after login (T3), result validation (T21), authentication of the AIT interface (T25), NetworkPolicy once the infra allows it (AS-01), backup of the trader DB (T15, WP-28) | R-SE-10 | WP-34 | each measure built with a test or a documented check; status in security.md | planned | |
+| WP-36 | **Threat model: STRIDE overview per module** (task 5): data cache, dashboard, trader, trading client, simulator, CI/CD and the new AIT client, from the table T1–T35 (new flows of the AIT client and the OIDC login added), each with its derived measures | R-SE-11, R-SE-4 | WP-33 for the AIT flows | overview table in security.md; every threat with decision and measure, linked to WP-34 | next | |
+| WP-37 | **Plan of the ASVS Level 1 checks** (task 6): every OWASP ASVS Level 1 requirement, applicable or not per service (with reason), how it is checked (automated test, manual check, review), who and when | R-SE-12 | ASVS version agreed with the course staff | check plan in security.md, complete for every Level 1 requirement | next | |
 
 ### Until M4 (~22.01.)
 
@@ -56,7 +67,7 @@ Status: **next** (until the next lab), **planned**, **blocked** (dependency miss
 | WP-24 | dash0: accept the invitations, check logs, metrics and traces of all three services in dataset `grp-eg-ttm` (service names, no duplicate traces from agent + our own OTLP export, agent works with the read-only chiseled image, no secrets in logs); own dashboards, alerts (infra 15.01.) | R-IN-9, MT-02 | dash0 ready (guide 07.12.), WP-01 (pods in cloud-lab) | logs and metrics of all services in dash0, each request once ([operations.md](operations.md#dash0-cloud-lab)) | planned | |
 | WP-25 | Load test 200 calls / 60 s, p95 ≤ 2 s | R-IN-10 | WP-17 | protocol | planned | |
 | WP-26 | Security audit of another community (assignment from the course staff) | C08 M4 | assignment | audit report | planned | |
-| WP-27 | Switch to trade contract v1.0 when published; add the example datasets as fixtures | R-TP-3 | IMC groups | contract tests green on v1.0 | blocked | |
+| WP-27 | Switch to trade contract v1.0 when published; add the example datasets as fixtures (**due 15.01.**, task 2 "market connection") | R-TP-3 | IMC groups | contract tests green on v1.0 | blocked | |
 
 ### Until M5 (~29.01.)
 
