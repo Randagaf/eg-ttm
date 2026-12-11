@@ -427,6 +427,12 @@ How it behaves (all from the contract, details and tests in [testing.md](testing
 | `Data:MasterDataCacheDuration` | `00:05:00` | reuse of the metering point list |
 | `Data:MaxRangeDays` / `MaxParallelQueries` | `92` / `4` | largest date range per request / parallel OctoMesh queries |
 | `InternalApi:Callers:dashboard` / `InternalApi:Callers:trader` | — (no caller: every API request 401) | **secret**: key of each service that calls the API `/api/v1` (at least 24 characters, each different); Kubernetes Secret or user-secrets, never in a repo file. Generate e.g. with `openssl rand -base64 32` |
+| `InternalApi:Tokens:Clients:ait` | `eg-ttm-ait` | OctoMesh client whose access tokens make the caller `ait` (AIT, decision #41); not secret. Must start with `{Tenant}-`. Empty = no token caller: every `Authorization: Bearer` request 401, the issuer is never asked. Only `ait` may use a token |
+| `InternalApi:Tokens:Issuer` | `https://connect.machasing.com/` | must equal the token's `iss`; discovery document and signing keys come from `{Issuer}.well-known/openid-configuration`. https only (http only on loopback, for tests) |
+| `InternalApi:Tokens:Tenant` | `eg-ttm` | the token's tenant claim must have this value |
+| `InternalApi:Tokens:TenantClaim` / `ClientIdClaim` | `tenant_id` / `client_id` | claim names; `tenant_id` is documented by OctoMesh, `client_id` is the usual name and is confirmed with the first real token (roadmap step 1) |
+| `InternalApi:Tokens:Audience` | — (not checked) | when set, the token's `aud` must contain it |
+| `InternalApi:Tokens:ClockSkew` | `00:01:00` | tolerance for `exp`/`nbf` (0 to 5 minutes) |
 | `Logging:Format` | `json` (`simple` in Development) | log format on stdout |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | — | when set, metrics and traces are also exported via OTLP. In cloud-lab the cluster sets it for dash0: **never set it in our manifests** ([dash0](#dash0-cloud-lab)) |
 
@@ -488,12 +494,12 @@ Worth knowing:
 
 | Service | Category | When |
 |---|---|---|
-| data cache | `EgTtm.DataCache.StartupConfigurationLogger` | at start: tenant, client, URLs, cache path, cut-off, names of the API callers (never a secret or key) |
+| data cache | `EgTtm.DataCache.StartupConfigurationLogger` | at start: tenant, client, URLs, cache path, cut-off, names of the API callers, token callers with their client ID and the issuer (never a secret or key) |
 | data cache | `EgDashboard.OctoMesh.AccessTokenProvider` | token issued / rejected (OAuth error code) / identity unreachable |
 | data cache | `EgDashboard.OctoMesh.GraphQlClient` | failed queries with operation, HTTP status, GraphQL error code |
 | data cache | `EgTtm.DataCache.Data.EnergyDataService` | failed reads; frozen days that stay live because they are incomplete |
 | data cache | `EgTtm.DataCache.Data.SqliteDayCache` | cache opened, cleared, unreadable entries |
-| data cache | `EgTtm.DataCache.Access` | every rejected API request (401/403) with request ID, caller, endpoint and remote address, never the key: evidence for the security test "foreign access is rejected and logged"; also who cleared the cache |
+| data cache | `EgTtm.DataCache.Access` | every rejected API request (401/403) with request ID, caller, reason (e.g. `API key`, `token expired`, `token of tenant eg-other`, `token of client eg-ttm-api`, `signature not valid`), endpoint and remote address, never the key or token: evidence for the security test "foreign access is rejected and logged"; at level Error when a token cannot be checked because the issuer's keys are unreachable (503); also who cleared the cache |
 | dashboard | `EgDashboard.Web.Hosting.StartupConfigurationLogger` | at start: tenant, data cache URL, trader URL, login on/off (never a key) |
 | dashboard | `EgDashboard.Web.Data.DataCacheClient` | data cache refused a call or is not reachable, with the request ID |
 | dashboard | `EgDashboard.Web.Trading.TraderClient` | trader API refused or not reachable, with the request ID |
@@ -526,6 +532,8 @@ The cluster injects an OpenTelemetry agent into new or changed pods and sets `OT
 | dashboard: `Invalid configuration … DataCache:ApiKey` at start | key missing or shorter than 24 characters: user-secrets `DataCache:ApiKey` or `DataCache__ApiKey` |
 | every page: "The data cache service could not be reached" | data cache not running, or `DataCache:BaseUrl` wrong (locally `http://localhost:8081`) |
 | every page: "The data cache refused the request" | `DataCache:ApiKey` is not the data cache's `InternalApi:Callers:dashboard`; the data cache logs the 401 under `EgTtm.DataCache.Access` |
+| AIT gets `401` from the data cache | the reason is in the data cache's `EgTtm.DataCache.Access` log: `token of client …` (wrong client or `InternalApi:Tokens:Clients:ait`), `token of tenant …` (token requested without `acr_values=tenant:eg-ttm`), `token expired`, `wrong issuer`, `wrong audience`, `signature not valid`; `both an API key and an Authorization header` |
+| AIT gets `503 UPSTREAM_ERROR` (`upstreamKind` `Identity`) | the data cache cannot fetch the signing keys from `InternalApi:Tokens:Issuer` (identity down, or wrong issuer URL); the Error log names the issuer |
 | `Token request rejected: HTTP 400 (invalid_client)` (data cache log) | wrong client id or secret, or tenant |
 | `Identity service connect.machasing.com unavailable: HTTP 503` | outage of the identity service (seen on 15.11.2026); cached days still show, retry later |
 | `OctoMesh refused …: HTTP 401/403` | client lacks a role (`StreamDataReader`) or tenant mismatch |

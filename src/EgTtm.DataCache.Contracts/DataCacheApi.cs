@@ -2,9 +2,10 @@ namespace EgTtm.DataCache.Contracts;
 
 /// <summary>
 /// Internal API of the data cache, version 1 (docu/data-contract.md § 5). Every request needs the
-/// header <see cref="ApiKeyHeader"/> with the key of the calling service; each endpoint allows only
-/// some callers. Community aggregates for <see cref="Callers.Trader"/>; per-meter (personal) data only
-/// for <see cref="Callers.Dashboard"/>.
+/// header <see cref="ApiKeyHeader"/> with the key of the calling service, or (only for
+/// <see cref="Callers.Ait"/>) an OctoMesh access token as <c>Authorization: Bearer</c>; each endpoint
+/// allows only some callers. Community aggregates for <see cref="Callers.Trader"/>; per-meter
+/// (personal) data only for <see cref="Callers.Dashboard"/>.
 /// </summary>
 public static class DataCacheApi
 {
@@ -34,11 +35,14 @@ public static class DataCacheApi
     /// <summary>POST → <see cref="CacheClearedDto"/>: removes all cached days, e.g. after a simulation reset (dashboard only).</summary>
     public const string ClearCache = BasePath + "/cache/clear";
 
-    /// <summary>Names of the calling services; each has its own key.</summary>
+    /// <summary>Names of the calling services: our own each with its own key, AIT with an OctoMesh token.</summary>
     public static class Callers
     {
         public const string Dashboard = "dashboard";
         public const string Trader = "trader";
+
+        /// <summary>The AIT forecast service: OctoMesh token of our client <c>eg-ttm-ait</c>, never a key.</summary>
+        public const string Ait = "ait";
     }
 
     /// <summary>Error codes in <see cref="ApiErrorDto.Code"/>.</summary>

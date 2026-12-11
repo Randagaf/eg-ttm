@@ -15,8 +15,8 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `src/EgDashboard.Core/` | Domain model and analysis of the community, no I/O |
 | `src/EgDashboard.OctoMesh/` | Read-only OctoMesh client (token, GraphQL) |
 | `src/EgDashboard.Web/` | Blazor Server dashboard (web UI): reads the data cache and trader APIs over HTTP (`IDashboardData`, `DataCacheClient`), no OctoMesh access |
-| `src/EgTtm.DataCache/` | Data cache service: the only OctoMesh reader; read-through layer with SQLite day cache (`Data/`) and the internal API v1 (`Api/`) |
-| `src/EgTtm.DataCache.Contracts/` | Routes, callers and JSON shapes of the data cache's internal API v1 (`/api/v1`, per-caller `X-Api-Key`) |
+| `src/EgTtm.DataCache/` | Data cache service: the only OctoMesh reader; read-through layer with SQLite day cache (`Data/`) and the internal API v1 (`Api/`: keys of our services, OctoMesh tokens of AIT) |
+| `src/EgTtm.DataCache.Contracts/` | Routes, callers and JSON shapes of the data cache's internal API v1 (`/api/v1`, per-caller `X-Api-Key`; AIT with an OctoMesh token) |
 | `src/EgTtm.Hosting/` | Shared hosting of all services: stdout logging, OpenTelemetry, `/healthz` `/readyz` `/health` `/metrics`, start with a critical log on invalid configuration |
 | `src/EgTtm.Trader/` | Trader service: forecast (simulated), E_net, at most one position per delivery day on the trading platform, results; SQLite store with history; API `/api/v1` (per-caller keys) |
 | `src/EgTtm.Trader.Contracts/` | Routes, callers, status values and JSON shapes of the trader API v1 |
