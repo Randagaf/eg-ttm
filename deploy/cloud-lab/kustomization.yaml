@@ -4,7 +4,7 @@
 # - No Ingress: the dashboard is reached with kubectl port-forward until the OIDC login is
 #   switched on (AAA rule "nothing public without a login", docu/decisions.md #26).
 # - Secrets "eg-ttm-data-cache", "eg-ttm-dashboard", "eg-ttm-trader" and "registry-pull" (image
-#   pull token) are created by hand, never stored in Git.
+#   pull token) are created by hand, never stored in Git; CI only applies these manifests.
 # - No trading platform yet: the trader plans nothing until TradingPlatform__* is set
 #   (deploy/base/trader-configmap.yaml). A rehearsal with the simulator sidecar: add
 #     components:
@@ -16,18 +16,19 @@ namespace: grp-eg-ttm
 resources:
   - ../base
 images:
-  # Pushed by hand as private packages to ghcr.io (docu/decisions.md #37; the FH GitLab has no
-  # container registry). Replace github-user with the GitHub account that owns the packages
-  # (lower case) and set newTag to the pushed tag before applying.
+  # Pushed by CI on every master commit as private packages of the repository's owner, tagged with
+  # the short commit hash (.github/workflows/ci.yml, docu/decisions.md #39). The CI deploy replaces
+  # newTag with its own commit's tag; for a manual apply set newTag to a pushed tag first (the
+  # packages are listed on github.com/Randagaf/eg-ttm under "Packages").
   - name: eg-ttm-dashboard
-    newName: ghcr.io/fhs51284/eg-ttm-dashboard
-    newTag: "341c99b"
+    newName: ghcr.io/randagaf/eg-ttm-dashboard
+    newTag: "set-a-pushed-tag"
   - name: eg-ttm-data-cache
-    newName: ghcr.io/fhs51284/eg-ttm-data-cache
-    newTag: "341c99b"
+    newName: ghcr.io/randagaf/eg-ttm-data-cache
+    newTag: "set-a-pushed-tag"
   - name: eg-ttm-trader
-    newName: ghcr.io/fhs51284/eg-ttm-trader
-    newTag: "341c99b"
+    newName: ghcr.io/randagaf/eg-ttm-trader
+    newTag: "set-a-pushed-tag"
 patches:
   - target:
       kind: Deployment

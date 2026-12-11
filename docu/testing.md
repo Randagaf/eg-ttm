@@ -55,7 +55,7 @@ GitHub Actions, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), runs 
 | Build and test | `dotnet restore`, `dotnet build -c Release` (warnings are errors), `dotnet test -c Release`; the SDK comes from `global.json` | nothing: Live and E2E tests stay skipped (no `EG_LIVE_TESTS`/`EG_E2E_TESTS`) |
 | Container smoke test | `scripts/container-smoke-test.sh` with the tag `ci-<short sha>` | Docker of the runner; dummy keys only |
 
-Neither job uses a secret. A newer push to the same branch cancels the older run. The tests run on Linux in CI and mostly on Windows locally: path separators, case-sensitive file names and time zone IDs (`Europe/Vienna` works on both) are the usual differences.
+Neither job uses a secret. A newer push to the same branch cancels the older run. The tests run on Linux in CI and mostly on Windows locally: path separators, case-sensitive file names and time zone IDs (`Europe/Vienna` works on both) are the usual differences. On `master` the same workflow then publishes the images and deploys them ([operations.md](operations.md#continuous-deployment-to-cloud-lab)).
 
 ## Test doubles
 

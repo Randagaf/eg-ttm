@@ -260,7 +260,7 @@ EG_LIVE_TESTS=1 dotnet test --project tests/EgDashboard.IntegrationTests --filte
 
 Without the variable the live tests only show up as skipped. In PowerShell it stays set for the rest of the session (`Remove-Item Env:EG_LIVE_TESTS` to switch it off). Browser tests work the same way with `EG_E2E_TESTS` and `Category=E2E` (they need Microsoft Edge). All kinds of tests: [docu/testing.md](docu/testing.md).
 
-On GitHub, every push to any branch builds, tests and runs the container smoke test ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), [docu/testing.md](docu/testing.md#continuous-integration)).
+On GitHub, every push to any branch builds, tests and runs the container smoke test; every new `master` is then pushed to `ghcr.io` and deployed to cloud-lab ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), [docu/testing.md](docu/testing.md#continuous-integration)).
 
 Pages: overview (daily totals, key figures), day profile, metering points, data quality, trading (forecast, position and result per delivery day, from the trader), status. Health, metrics, logs and all settings: [docu/operations.md](docu/operations.md).
 
@@ -324,7 +324,7 @@ If the data cache crashes with `The ClientSecret field is required`, its secret 
 
 ### Run in the FH cluster (cloud-lab)
 
-Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): the three services with images from `ghcr.io` (private packages of a GitHub account; the code stays on the FH GitLab), Secrets created by hand, no Ingress (reached with `kubectl port-forward` until the login is switched on), no trading platform yet (the trader plans nothing until an IMC host and key exist). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
+Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): the three services with images from `ghcr.io` (private packages, pushed by CI), **deployed automatically on every push to `master`** once the tests pass ([docu/operations.md](docu/operations.md#continuous-deployment-to-cloud-lab)), Secrets created by hand, no Ingress (reached with `kubectl port-forward` until the login is switched on), no trading platform yet (the trader plans nothing until an IMC host and key exist). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
 
 ## Documentation
 
