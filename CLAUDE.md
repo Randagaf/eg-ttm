@@ -40,7 +40,7 @@ The app is written in **C# / .NET 11** (`net11.0`), developed in **JetBrains Rid
 | `scripts/container-smoke-test.sh` | Builds all four images and checks them together (non-root, read-only, health, dashboard → data cache and trader, trader → data cache and simulator, JSON logs, no secret) |
 | `.gitattributes` | `*.sh` keep LF line endings |
 | `docu/` | Project documentation, see Documentation |
-| `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule. Also material the team adds: `HandelsplatformAPI.yaml` (trade API, OpenAPI draft 0.3.1), `service-katalog.pdf` (infra services and AAA rules), `k9s.pdf`, `dfd_scetch.png` (DFD sketch), lab notes per date (`27112026/`) |
+| `Infos/` | Course material: PDFs in German (extract with `pdftotext -layout <file> -`) and the course repo as a submodule. Also material the team adds: `HandelsplatformAPI.yaml` (trade API, OpenAPI draft 0.3.1), `openapi-v1.0.yaml` (AIT forecast API, OpenAPI 1.0.0, frozen 27.11.), `service-katalog.pdf` (infra services and AAA rules), `k9s.pdf`, `dfd_scetch.png` (DFD sketch), lab notes per date (`27112026/`) |
 | `.claude/settings.json` | Shared Claude Code settings; denies access to the credential files (see Credentials) |
 
 Changes must build and test with the plain .NET CLI (Rider uses the same SDK), not only inside the IDE. This needs the **.NET 11 SDK, x64** (`dotnet --list-sdks`, installed in `C:\Program Files\dotnet`). An x86 SDK under `Program Files (x86)` is not the one to use.

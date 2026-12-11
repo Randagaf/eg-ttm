@@ -340,7 +340,7 @@ curl -X POST -H "X-Api-Key: local-operator-key-0123456789abc" "http://localhost:
 | `Trader:RunAtLocalTime` | `09:00` | from this Vienna time on, runs plan the next delivery day |
 | `Trader:Interval` | `00:15:00` | scheduler interval (≥ 10 s) |
 | `Trader:SchedulerEnabled` | `true` | `false`: runs only via `POST /api/v1/runs` |
-| `Trader:Forecast` / `SimulatedForecastLagDays` | `Simulated` / `7` | forecast source until the AIT contract exists (decision #29) |
+| `Trader:Forecast` / `SimulatedForecastLagDays` | `Simulated` / `7` | forecast source until an AIT service is connected (decision #29; the AIT client for contract v1.0 is not built yet, roadmap WP-33) |
 | `Trader:Callers:dashboard` / `operator` | — | **secret**: keys of the callers of the trader API |
 | `DataCache:BaseUrl` / `ApiKey` / `RequestTimeout` | `http://localhost:8081` / — / `00:00:30` | data cache API; the key is **secret** (the data cache's key for caller `trader`) |
 | `TradingPlatform:*` | off | trading platform client (`Enabled`, `BaseUrl` HTTPS except loopback, `ApiKey` **secret**, `RequestTimeout`); Development: the local simulator. Off: the trader plans nothing (see above) |

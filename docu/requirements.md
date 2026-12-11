@@ -7,8 +7,9 @@ Sources:
 | Key | Source |
 |---|---|
 | PDF | `Infos/VSYS_EG_WS26.pdf`, assignment "Semesterprojekt Energiegemeinschaften" (slide number) |
-| C08, C03, C04, C10 | course repo `Infos/ExampleProject/docs/08-team-energiegemeinschaft.md`, `03-…-fachlich.md`, `04-daten-und-simulation.md`, `10-team-handelsplattform.md` (checked against the state of 23.11.2026, commit `bafdb92`) |
+| C08, C03, C04, C10 | course repo `Infos/ExampleProject/docs/08-team-energiegemeinschaft.md`, `03-…-fachlich.md`, `04-daten-und-simulation.md`, `10-team-handelsplattform.md` (checked against the state of 11.12.2026, commit `f33b111`) |
 | API | trade contract `Infos/HandelsplatformAPI.yaml`, OpenAPI 3.1, draft **0.3.1** (section of the description) |
+| AIT | forecast contract `Infos/openapi-v1.0.yaml`, OpenAPI 3.1, version **1.0.0** (27.11.2026, frozen) |
 | INF | infra onboarding and service catalogue (26.11.2026), summarised in [lab-platform.md](lab-platform.md) |
 | LAB | tasks from the lab of 27.11.2026 ([lab-platform.md](lab-platform.md#tasks-from-the-lab-of-27112026-until-the-next-lab)) |
 
@@ -17,7 +18,7 @@ Sources:
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
 | R-SB-1 | Smart meters talk only to their own EG; analytics and trading get no access to single meters | PDF 3, 16 | partial | meters report to OctoMesh in our tenant; the trader sends only community totals (planned trader service, [architecture.md](architecture.md#target-design-three-services)) |
-| R-SB-2 | Analytics and trading receive **only the agreed aggregated data** (data minimisation) | PDF 11, 16 | partial | data cache API gives the trader community totals only, per-meter endpoints are dashboard-only (`Per_meter_data_is_only_for_the_dashboard_and_a_trader_attempt_is_logged`); the trader sends the platform only the community position (`TraderService`, tests against the simulator); AIT open |
+| R-SB-2 | Analytics and trading receive **only the agreed aggregated data** (data minimisation) | PDF 11, 16 | partial | data cache API gives the trader community totals only, per-meter endpoints are dashboard-only (`Per_meter_data_is_only_for_the_dashboard_and_a_trader_attempt_is_logged`); the trader sends the platform only the community position (`TraderService`, tests against the simulator); AIT: the forecast request v1.0 carries only `requestId`, `communityId`, `deliveryDay` (no data); the daily-totals interface for AIT is open |
 | R-SB-3 | Not our job: market pricing, allocation between communities, cluster operation, analytics model, trading of single members | PDF 16 | n/a | done by IMC, infra team, AIT |
 
 ## 2. Metering points and readings
@@ -44,10 +45,10 @@ Sources:
 | R-AG-1 | Quarter-hour and daily sums of consumption and production; basis for analytics and review | PDF 6 | done | `DailyBalance`, `DayProfile` (Core tests) |
 | R-AG-2 | Daily balance from the D+1 allocation (lab 4a) | C08 | done | `DailyBalance` from G.03, G.01T, P.01T |
 | R-AG-3 | Coverage ratio D and surplus ratio U | C03, C08 | done | `BalanceSummary` (`DailyBalanceTests`) |
-| R-FC-1 | Forecast request: EG ID, period and time zone, aggregated load and production profiles, optional context | PDF 8 | open | AIT contract not agreed ([data-contract.md § 2](data-contract.md#2-analytics-interface-eg--ait)); simulated forecast in the trader until then |
-| R-FC-2 | Forecast answer used: consumption, production, net energy, model/forecast version, quality/uncertainty | PDF 8 | open | stored with the position (trader, planned) |
+| R-FC-1 | Forecast request: EG ID, period and time zone, aggregated load and production profiles, optional context | PDF 8; AIT | open | contract v1.0: `POST /v1/forecasts` with `requestId`, `communityId`, `deliveryDay` (Vienna day); the profiles reach AIT through our daily-totals interface (M2, format open) ([data-contract.md § 2](data-contract.md#forecast-api-v10-eg--ait)); client not built, simulated forecast in the trader until then (WP-33) |
+| R-FC-2 | Forecast answer used: consumption, production, net energy, model/forecast version, quality/uncertainty | PDF 8; AIT | open | contract v1.0 `ForecastResult`: `consumptionKwh`, `productionKwh`, `netKwh`, `modelVersion`, `dataUntil`, `quality`, optional `uncertainty`; the trader stores source, version, production and consumption of its forecast today (simulated); storing the AIT fields: WP-33 |
 | R-FC-3 | Analytics outage: defined fallback or traceable error | PDF 13 | done | no forecast (data cache down or no actuals): status `FORECAST_UNAVAILABLE` with the reason, no position; an open position stays (`Analytics_outage_gives_a_traceable_status_and_no_position`). Fallback to the simulated forecast once AIT exists (decision #29) |
-| R-PO-1 | `E_net,d = E_prod,d − E_cons,d` from the **forecast**, not from actuals | PDF 6, 7 | done | `PositionPlanner.Plan` on the forecast (simulated until AIT: actuals of d − 7, marked `SIMULATED`); `PositionPlannerTests` |
+| R-PO-1 | `E_net,d = E_prod,d − E_cons,d` from the **forecast**, not from actuals | PDF 6, 7 | done | `PositionPlanner.Plan` on the forecast (simulated until AIT: actuals of d − 7, marked `SIMULATED`); `PositionPlannerTests`. Open: AIT's `netKwh` is `P.01T` − (consumption − `G.03`), explicitly not production − consumption ([data-contract.md](data-contract.md#open-questions-about-the-ait-interface)) |
 | R-PO-2 | Positive → offer, negative → demand, 0 → no trade message, status still traceable | PDF 6, 13 | done | rounded to 0.001 kWh; status `ZERO_POSITION` with history; tests `MandatoryScenarioTests` (trader against the simulator) |
 | R-PO-3 | At most one position per EG and delivery day | PDF 6; API "Allgemeine Konventionen" | done | one state per delivery day in the trader store; repeated runs send nothing new; `POSITION_ALREADY_EXISTS` → adopt the existing position (`Forecast_surplus_reports_exactly_one_offer`) |
 | R-PO-4 | Before market close: change or cancel as the contract allows; after close the trade is immutable | PDF 7, 13 | done | before `closesAt`: `PUT` (quantity), cancel + new (type change), cancel (now 0); afterwards nothing is sent, the note goes into the history (`Correction_before_close…`, `Correction_after_close…`) |
@@ -102,7 +103,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
-| R-TE-1 | Documented API or data products; versioned data contracts | PDF 12 | partial | [data-contract.md](data-contract.md): trade contract 0.3.1, data cache API v1 (§ 5, `/api/v1`, shapes in `EgTtm.DataCache.Contracts`); AIT contract open |
+| R-TE-1 | Documented API or data products; versioned data contracts | PDF 12 | partial | [data-contract.md](data-contract.md): trade contract 0.3.1, data cache API v1 (§ 5, `/api/v1`, shapes in `EgTtm.DataCache.Contracts`), AIT forecast contract v1.0 (§ 2); daily-totals contract for AIT open |
 | R-TE-2 | Persistent storage | PDF 12 | done | SQLite day cache of the data cache on a PVC (`deploy/base/data-cache-pvc.yaml`), the dashboard's keys and the trader's store with its history on their own PVCs (`deploy/base/*-pvc.yaml`) |
 | R-TE-3 | Containerised app deployed on Kubernetes | PDF 12; LAB 1 | partial | images of the three services (and the simulator), kind rehearsal (all Ready; a position from real data settled through the simulator sidecar), `scripts/container-smoke-test.sh`, overlay `deploy/cloud-lab` with steps ([operations.md](operations.md#deploy-to-cloud-lab)); running in cloud-lab to be confirmed |
 | R-TE-4 | Health and readiness endpoints | PDF 12 | done | `/healthz`, `/readyz` in every service (shared `EgTtm.Hosting`; `OperationsEndpointTests`, `DashboardStartupTests`) |
@@ -151,4 +152,4 @@ End-to-end demo: create metering points → import readings → compute position
 ## Open questions about the sources
 
 - The trade contract refers to example files `beispiele_v0.3/gueltig/` and `ungueltig/` that we don't have yet: ask the IMC groups; they become test fixtures.
-- Course repo checked against its state of 23.11.2026 (commit `bafdb92`); no trade contract v1.0 and no AIT contract there yet.
+- Course repo checked against its state of 11.12.2026 (commit `f33b111`); no trade contract v1.0 there yet. The AIT forecast contract v1.0 came as a file (`Infos/openapi-v1.0.yaml`), not through the course repo.

@@ -46,7 +46,7 @@ flowchart LR
     CACHE <--> CDB
     TRADER -->|"community totals only<br/>(key: trader)"| CACHE
     TRADER <--> TDB
-    TRADER -->|"aggregated history"| AIT
+    TRADER -->|"forecast job for day d<br/>(v1.0, Bearer key)"| AIT
     AIT -->|"forecast day d"| TRADER
     TRADER -->|"position, X-API-Key"| IMC
     IMC -->|"market, allocation, trades"| TRADER
@@ -59,7 +59,7 @@ flowchart LR
 | Service | Project | Owns | Does | Does not |
 |---|---|---|---|---|
 | **Data cache** | `src/EgTtm.DataCache` | SQLite cache of frozen days; later billing data | the **only** reader of OctoMesh; daily balances, day profiles, data quality, per-meter values; own meters and readings via the adapter (lab 4b); the role-protected daily-totals interface for AIT (M2); member billing (M3/M4, needs per-member data, so it stays here) | send anything to trading; hand per-meter data to anyone but the dashboard |
-| **Trader** | `src/EgTtm.Trader` | SQLite: positions per delivery day, idempotency keys, forecasts used, market status, allocations, trades, error log | fetches community totals from the data cache, the forecast (AIT, simulated until the contract exists), computes `E_net`, submits **at most one position per delivery day**, changes it before `closesAt`, collects the result after settlement | read OctoMesh; see per-meter data |
+| **Trader** | `src/EgTtm.Trader` | SQLite: positions per delivery day, idempotency keys, forecasts used, market status, allocations, trades, error log | fetches community totals from the data cache, the forecast (AIT contract v1.0; simulated until an AIT service is connected), computes `E_net`, submits **at most one position per delivery day**, changes it before `closesAt`, collects the result after settlement | read OctoMesh; see per-meter data |
 | **Dashboard** | `src/EgDashboard.Web` | nothing persistent (Data Protection keys only) | web UI with OIDC login: community data from the data cache, position and trade result from the trader | call OctoMesh, AIT or the trading platform |
 
 Why three: the trader handles only aggregates, so per-meter (personal) data never reaches the process that talks to other organisations; a crash or bug in the trader cannot take the dashboard down; each service has its own Kubernetes resources and secrets (the trading API key is only in the trader pod, the OctoMesh secret only in the data cache pod). The price: two internal APIs with authentication, three images and deployments.
@@ -75,13 +75,15 @@ All under `/api/v1`, JSON, `X-Request-Id` passed through and logged. **Data cach
 | Data cache | `GET /api/v1/community/quality?from=&to=` | dashboard | quality per day (L1/L2/L3, gaps) |
 | Data cache | `GET /api/v1/metering-points`, `GET /api/v1/metering-points/{id}/values?date=` | **dashboard only** | master data and per-meter values (personal data) |
 | Data cache | `GET /api/v1/status`, `POST /api/v1/cache/clear` | **dashboard only** | the data cache's state for the status page (OctoMesh last success/failure, settings without the secret, cache statistics, calendar); clear the day cache |
-| Data cache | daily totals for AIT (M2) | AIT (OctoMesh token with role, planned) | community totals only; contract with AIT open ([data-contract.md](data-contract.md#2-analytics-interface-eg--ait)) |
+| Data cache | daily totals for AIT (M2) | AIT (OctoMesh token with role, planned) | community totals only; format not agreed with AIT yet (the AIT forecast contract v1.0 covers only the other direction; [data-contract.md](data-contract.md#2-analytics-interface-eg--ait)) |
 | Trader | `GET /api/v1/positions?from=&to=`, `GET /api/v1/positions/{deliveryDate}` | dashboard | position per delivery day: forecast (source, version), `E_net`, type, kWh, status, platform IDs, allocation, trades, price, rejection/error reason, timestamps |
 | Trader | `POST /api/v1/runs` (`deliveryDate` optional) | operator | run the daily job now (demo, recovery) |
 
 ### Daily flow of the trader
 
 Times: simulation of day d−1 at 04:30 UTC, day d−1 frozen from d 06:00 Vienna; `closesAt` is set per market by the platform (example in the contract: d−1 12:00 Vienna). The trader runs at a configurable time before `closesAt` (`Trader:RunAt`) and on `POST /api/v1/runs`.
+
+The flow below is the target with the AIT forecast API v1.0 ([data-contract.md § 2](data-contract.md#forecast-api-v10-eg--ait)), which is **not built yet**: today the trader takes the simulated forecast from the data cache instead (actuals of d − 7, decision #29). AIT does not get our history from the trader; it reads it through our daily-totals interface (M2). AIT forecasts as of d−1 12:00 Vienna with data up to d−2.
 
 ```mermaid
 sequenceDiagram
@@ -93,11 +95,11 @@ sequenceDiagram
     participant D as Dashboard
     T->>P: GET /markets?status=OPEN
     P-->>T: market d (resolution DAY, closesAt)
-    T->>C: GET /api/v1/community/daily-balances (history)
-    C-->>T: community totals
-    T->>A: forecast request for d (aggregated history)
-    A-->>T: E_prod, E_cons, model version
-    Note over T: E_net = E_prod − E_cons, rounded to 0.001 kWh<br/>> 0 OFFER, < 0 DEMAND, 0 no message
+    T->>A: POST /v1/forecasts (requestId, communityId, deliveryDay d)
+    A-->>T: 202 PENDING (statusUrl)
+    T->>A: GET /v1/forecasts/{requestId} (until DONE or FAILED)
+    A-->>T: consumptionKwh, productionKwh, netKwh, modelVersion, quality
+    Note over T: E_net from the forecast, rounded to 0.001 kWh<br/>> 0 OFFER, < 0 DEMAND, 0 no message
     T->>T: store plan + Idempotency-Key (before sending)
     T->>P: POST /positions (Idempotency-Key)
     P-->>T: 201 position OPEN
@@ -114,7 +116,7 @@ sequenceDiagram
 
 | Case | Behaviour |
 |---|---|
-| AIT down or no forecast for d | fallback: **simulated forecast** from the same weekday one week earlier (actuals from the data cache), stored with source `SIMULATED`; if that is missing too: no position, status `FORECAST_UNAVAILABLE` with the reason (shown in the dashboard) |
+| AIT down or no forecast for d | fallback: **simulated forecast** from the same weekday one week earlier (actuals from the data cache), stored with source `SIMULATED`; if that is missing too: no position, status `FORECAST_UNAVAILABLE` with the reason (shown in the dashboard). Planned for the AIT client: job `FAILED`, still `PENDING` at the trader's deadline, 5xx/timeout, `404 unknown-community` or `422 delivery-day-out-of-range` all count as "no forecast" with the problem `type` stored; `401`/`403` (wrong key or community) too, plus an error log; a retry reuses the same `requestId` |
 | `E_net` rounds to 0 kWh | no message, status `ZERO_POSITION` |
 | platform 5xx or timeout on `POST /positions` | retry later with the **same** `Idempotency-Key` |
 | `429` | wait `Retry-After` seconds |

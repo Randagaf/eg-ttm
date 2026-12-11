@@ -4,7 +4,7 @@ Semester project for the course *Verteilte Systeme und Cloud-Technologien* (FH, 
 
 We build and run our own **energy community**. It manages its metering points and meter readings, works out how much energy it will have spare or need the next day, uses a forecast service, and reports that amount to a trading platform.
 
-> **Status (02.12.2026):** the three services of the target design are built and deploy together to Kubernetes (kind rehearsed; FH cluster with port-forward, login prepared): the **data cache** (the only OctoMesh reader), the read-only **dashboard** and the **trader** (forecast simulated until the AIT contract, at most one position per day, trade contract draft 0.3.1). There is no real trading platform yet: in kind the trader trades with our contract simulator as a sidecar; in the FH cluster it plans nothing until an IMC host exists. Next steps in [docu/roadmap.md](docu/roadmap.md). See [Application diagrams](#application-diagrams).
+> **Status (02.12.2026):** the three services of the target design are built and deploy together to Kubernetes (kind rehearsed; FH cluster with port-forward, login prepared): the **data cache** (the only OctoMesh reader), the read-only **dashboard** and the **trader** (forecast simulated until an AIT service is connected, at most one position per day, trade contract draft 0.3.1). The AIT forecast contract v1.0 has arrived (11.12.); its client is next. There is no real trading platform yet: in kind the trader trades with our contract simulator as a sidecar; in the FH cluster it plans nothing until an IMC host exists. Next steps in [docu/roadmap.md](docu/roadmap.md). See [Application diagrams](#application-diagrams).
 
 ## Contents
 
@@ -134,7 +134,7 @@ flowchart LR
     CACHE --- CDB
     TRADER --- TDB
     AIT -->|"daily totals (M2)"| CACHE
-    TRADER <-->|"history / forecast"| AIT
+    TRADER <-->|"forecast job / result<br/>(contract v1.0)"| AIT
     TRADER <-->|"position / market, allocation, trades<br/>(contract 0.3.1)"| IMC
     ID -.-> DASH
     NS -->|"stdout, OTLP"| OBS
@@ -338,7 +338,7 @@ All further documentation is in [`docu/`](docu/):
 | [security.md](docu/security.md) | data classification, data flow diagram, STRIDE threat model, OWASP review checklist |
 | [operations.md](docu/operations.md) | prerequisites, run locally / as containers / in kind / in cloud-lab, configuration keys per service, endpoints, logs, metrics, troubleshooting |
 | [testing.md](docu/testing.md) | test projects, opt-in live / browser / container tests, test doubles, pitfalls |
-| [data-contract.md](docu/data-contract.md) | trade API draft, AIT interface, OctoMesh adapter and GraphQL as we found it |
+| [data-contract.md](docu/data-contract.md) | trade API draft, AIT forecast API v1.0 and daily-totals interface, OctoMesh adapter and GraphQL as we found it |
 | [lab-platform.md](docu/lab-platform.md) | our tenant and its data, schedules, cluster rules, course timeline |
 | [requirements.md](docu/requirements.md) | every requirement we were given (assignment, course, trade contract, infra rules) with implementation, test and status |
 | [decisions.md](docu/decisions.md) | decisions and their reasons |

@@ -56,7 +56,7 @@ flowchart LR
     P0 -.->|"F5 own meters (lab 4b)"| E2
     P0 -->|"F10 position"| E3
     E3 -->|"F11 market, result"| P0
-    P0 -.->|"F12 aggregated history"| E4
+    P0 -.->|"F12 forecast job<br/>(delivery day only)"| E4
     E4 -.->|"F13 forecast<br/>F14 daily totals request"| P0
     E5 -->|"F17 operate"| P0
     OTHER -.->|"F18 unwanted calls"| P0
@@ -105,7 +105,7 @@ flowchart LR
     P3 <-->|"F9"| DS2
     P3 -->|"F10 position, X-API-Key"| E3
     E3 -->|"F11 market, allocations, trades"| P3
-    P3 -.->|"F12 aggregated history"| E4
+    P3 -.->|"F12 forecast job<br/>(delivery day only)"| E4
     E4 -.->|"F13 forecast"| P3
     E4 -.->|"F14 daily totals request (M2)"| P1
     P3 -->|"F15 position, trade result<br/>(key: dashboard)"| P2
@@ -241,7 +241,7 @@ flowchart LR
         P36("P3.6 Trader API v1<br/>X-Api-Key, callers per endpoint")
         P31("P3.1 Scheduler<br/>Trader:RunAt")
         P32("P3.2 Daily job<br/>per delivery day")
-        P33("P3.3 Forecast source<br/>simulated, later AIT")
+        P33("P3.3 Forecast source<br/>simulated, later AIT v1.0")
         P34("P3.4 Position planner<br/>E_net, type, quantity")
         P35("P3.5 Trading client<br/>contract 0.3.1")
     end
@@ -250,7 +250,7 @@ flowchart LR
     P36 -->|"f3.1 run now"| P31
     P31 -->|"f3.2 delivery day"| P32
     P1 -->|"F8 community totals"| P33
-    P33 -.->|"F12 aggregated history"| E4
+    P33 -.->|"F12 forecast job<br/>(delivery day only)"| E4
     E4 -.->|"F13 forecast"| P33
     P33 -->|"f3.3 forecast (source, version)"| P32
     P32 <-->|"f3.4 forecast → planned position"| P34
@@ -266,7 +266,7 @@ flowchart LR
 |---|---|---|
 | P3.1 | scheduler (`TraderHost.cs`) | runs the job at `Trader:RunAt` before `closesAt`; plans nothing without a configured platform |
 | P3.2 | daily job (`TraderService.cs`) | stores plan and `Idempotency-Key` before sending (T18); polls until `SETTLED` or `FAILED` |
-| P3.3 | forecast source (`Forecast.cs`) | `SIMULATED` from the data cache until the AIT contract exists (decision #29); F12/F13 planned |
+| P3.3 | forecast source (`Forecast.cs`) | `SIMULATED` from the data cache (decision #29) until the AIT client is built (contract v1.0 received, WP-33); F12/F13 planned: F12 carries only `requestId`, `communityId`, `deliveryDay`, with the AIT API key as Bearer token |
 | P3.4 | position planner (`PositionPlanner.cs`) | pure calculation, no I/O |
 | P3.5 | trading client (`EgTtm.TradingPlatform`) | holds the trading API key (never logged, T17); retries only after 5xx with the same key (T22) |
 | P3.6 | trader API v1 (`TraderHost.cs`) | `dashboard` reads, `operator` starts runs; 401/403 logged (T6) |
@@ -278,7 +278,7 @@ flowchart LR
 | E1 | user | members and operators; today only team members via `kubectl port-forward`, later via Ingress + OIDC |
 | E2 | OctoMesh tenant `eg-ttm` | source of master data and readings; target of own meters (adapter) |
 | E3 | trading platforms (IMC) | contract draft 0.3.1, API key per platform |
-| E4 | AIT forecasting | contract not agreed yet |
+| E4 | AIT forecasting | forecast contract v1.0 (`Infos/openapi-v1.0.yaml`): one API key per EG, bound to our `communityId`, HTTPS in the cluster; another community's job answers `404`; host and key not issued yet. Daily-totals format (F14) not agreed |
 | E5 | team member with kubeconfig | personal kubeconfig, rights in our namespace only; can read Secrets |
 | E6 | OctoMesh Identity | issues service tokens (`client_credentials`, F19) and user logins (OIDC, F3) |
 | E7 | Kubernetes API server | run by FH IT; checks kubeconfigs, tunnels port-forward |
@@ -323,8 +323,8 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T20 | F10 | I | per-meter data in the position | H | mitigate | the trader has no per-meter data (T7); the position carries only community totals |
 | T21 | F11 | T | wrong or manipulated result (amount, price) | M | mitigate (planned) | validate results against our position (allocated ≤ requested, amount = quantity × price rounded); show deviations |
 | T22 | E3 | D | platform down, `429`, market `FAILED` | M | mitigate | timeouts, no blind retries (only after 5xx with the same key), `Retry-After`, status per delivery day in the dashboard |
-| T23 | F12 / F13 | I | AIT receives more than the agreed aggregates | M | mitigate | trader sends only community totals; contract with AIT lists the fields |
-| T24 | F13 | D / T | forecast missing, late or implausible | M | mitigate | defined fallback "simulated forecast" marked as such (decision #29) or error status; plausibility limits before submitting |
+| T23 | F12 / F13 | I | AIT receives more than the agreed aggregates | M | mitigate | the forecast request v1.0 has no data fields at all (`additionalProperties: false`); AIT's history comes only through the daily-totals interface (F14, community totals only) |
+| T24 | F13 | D / T | forecast missing, late or implausible | M | mitigate | defined fallback "simulated forecast" marked as such (decision #29) or error status; plausibility limits before submitting; v1.0 gives `modelVersion`, `dataUntil` (≤ D−2), `weatherFallback` and the backtest MAE to store and show |
 | T25 | F14 | S / E | someone other than AIT calls the daily totals API, or AIT asks for another community | H | mitigate (planned, M2) | OctoMesh token with tenant and role checked; only community totals; rejected requests logged (mandatory test) |
 | T26 | DS3 / E5 | I | everyone with namespace rights can read every Secret (`x` in k9s) | M | accept / transfer | only team members get kubeconfigs (infra); one Secret per service so a pod sees only its own (built: `eg-ttm-data-cache` holds the OctoMesh secret and the callers' keys, `eg-ttm-dashboard` only its keys for data cache and trader, `eg-ttm-trader` its keys and later the trading API key); no screenshots of `:secrets`; rotate when a key leaks |
 | T27 | E5 | R | no audit log of the Kubernetes API (who changed what) | L | transfer | API server belongs to FH IT; we document deployments in Git (manifests) and commit history |

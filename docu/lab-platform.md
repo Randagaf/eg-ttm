@@ -85,6 +85,7 @@ The course staff upgrades the platform in a window around **11.12.**, followed b
 | **20.11.** | **M2**: communities provide metering points and **daily totals ("Tagessummen/Tagesprofil") via a role-protected interface for AIT** | the dashboard's Core and OctoMesh code can be reused (see data-contract.md § 2) |
 | 20.–23.11. | OctoMesh upgrade window | rerun the live tests afterwards |
 | 27.11. | Lab 4a: derive the daily balance from the D+1 allocation | already computed by `DailyBalance`. Tasks we took from this lab: see below |
+| 27.11. | **AIT forecast contract v1.0** frozen (`Infos/openapi-v1.0.yaml`, received 11.12.): asynchronous `POST`/`GET /v1/forecasts`, one API key per EG | [data-contract.md § 2](data-contract.md#forecast-api-v10-eg--ait); client: roadmap WP-33 |
 | ~04.12. | Lab 4b: own meters via the adapter (e.g. a battery as two meters) | adapter routes in data-contract.md § 3 |
 | ~11.12. | M3: billing on real data, position from the AIT forecast to a test market, access matrix test. Lab date; platform upgrade window, then freeze | |
 | 15.01. | lab date (infra: NetworkPolicies, IMC platform infrastructure, load test) | |
