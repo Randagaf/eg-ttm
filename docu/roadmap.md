@@ -1,8 +1,8 @@
 # Roadmap (preliminary)
 
-Planning of the next steps as of 02.12.2026, task 4 from the lab of 27.11. Derived from the open rows in [requirements.md](requirements.md) and the course timeline ([lab-platform.md](lab-platform.md#course-timeline-from-the-course-repo--proposed)). Target design: [architecture.md](architecture.md#target-design-three-services). The team fills in the column "Who"; update status and dates after every lab.
+Planning of the next steps as of 02.12.2026 (updated 11.12.2026 with the new course material), task 4 from the lab of 27.11. Derived from the open rows in [requirements.md](requirements.md) and the course timeline ([lab-platform.md](lab-platform.md#course-timeline-from-the-course-repo--proposed)). Target design: [architecture.md](architecture.md#target-design-three-services). The team fills in the column "Who"; update status and dates after every lab.
 
-## Where we stand (02.12.2026)
+## Where we stand (11.12.2026)
 
 | Done | Open from earlier milestones |
 |---|---|
@@ -10,11 +10,13 @@ Planning of the next steps as of 02.12.2026, task 4 from the lab of 27.11. Deriv
 | trading client for contract draft 0.3.1 (tested against a fake) | **M2** role-protected daily-totals interface for AIT incl. client and contract (R-FC-1, T25) |
 | application design (three services), DFD + STRIDE threat model, requirements matrix | |
 | cloud-lab overlay (port-forward), OIDC login prepared | |
-| data cache as its own service (WP-16); all three services deployable together, trader with the simulator as sidecar in kind (WP-17) | |
+| data cache as its own service (WP-16); all three services deployable together, trader with the simulator as sidecar in kind (WP-17) | **M3** (~11.12.): position from the AIT forecast to a test market (WP-13), member billing (WP-12), access matrix test (WP-14) |
+| CI on GitHub Actions, images to `ghcr.io` (WP-32; the deploy waits for the CI ServiceAccount) | |
+| new on 11.12.: AIT forecast contract v1.0 (client: WP-33), own OIDC client allowed (login: WP-18), dash0 ready (WP-24) | |
 
 ## Work packages
 
-Status: **next** (until the lab of ~04.12.), **planned**, **blocked** (dependency missing), **done**.
+Status: **next** (until the next lab), **planned**, **blocked** (dependency missing), **done**.
 
 ### Until the next lab (~04.12.) and M3 (~11.12.)
 
