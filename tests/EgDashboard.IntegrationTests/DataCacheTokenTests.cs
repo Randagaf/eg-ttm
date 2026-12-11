@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using EgTtm.DataCache.Api;
 using EgTtm.DataCache.Contracts;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -208,6 +211,32 @@ public sealed class DataCacheTokenTests : IDisposable
 
         Assert.Equal(2, afterFirst); // discovery + keys
         Assert.Equal(afterFirst, OctoMesh.DiscoveryRequests);
+    }
+
+    [Fact]
+    public void Only_routes_under_the_AIT_path_allow_ait_and_they_allow_nobody_else()
+    {
+        _app.CreateClient();
+        var routes = _app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText is { } raw
+                && (raw.StartsWith(DataCacheApi.BasePath, StringComparison.Ordinal) || raw.StartsWith(DataCacheApi.AitBasePath, StringComparison.Ordinal)))
+            .ToList();
+
+        Assert.NotEmpty(routes);
+        Assert.All(routes, route =>
+        {
+            var callers = route.Metadata.GetMetadata<DataCacheApiEndpoints.AllowedCallers>();
+            Assert.NotNull(callers); // deny by default: every route names its callers
+            var underAit = route.RoutePattern.RawText!.StartsWith(DataCacheApi.AitBasePath, StringComparison.Ordinal);
+            if (underAit)
+            {
+                Assert.Equal([DataCacheApi.Callers.Ait], callers.Names);
+            }
+            else
+            {
+                Assert.DoesNotContain(DataCacheApi.Callers.Ait, callers.Names);
+            }
+        });
     }
 
     [Fact]

@@ -1,5 +1,5 @@
-# Cluster-internal only (ClusterIP): the dashboard (and the trader) call the API v1 here with
-# their own keys. Never behind an Ingress.
+# ClusterIP: the dashboard and the trader call the API v1 here with their own keys. Only the AIT
+# interface (/ait/) may be published, by the optional Ingress component deploy/cloud-lab/ait.
 apiVersion: v1
 kind: Service
 metadata:

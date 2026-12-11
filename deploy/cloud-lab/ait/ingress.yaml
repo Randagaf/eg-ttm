@@ -1,0 +1,29 @@
+# AIT reads our community totals here with an OctoMesh token of our client eg-ttm-ait; the data
+# cache checks the token (decision #42). ONLY the path prefix /ait/ is forwarded: the internal API
+# /api/v1 (per-meter data, keys of our own services), /health and /metrics stay cluster-internal.
+# No tls: block: the wildcard certificate *.machasing.com applies. Host scheme <gruppe>-<dienst>.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: eg-ttm-data-cache-ait
+  annotations:
+    # HTTP is not redirected to HTTPS by default in cloud-lab (infra test of 26.11.).
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    # The route is reachable from the internet: limit requests and connections per client IP and
+    # the request size (AIT only sends GET requests).
+    nginx.ingress.kubernetes.io/limit-rps: "5"
+    nginx.ingress.kubernetes.io/limit-connections: "10"
+    nginx.ingress.kubernetes.io/proxy-body-size: "16k"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: eg-ttm-ait.machasing.com
+      http:
+        paths:
+          - path: /ait/
+            pathType: Prefix
+            backend:
+              service:
+                name: eg-ttm-data-cache
+                port:
+                  number: 80

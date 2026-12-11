@@ -14,6 +14,13 @@ public static class DataCacheApi
     public const string ApiKeyHeader = "X-Api-Key";
     public const string RequestIdHeader = "X-Request-Id";
 
+    /// <summary>
+    /// Base path of the interface for AIT (decision #41), versioned on its own and the only path the
+    /// AIT Ingress forwards (<c>deploy/cloud-lab/ait</c>). Only caller <see cref="Callers.Ait"/>; its
+    /// routes follow once the format is agreed with AIT (roadmap WP-10).
+    /// </summary>
+    public const string AitBasePath = "/ait/v1";
+
     /// <summary>GET ?from=YYYY-MM-DD&amp;to=YYYY-MM-DD (Vienna days) → <see cref="DayRangeDto{T}"/> of <see cref="DailyBalanceDto"/>.</summary>
     public const string DailyBalances = BasePath + "/community/daily-balances";
 

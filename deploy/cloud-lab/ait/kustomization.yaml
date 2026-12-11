@@ -1,0 +1,11 @@
+# Optional component: public Ingress for the AIT interface of the data cache (decision #41).
+# NOT active yet; switch it on once the OIDC client eg-ttm-ait exists, the daily-totals route is
+# built (roadmap WP-10) and the infra team has confirmed that an OctoMesh service token counts as
+# the login of the AAA rule (roadmap WP-39). Add to deploy/cloud-lab/kustomization.yaml:
+#   components:
+#     - ait
+# Steps and checks: docu/operations.md#publish-the-ait-interface
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - ingress.yaml

@@ -81,6 +81,13 @@ public static class DataCacheApiEndpoints
         api.MapGet("/metering-points/{rtId}/values", MeteringPointValues).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
         api.MapGet("/status", Status).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
         api.MapPost("/cache/clear", ClearCache).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
+
+        // The interface for AIT: same authentication, its own path (the only one behind the AIT
+        // Ingress) and only the caller "ait". Its routes follow with the agreed format (roadmap WP-10).
+        var ait = app.MapGroup(DataCacheApi.AitBasePath)
+            .AllowAnonymous()
+            .DisableAntiforgery();
+        ait.AddEndpointFilter(Authenticate);
         return app;
     }
 
