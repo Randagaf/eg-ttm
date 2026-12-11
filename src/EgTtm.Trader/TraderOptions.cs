@@ -19,8 +19,11 @@ public sealed class TraderOptions : IValidatableObject
 
     public bool SchedulerEnabled { get; set; } = true;
 
-    /// <summary>Forecast source; only "Simulated" until the AIT contract exists (decision #29).</summary>
-    public string Forecast { get; set; } = "Simulated";
+    public const string ForecastSimulated = "Simulated";
+    public const string ForecastAit = "Ait";
+
+    /// <summary>Forecast source: <c>Simulated</c> (decision #29) or <c>Ait</c> (section <c>Ait</c>, decision #44).</summary>
+    public string Forecast { get; set; } = ForecastSimulated;
 
     /// <summary>The simulated forecast for day d uses the actuals of day d − this many days (same weekday a week before).</summary>
     [Range(2, 28)]
@@ -36,9 +39,9 @@ public sealed class TraderOptions : IValidatableObject
             yield return new ValidationResult("Trader:Interval must be at least 10 seconds.");
         }
 
-        if (!string.Equals(Forecast, "Simulated", StringComparison.Ordinal))
+        if (Forecast is not (ForecastSimulated or ForecastAit))
         {
-            yield return new ValidationResult("Trader:Forecast: only 'Simulated' exists until the AIT contract is agreed.");
+            yield return new ValidationResult("Trader:Forecast must be Simulated or Ait.");
         }
 
         foreach (var (name, key) in Callers)

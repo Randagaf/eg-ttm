@@ -95,8 +95,8 @@ To clarify with the IMC groups; until then the simulator and the trader follow t
 
 Two directions (course page 09 "Team Prognose"):
 
-- **AIT → EG, daily totals:** the EG provides **daily totals / daily profile of the community** ("Tagessummen/Tagesprofil"), role-protected, with a dedicated client for AIT. Due at **M2 (20.11.2026)**. After M2, AIT gets our data only through this interface (its read access to the reference tenants ended with M2). **Status: format not agreed with AIT yet** (see the reference below).
-- **EG → AIT, forecast:** the EG fetches the day-ahead forecast for delivery day D. **Status: contract v1.0 received** (below); not implemented yet, the trader still uses its simulated forecast (decision #29).
+- **AIT → EG, daily totals:** the EG provides **daily totals / daily profile of the community** ("Tagessummen/Tagesprofil"), role-protected, with a dedicated client for AIT. Due at **M2 (20.11.2026)**. After M2, AIT gets our data only through this interface (its read access to the reference tenants ended with M2). **Status: format not agreed with AIT yet** (see the reference below). Decided 11.12. (decision #41): AIT calls the data cache under **`/ait/v1/…`** (its own version, separate from our internal API `/api/v1`) through its own Ingress `https://eg-ttm-ait.machasing.com` (only `/ait/` is forwarded) with a token of our OIDC client `eg-ttm-ait` (`client_credentials`, no roles; checked as in § 5); the format is agreed with AIT before the endpoint is built (roadmap WP-10, WP-38, WP-39).
+- **EG → AIT, forecast:** the EG fetches the day-ahead forecast for delivery day D. **Status: client built** (11.12., `src/EgTtm.Trader/AitForecast.cs`, tested against a contract-checked fake; decision #44), switched on with `Trader:Forecast=Ait` once AIT gives us a host and our API key; until then the trader uses its simulated forecast (decision #29). The position uses AIT's `netKwh`.
 
 ### Forecast API v1.0 (EG → AIT)
 
@@ -133,9 +133,25 @@ How the fields map to the assignment (PDF slide 8, R-FC-2): consumption, product
 | Question | Our interpretation until answered |
 |---|---|
 | Which of the three AIT services do we use, under which host, and who issues our API key? | none configured; the trader keeps the simulated forecast |
-| `netKwh` = `P.01T` − (consumption − `G.03`) = `G.01T` − consumption (contributed production) differs from the assignment's `E_net = E_prod − E_cons` (slide 6) and from our `PositionPlanner`, which uses measured production `G.01`. Which one is the position? | to decide in the team (open question in [roadmap.md](roadmap.md) WP-33); until then the trader keeps `G.01` production − consumption. The difference is the rounding of the allocation plus any participation factor below 1 |
+| `netKwh` = `P.01T` − (consumption − `G.03`) = `G.01T` − consumption (contributed production) differs from the assignment's `E_net = E_prod − E_cons` (slide 6) and from our `PositionPlanner`, which uses measured production `G.01`. Which one is the position? | **decided 11.12. (decision #44): the position uses AIT's `netKwh`**; consumption and production are stored and shown too. The simulated forecast keeps production − consumption. The difference is the rounding of the allocation plus any participation factor below 1 |
 | How does AIT get our history and master data (`404` "no master data received")? Through our daily-totals interface (course page 09), a push from us, or something else? | open; part of WP-10 |
 | `communityId` for us: the tenant name `eg-ttm` (the contract's example uses `eg-lehrende`)? | `eg-ttm` |
+
+### Questions to agree with AIT on the daily totals (roadmap step 3)
+
+To settle before the route `/ait/v1/…` is built (decision #41: format first). The right column is our proposal; it follows the course example below and what the data cache already computes.
+
+| # | Question | Our proposal |
+|---|---|---|
+| 1 | Which registers do you need? | consumption `1-1:1.9.0 G.01`, production `1-1:2.9.0 G.01`, `G.01T`, `G.03`, `P.01T` (your `netKwh` needs `P.01T`, consumption and `G.03`); never per metering point |
+| 2 | Daily totals, a 96-slot profile, or both? | daily totals per Vienna day; the 15-minute community profile (92/96/100 slots on DST days) as a second route if your model needs it |
+| 3 | Period per request, largest range, how far back? | `from`/`to` (Vienna days, inclusive), at most 92 days per request (our `Data:MaxRangeDays`), history from the first day of our tenant's data |
+| 4 | Missing and late values: how do you want to see data quality? | per day and register the value count (`expected`/`received`), a quality level (complete, gaps, missing), and whether the day is final (after 06:00 Vienna on d+1) or may still change |
+| 5 | Error format? | `application/problem+json` like your forecast contract (`type`, `title`, `status`, `detail`, `instance`), never input data |
+| 6 | Authentication and how the secret reaches you | `Authorization: Bearer` with an OctoMesh token of our client `eg-ttm-ait` (`client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`); the client secret handed over in person in the lab, never by chat, ticket or repo (course page 13) |
+| 7 | Address | `https://eg-ttm-ait.machasing.com/ait/v1/…` (only this path is public) |
+| 8 | How often and when do you call? | so we can size the rate limit (now 5 requests/s per client IP) and know when our data must be final (your forecast for D uses data up to D−2) |
+| 9 | Versioning | path version `/ait/v1`; later changes only additive, like your contract |
 
 ### Reference: the course example "Tagessummen" (not a contract)
 
@@ -197,7 +213,7 @@ The queries the dashboard sends are in `src/EgDashboard.OctoMesh/Queries.cs`.
 
 Between our own services ([architecture.md](architecture.md#internal-apis-version-1)); implemented by the data cache service (`src/EgTtm.DataCache/Api/`), shapes and routes in `src/EgTtm.DataCache.Contracts` (shared by the callers). Base path `/api/v1`, JSON (camelCase), days are Vienna days (`YYYY-MM-DD`), times UTC (RFC 3339), energy in kWh.
 
-**Authentication:** header `X-Api-Key` with the key of the calling service (`InternalApi:Callers:<caller>`, one key per service, at least 24 characters, from a Kubernetes Secret). Missing or unknown key: `401 UNAUTHORIZED`; a known caller on an endpoint it may not use: `403 FORBIDDEN`. Both are logged (category `EgTtm.DataCache.Access`: status, request ID, caller, endpoint, remote address; never the key). The data cache has no user login; the service is only reachable inside the cluster (ClusterIP, no Ingress). `X-Request-Id` (1–128 characters) is taken over or created and returned in the header and in every error body `{ code, message, requestId }`; the dashboard sends its own, so one ID connects both logs.
+**Authentication:** header `X-Api-Key` with the key of the calling service (`InternalApi:Callers:<caller>`, one key per service, at least 24 characters, from a Kubernetes Secret). **AIT** (caller `ait`) instead sends `Authorization: Bearer <OctoMesh access token>` of our client `eg-ttm-ait` (`client_credentials`, `acr_values=tenant:eg-ttm`; decision #41): the data cache checks signature (RS256, keys from the issuer's discovery), issuer, lifetime, optionally audience, then `tenant_id` = `eg-ttm` and the client ID (decision #42). A request with both headers is refused. Missing, unknown or invalid key or token: `401 UNAUTHORIZED` (with `WWW-Authenticate: Bearer` for tokens); a known caller on an endpoint it may not use: `403 FORBIDDEN`; signing keys not reachable: `503 UPSTREAM_ERROR` with `upstreamKind` `Identity`. Rejections are logged (category `EgTtm.DataCache.Access`: status, request ID, caller, reason, endpoint, remote address; never the key or token). Until the daily-totals route exists (roadmap WP-10), `ait` may use none of the endpoints below. The data cache has no user login; the service is only reachable inside the cluster (ClusterIP, no Ingress). `X-Request-Id` (1–128 characters) is taken over or created and returned in the header and in every error body `{ code, message, requestId }`; the dashboard sends its own, so one ID connects both logs.
 
 | Endpoint | Callers | Answer |
 |---|---|---|
@@ -221,4 +237,4 @@ Implemented in `src/EgTtm.Trader` (`TraderHost.cs`), shapes in `src/EgTtm.Trader
 | `GET /api/v1/positions/{deliveryDate}` | dashboard, operator | one `DeliveryDayDto`; `404 NOT_FOUND` when the trader has nothing for the day |
 | `POST /api/v1/runs?deliveryDate=` | **operator only** | plans the day (default: the next delivery day) and fetches the results of all unfinished days → `RunResultDto`; `409 PLATFORM_NOT_CONFIGURED` when no trading platform is configured (nothing planned or sent) |
 
-`DeliveryDayDto`: `status` (`NO_MARKET`, `FORECAST_UNAVAILABLE`, `ZERO_POSITION`, `PENDING_SUBMISSION`, `SUBMITTED`, `TOO_LATE`, `CLOSED`, `SETTLED`, `REJECTED`, `MARKET_FAILED`, `ERROR`) with `statusReason`; `forecast` (source `SIMULATED` until AIT, version, production, consumption, `basedOn`); `netKwh`, `positionType`, `quantityKwh`; `platform` (position ID, idempotency key, platform status, rejection reason); `market` (status, `closesAt`, `closedAt`, `settledAt`, `failureReason`); `settlement` (requested, allocated, not allocated kWh, reason, amount, trades with direction, price, amount); `lastError` (code, message, request ID); `history` (every step with time).
+`DeliveryDayDto`: `status` (`NO_MARKET`, `FORECAST_UNAVAILABLE`, `ZERO_POSITION`, `PENDING_SUBMISSION`, `SUBMITTED`, `TOO_LATE`, `CLOSED`, `SETTLED`, `REJECTED`, `MARKET_FAILED`, `ERROR`) with `statusReason`; `forecast` (`source` `AIT` or `SIMULATED`, `version` = model version, `productionKwh`, `consumptionKwh`, `basedOn` = last day of data (AIT: `dataUntil`), `retrievedAt`, `netKwh` (AIT's net, used for the position), `ait` (`requestId`, `backtestMaeNetKwh`, `backtestDays`, `netKwhLower`, `netKwhUpper`, `uncertaintyLevel`, `weatherSource`, `weatherFallback`), `fallbackReason` (why the simulated forecast stood in for AIT)); `netKwh`, `positionType`, `quantityKwh`; `platform` (position ID, idempotency key, platform status, rejection reason); `market` (status, `closesAt`, `closedAt`, `settledAt`, `failureReason`); `settlement` (requested, allocated, not allocated kWh, reason, amount, trades with direction, price, amount); `lastError` (code, message, request ID); `history` (every step with time).

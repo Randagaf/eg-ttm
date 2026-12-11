@@ -26,7 +26,26 @@ builder.Services.AddHttpClient<DataCacheClient>((provider, http) =>
     http.Timeout = options.RequestTimeout;
 });
 
-builder.Services.AddSingleton<IForecastSource, SimulatedForecastSource>();
+// Forecast: simulated (decision #29), or AIT with the simulated forecast as fallback (decision #44).
+builder.Services.AddOptions<AitForecastOptions>().Bind(builder.Configuration.GetSection(AitForecastOptions.SectionName)).ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<AitForecastOptions>, AitForecastOptionsValidation>();
+builder.Services.AddHttpClient<AitForecastClient>((provider, http) =>
+{
+    var options = provider.GetRequiredService<IOptions<AitForecastOptions>>().Value;
+    if (options.BaseUrl is { } url)
+    {
+        http.BaseAddress = url.AbsoluteUri.EndsWith('/') ? url : new Uri(url.AbsoluteUri + "/");
+    }
+
+    http.Timeout = options.RequestTimeout;
+});
+builder.Services.AddSingleton<SimulatedForecastSource>();
+builder.Services.AddSingleton<AitForecastSource>();
+builder.Services.AddSingleton<FallbackForecastSource>();
+builder.Services.AddSingleton<IForecastSource>(provider =>
+    provider.GetRequiredService<IOptions<TraderOptions>>().Value.Forecast == TraderOptions.ForecastAit
+        ? provider.GetRequiredService<FallbackForecastSource>()
+        : provider.GetRequiredService<SimulatedForecastSource>());
 builder.Services.AddSingleton<TraderStore>();
 builder.Services.AddSingleton<TraderService>();
 builder.Services.AddHostedService<TraderScheduler>();

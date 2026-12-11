@@ -14,6 +14,8 @@ namespace EgTtm.TradingContract;
 /// (JSON Schema 2020-12 incl. <c>additionalProperties</c>, patterns, <c>if/then</c>, formats) and the
 /// contract's own rules that a schema cannot express (<c>x-maxDecimals</c>, <c>requestId</c> equal to
 /// the <c>X-Request-Id</c> header). Every method returns the list of violations; empty means conform.
+/// Other OpenAPI 3.1 contracts load with <see cref="Load"/>, e.g. the AIT forecast contract
+/// (<c>Infos/openapi-v1.0.yaml</c>: responses as <c>$ref</c>, bodies as <c>application/problem+json</c>).
 /// </summary>
 public sealed partial class OpenApiContract
 {
@@ -48,6 +50,10 @@ public sealed partial class OpenApiContract
     public JsonNode Document => _spec.DeepClone();
 
     public static OpenApiContract Load(string path) => new(YamlToJson.Read(path));
+
+    /// <summary>A file of this repository by its path from the root, e.g. <c>Infos/openapi-v1.0.yaml</c>.</summary>
+    public static string RepositoryFile(string relativePath) =>
+        Path.Combine(RepositoryRoot(), relativePath.Replace('/', Path.DirectorySeparatorChar));
 
     /// <summary>Checks a request a client sends. <paramref name="pathAndQuery"/> is relative to the server URL.</summary>
     public IReadOnlyList<string> CheckRequest(
@@ -147,11 +153,15 @@ public sealed partial class OpenApiContract
 
         var where = $"{method.ToUpperInvariant()} {match.Template.Text} → {status}";
         var statusKey = status.ToString(CultureInfo.InvariantCulture);
-        if (match.Operation["responses"]?[statusKey] is not JsonObject response)
+        if (match.Operation["responses"]?[statusKey] is not JsonObject documented)
         {
             errors.Add($"{where}: status {status} is not documented for this operation");
             return errors;
         }
+
+        // A response is inline or a $ref to components/responses.
+        var responsePointer = documented["$ref"]?.GetValue<string>().TrimStart('#') ?? $"{match.Pointer}/responses/{statusKey}";
+        var response = Navigate(responsePointer);
 
         if (response["headers"] is JsonObject documentedHeaders)
         {
@@ -180,7 +190,8 @@ public sealed partial class OpenApiContract
             }
         }
 
-        if (response["content"]?["application/json"] is null)
+        var mediaType = new[] { "application/json", "application/problem+json" }.FirstOrDefault(m => response["content"]?[m] is not null);
+        if (mediaType is null)
         {
             if (!string.IsNullOrEmpty(body))
             {
@@ -196,7 +207,7 @@ public sealed partial class OpenApiContract
             return errors;
         }
 
-        var statusPointer = $"{match.Pointer}/responses/{statusKey}/content/application~1json/schema";
+        var statusPointer = $"{responsePointer}/content/{Escape(mediaType)}/schema";
         errors.AddRange(ValidateJson(statusPointer, body, $"{where} body"));
 
         // The error body repeats the response header X-Request-Id (contract "Request-ID und Protokollierung").
@@ -358,13 +369,15 @@ public sealed partial class OpenApiContract
     private static string Escape(string segment) =>
         segment.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
 
-    private static string FindSpecFile()
+    private static string FindSpecFile() => RepositoryFile("Infos/HandelsplatformAPI.yaml");
+
+    private static string RepositoryRoot()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
             if (File.Exists(Path.Combine(directory.FullName, "EG-TTM.slnx")))
             {
-                return Path.Combine(directory.FullName, "Infos", "HandelsplatformAPI.yaml");
+                return directory.FullName;
             }
         }
 

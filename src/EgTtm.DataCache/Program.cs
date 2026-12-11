@@ -58,6 +58,7 @@ namespace EgTtm.DataCache
         IOptions<OctoMeshOptions> octoMesh,
         IOptions<DataOptions> data,
         IOptions<InternalApiOptions> api,
+        IOptions<OctoMeshTokenOptions> tokens,
         IDayCache cache,
         ILogger<StartupConfigurationLogger> logger) : IHostedService
     {
@@ -68,14 +69,16 @@ namespace EgTtm.DataCache
             LogConfiguration(logger, octo.Tenant, octo.ClientId, octo.GraphQlUrl.ToString(), octo.TokenUrl.ToString(),
                 settings.CacheEnabled, cache is SqliteDayCache sqlite ? sqlite.Path : "-",
                 settings.CutOff.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
-                string.Join(", ", api.Value.Callers.Keys.Order()));
+                string.Join(", ", api.Value.Callers.Keys.Order()),
+                string.Join(", ", tokens.Value.ActiveClients.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}={c.Value}")),
+                tokens.Value.Enabled ? tokens.Value.Issuer : "-");
             return Task.CompletedTask;
         }
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
         [LoggerMessage(Level = LogLevel.Information,
-            Message = "Data cache for tenant {Tenant} (client {ClientId}), GraphQL {GraphQlUrl}, token {TokenUrl}, cache enabled {CacheEnabled} at {CachePath}, cut-off {CutOff} Europe/Vienna, API callers [{Callers}]")]
-        private static partial void LogConfiguration(ILogger logger, string tenant, string clientId, string graphQlUrl, string tokenUrl, bool cacheEnabled, string cachePath, string cutOff, string callers);
+            Message = "Data cache for tenant {Tenant} (client {ClientId}), GraphQL {GraphQlUrl}, token {TokenUrl}, cache enabled {CacheEnabled} at {CachePath}, cut-off {CutOff} Europe/Vienna, API callers [{Callers}], token callers [{TokenCallers}] from issuer {TokenIssuer}")]
+        private static partial void LogConfiguration(ILogger logger, string tenant, string clientId, string graphQlUrl, string tokenUrl, bool cacheEnabled, string cachePath, string cutOff, string callers, string tokenCallers, string tokenIssuer);
     }
 }

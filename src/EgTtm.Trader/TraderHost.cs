@@ -18,6 +18,7 @@ public sealed partial class TraderScheduler(
     IOptions<TraderOptions> options,
     IOptions<DataCacheOptions> dataCache,
     IOptions<TradingPlatformOptions> platform,
+    IOptions<AitForecastOptions> ait,
     [FromKeyedServices(TraderClock.Key)] TimeProvider clock,
     ILogger<TraderScheduler> logger)
     : BackgroundService
@@ -26,7 +27,10 @@ public sealed partial class TraderScheduler(
     {
         var settings = options.Value;
         LogConfiguration(logger, settings.RunAtLocalTime.ToString("HH:mm", CultureInfo.InvariantCulture), settings.Interval, settings.SchedulerEnabled,
-            settings.Forecast, dataCache.Value.BaseUrl?.ToString() ?? "-", platform.Value.Enabled ? platform.Value.BaseUrl?.ToString() ?? "-" : "(none)",
+            settings.Forecast == TraderOptions.ForecastAit
+                ? $"Ait ({ait.Value.BaseUrl}, community {ait.Value.CommunityId}, fallback {ait.Value.Fallback})"
+                : settings.Forecast,
+            dataCache.Value.BaseUrl?.ToString() ?? "-", platform.Value.Enabled ? platform.Value.BaseUrl?.ToString() ?? "-" : "(none)",
             string.Join(", ", settings.Callers.Keys.Order(StringComparer.Ordinal)));
 
         if (!platform.Value.Enabled)

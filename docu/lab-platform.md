@@ -132,8 +132,8 @@ To be prepared by the lab of 15.01.2027, with where we stand and the work packag
 | 2 | Finalise the market connection (IMC) | client and simulator for draft 0.3.1 done (WP-04, WP-07); open: contract v1.0 and example data (WP-27), host, API key and test market (WP-13); the infra team prepares the IMC platforms' namespaces by 15.01. |
 | 3 | Finalise the Secure-by-Design (SbD) project planning | WP-34 |
 | 4 | Integrate the SbD measures | WP-35 (the measures from WP-34) |
-| 5 | Threat model incl. a STRIDE overview of the modules and the derived measures | STRIDE table T1–T35 per element and flow and DFD per service exist ([security.md](security.md#threat-model-stride)); overview per module and the list of measures: WP-36 |
-| 6 | Completed planning of the ASVS Level 1 checks | WP-37 |
+| 5 | Threat model incl. a STRIDE overview of the modules and the derived measures | done 11.12. (WP-36): STRIDE table T1–T56 and [overview per module](security.md#stride-overview-per-module) with decisions, measures and their work packages |
+| 6 | Completed planning of the ASVS Level 1 checks | draft done 11.12. (WP-37): [ASVS 5.0 Level 1 check plan](security.md#asvs-50-level-1-check-plan), version to confirm with the course staff |
 
 ## Reference tenants
 

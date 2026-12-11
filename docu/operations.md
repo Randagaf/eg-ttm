@@ -308,6 +308,22 @@ Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --pro
 
 `Authentication:Enabled` is read once at start-up; the app refuses to start if the final configuration says otherwise than at registration, so the login can never end up silently off.
 
+## Publish the AIT interface
+
+AIT reads our community totals from the data cache under `/ait/v1/…` ([data-contract.md § 2](data-contract.md#2-analytics-interface-eg--ait), decision #41) with an OctoMesh token of our client `eg-ttm-ait` (the data cache's check: `InternalApi:Tokens:*` in [Configuration](#data-cache-srcegttmdatacache), decision #42). The optional component `deploy/cloud-lab/ait` adds the Ingress `eg-ttm-ait.machasing.com` that forwards **only** the path prefix `/ait/` to the data cache (class `nginx`, `force-ssl-redirect`, at most 5 requests/s and 10 connections per client IP, request bodies up to 16 KB, no `tls:` block). `/api/v1`, `/health`, `/metrics` and the probes stay cluster-internal. **Off** until (roadmap WP-39):
+
+- the OIDC client `eg-ttm-ait` exists in the Studio (`client_credentials`, secret, no roles; roadmap step 1) and the claim names of its token are confirmed,
+- the daily-totals route is built (WP-10; until then every `/ait/v1/…` request is `404`),
+- the infra team has confirmed that an OctoMesh service token counts as the login of the AAA rule ([lab-platform.md](lab-platform.md#infra-services-and-aaa-rules-service-catalogue-26112026)).
+
+Then add `components: [ait]` to `deploy/cloud-lab/kustomization.yaml` and `kubectl apply -k deploy/cloud-lab`. Check from outside the FH VPN:
+
+1. `https://eg-ttm-ait.machasing.com/ait/v1/…` with a token of `eg-ttm-ait` (`client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`): `200`; without a token `401`, with a token of `eg-ttm-api` `401` (and an entry in `EgTtm.DataCache.Access`).
+2. `https://eg-ttm-ait.machasing.com/api/v1/status`, `/health` and `/metrics`: `404` from the Ingress (not forwarded).
+3. `http://eg-ttm-ait.machasing.com/ait/v1/…` redirects to `https://`.
+
+The data cache logs the Ingress controller as remote address, not AIT's address.
+
 ## Trader
 
 `src/EgTtm.Trader` ([architecture.md](architecture.md#daily-flow-of-the-trader)): every `Trader:Interval` it fetches the results of unfinished delivery days and, from `Trader:RunAtLocalTime` (Vienna) on, plans the next delivery day: forecast (simulated: actuals of the same weekday one week earlier from the data cache API), `E_net`, at most one position on the trading platform, corrections only before `closesAt`. Every step is stored with its reason in the SQLite file `Trader:StorePath` (one state per day plus an append-only history).
@@ -357,13 +373,21 @@ curl -X POST -H "X-Api-Key: local-operator-key-0123456789abc" "http://localhost:
 | `Trader:RunAtLocalTime` | `09:00` | from this Vienna time on, runs plan the next delivery day |
 | `Trader:Interval` | `00:15:00` | scheduler interval (≥ 10 s) |
 | `Trader:SchedulerEnabled` | `true` | `false`: runs only via `POST /api/v1/runs` |
-| `Trader:Forecast` / `SimulatedForecastLagDays` | `Simulated` / `7` | forecast source until an AIT service is connected (decision #29; the AIT client for contract v1.0 is not built yet, roadmap WP-33) |
+| `Trader:Forecast` | `Simulated` | `Simulated` (decision #29) or `Ait` (AIT forecast contract v1.0 with the settings `Ait:*` below, decision #44). Stays `Simulated` until AIT gives us a host and our API key |
+| `Trader:SimulatedForecastLagDays` | `7` | the simulated forecast for day d uses the actuals of d − this many days |
+| `Ait:BaseUrl` | — | AIT forecast service, HTTPS (http only on loopback); required with `Trader:Forecast=Ait` |
+| `Ait:ApiKey` | — | **secret**: our community's API key from AIT (`Authorization: Bearer`); Secret `eg-ttm-trader` key `Ait__ApiKey` or user-secrets, never in a repo file |
+| `Ait:CommunityId` | `eg-ttm` | `communityId` in the request; must match the key (else `403`) |
+| `Ait:PollInterval` / `PollTimeout` | `00:00:02` / `00:00:30` | status requests while the job is `PENDING`; after `PollTimeout` the run gives up and the next run (`Trader:Interval`) asks again with the same `requestId` |
+| `Ait:RequestTimeout` | `00:00:30` | per HTTP request |
+| `Ait:Fallback` | `Simulated` | while AIT has no usable forecast: `Simulated` = use the simulated forecast, marked with the reason (`fallbackReason`), corrected once AIT answers; `None` = no forecast, status `FORECAST_UNAVAILABLE`, no position |
+| `Ait:PlausibleMaxKwh` | `100000` | consumption or production per day above this, negative values, `netKwh` outside [−consumption, production] or `dataUntil` later than D−2: the result is refused (treated like no forecast) |
 | `Trader:Callers:dashboard` / `operator` | — | **secret**: keys of the callers of the trader API |
 | `DataCache:BaseUrl` / `ApiKey` / `RequestTimeout` | `http://localhost:8081` / — / `00:00:30` | data cache API; the key is **secret** (the data cache's key for caller `trader`) |
 | `TradingPlatform:*` | off | trading platform client (`Enabled`, `BaseUrl` HTTPS except loopback, `ApiKey` **secret**, `RequestTimeout`); Development: the local simulator. Off: the trader plans nothing (see above) |
 | `Logging:Format` | `json` (`simple` in Development) | log format on stdout |
 
-Endpoints: `/healthz`, `/readyz` (store usable), `/health` (also `trading-platform`: configured or not), `/metrics`, the API in [data-contract.md § 6](data-contract.md#6-internal-api-of-the-trader-v1). Logs: category `EgTtm.Trader.TraderScheduler` (effective configuration at start, without keys; the warning when no platform is configured), `EgTtm.Trader.TraderService` (every step per delivery day with status), `EgTtm.Trader.Access` (refused API calls), `EgTtm.TradingPlatform.TradingPlatformClient` (failed platform calls with request ID). Missing or invalid settings stop the start with one critical log line (exit code 1).
+Endpoints: `/healthz`, `/readyz` (store usable), `/health` (also `trading-platform`: configured or not), `/metrics`, the API in [data-contract.md § 6](data-contract.md#6-internal-api-of-the-trader-v1). Logs: category `EgTtm.Trader.TraderScheduler` (effective configuration at start incl. the forecast source and AIT host, without keys; the warning when no platform is configured), `EgTtm.Trader.TraderService` (every step per delivery day with status), `EgTtm.Trader.AitForecastSource` (job created / done with model version and net / failed / refused result / not reachable; **Error** when AIT refuses our key (`401`/`403`) or our request (`400`)), `EgTtm.Trader.FallbackForecastSource` (warning with the reason when the simulated forecast stands in), `EgTtm.Trader.Access` (refused API calls), `EgTtm.TradingPlatform.TradingPlatformClient` (failed platform calls with request ID). Missing or invalid settings stop the start with one critical log line (exit code 1).
 
 ## Local trading platform simulator
 
@@ -427,6 +451,12 @@ How it behaves (all from the contract, details and tests in [testing.md](testing
 | `Data:MasterDataCacheDuration` | `00:05:00` | reuse of the metering point list |
 | `Data:MaxRangeDays` / `MaxParallelQueries` | `92` / `4` | largest date range per request / parallel OctoMesh queries |
 | `InternalApi:Callers:dashboard` / `InternalApi:Callers:trader` | — (no caller: every API request 401) | **secret**: key of each service that calls the API `/api/v1` (at least 24 characters, each different); Kubernetes Secret or user-secrets, never in a repo file. Generate e.g. with `openssl rand -base64 32` |
+| `InternalApi:Tokens:Clients:ait` | `eg-ttm-ait` | OctoMesh client whose access tokens make the caller `ait` (AIT, decision #41); not secret. Must start with `{Tenant}-`. Empty = no token caller: every `Authorization: Bearer` request 401, the issuer is never asked. Only `ait` may use a token |
+| `InternalApi:Tokens:Issuer` | `https://connect.machasing.com/` | must equal the token's `iss`; discovery document and signing keys come from `{Issuer}.well-known/openid-configuration`. https only (http only on loopback, for tests) |
+| `InternalApi:Tokens:Tenant` | `eg-ttm` | the token's tenant claim must have this value |
+| `InternalApi:Tokens:TenantClaim` / `ClientIdClaim` | `tenant_id` / `client_id` | claim names; `tenant_id` is documented by OctoMesh, `client_id` is the usual name and is confirmed with the first real token (roadmap step 1) |
+| `InternalApi:Tokens:Audience` | — (not checked) | when set, the token's `aud` must contain it |
+| `InternalApi:Tokens:ClockSkew` | `00:01:00` | tolerance for `exp`/`nbf` (0 to 5 minutes) |
 | `Logging:Format` | `json` (`simple` in Development) | log format on stdout |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | — | when set, metrics and traces are also exported via OTLP. In cloud-lab the cluster sets it for dash0: **never set it in our manifests** ([dash0](#dash0-cloud-lab)) |
 
@@ -488,12 +518,12 @@ Worth knowing:
 
 | Service | Category | When |
 |---|---|---|
-| data cache | `EgTtm.DataCache.StartupConfigurationLogger` | at start: tenant, client, URLs, cache path, cut-off, names of the API callers (never a secret or key) |
+| data cache | `EgTtm.DataCache.StartupConfigurationLogger` | at start: tenant, client, URLs, cache path, cut-off, names of the API callers, token callers with their client ID and the issuer (never a secret or key) |
 | data cache | `EgDashboard.OctoMesh.AccessTokenProvider` | token issued / rejected (OAuth error code) / identity unreachable |
 | data cache | `EgDashboard.OctoMesh.GraphQlClient` | failed queries with operation, HTTP status, GraphQL error code |
 | data cache | `EgTtm.DataCache.Data.EnergyDataService` | failed reads; frozen days that stay live because they are incomplete |
 | data cache | `EgTtm.DataCache.Data.SqliteDayCache` | cache opened, cleared, unreadable entries |
-| data cache | `EgTtm.DataCache.Access` | every rejected API request (401/403) with request ID, caller, endpoint and remote address, never the key: evidence for the security test "foreign access is rejected and logged"; also who cleared the cache |
+| data cache | `EgTtm.DataCache.Access` | every rejected API request (401/403) with request ID, caller, reason (e.g. `API key`, `token expired`, `token of tenant eg-other`, `token of client eg-ttm-api`, `signature not valid`), endpoint and remote address, never the key or token: evidence for the security test "foreign access is rejected and logged"; at level Error when a token cannot be checked because the issuer's keys are unreachable (503); also who cleared the cache |
 | dashboard | `EgDashboard.Web.Hosting.StartupConfigurationLogger` | at start: tenant, data cache URL, trader URL, login on/off (never a key) |
 | dashboard | `EgDashboard.Web.Data.DataCacheClient` | data cache refused a call or is not reachable, with the request ID |
 | dashboard | `EgDashboard.Web.Trading.TraderClient` | trader API refused or not reachable, with the request ID |
@@ -526,6 +556,10 @@ The cluster injects an OpenTelemetry agent into new or changed pods and sets `OT
 | dashboard: `Invalid configuration … DataCache:ApiKey` at start | key missing or shorter than 24 characters: user-secrets `DataCache:ApiKey` or `DataCache__ApiKey` |
 | every page: "The data cache service could not be reached" | data cache not running, or `DataCache:BaseUrl` wrong (locally `http://localhost:8081`) |
 | every page: "The data cache refused the request" | `DataCache:ApiKey` is not the data cache's `InternalApi:Callers:dashboard`; the data cache logs the 401 under `EgTtm.DataCache.Access` |
+| trader: `AIT refused our API key with HTTP 401/403` | `Ait:ApiKey` wrong or expired, or `Ait:CommunityId` does not belong to the key; fix the Secret `eg-ttm-trader` (`Ait__ApiKey`) and restart the trader |
+| trading page: "AIT forecast missing" | the reason is in the banner and the day's history: `does not know community eg-ttm yet` = AIT has no master data of ours (our daily-totals interface, roadmap WP-10); `still pending` = AIT is slow, the next run asks again; `refused` = implausible result; `not reachable` / `HTTP 5xx` = AIT outage |
+| AIT gets `401` from the data cache | the reason is in the data cache's `EgTtm.DataCache.Access` log: `token of client …` (wrong client or `InternalApi:Tokens:Clients:ait`), `token of tenant …` (token requested without `acr_values=tenant:eg-ttm`), `token expired`, `wrong issuer`, `wrong audience`, `signature not valid`; `both an API key and an Authorization header` |
+| AIT gets `503 UPSTREAM_ERROR` (`upstreamKind` `Identity`) | the data cache cannot fetch the signing keys from `InternalApi:Tokens:Issuer` (identity down, or wrong issuer URL); the Error log names the issuer |
 | `Token request rejected: HTTP 400 (invalid_client)` (data cache log) | wrong client id or secret, or tenant |
 | `Identity service connect.machasing.com unavailable: HTTP 503` | outage of the identity service (seen on 15.11.2026); cached days still show, retry later |
 | `OctoMesh refused …: HTTP 401/403` | client lacks a role (`StreamDataReader`) or tenant mismatch |

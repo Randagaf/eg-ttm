@@ -5,8 +5,22 @@ using Microsoft.Extensions.Options;
 
 namespace EgTtm.Trader;
 
-/// <summary>Forecast of the community for one delivery day (community totals only).</summary>
-public sealed record Forecast(DateOnly DeliveryDate, string Source, string Version, decimal ProductionKwh, decimal ConsumptionKwh, DateOnly? BasedOn, DateTimeOffset RetrievedAt);
+/// <summary>
+/// Forecast of the community for one delivery day (community totals only). <see cref="NetKwh"/> is set
+/// when the source gives its own net (AIT: surplus − shortfall); the position uses it (decision #44).
+/// </summary>
+public sealed record Forecast(DateOnly DeliveryDate, string Source, string Version, decimal ProductionKwh, decimal ConsumptionKwh, DateOnly? BasedOn, DateTimeOffset RetrievedAt)
+{
+    public decimal? NetKwh { get; init; }
+
+    public AitForecastDetails? Ait { get; init; }
+
+    /// <summary>Set when this forecast stands in for AIT: why AIT had none.</summary>
+    public string? FallbackReason { get; init; }
+}
+
+/// <summary>AIT's information about its forecast (stored and shown).</summary>
+public sealed record AitForecastDetails(Guid RequestId, decimal? BacktestMaeNetKwh, int BacktestDays, decimal? NetKwhLower, decimal? NetKwhUpper, decimal? UncertaintyLevel, string WeatherSource, bool WeatherFallback);
 
 /// <summary>Why there is no forecast: the reason is stored and shown (scenario "analytics outage").</summary>
 public sealed class ForecastUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
@@ -18,8 +32,9 @@ public interface IForecastSource
 }
 
 /// <summary>
-/// Stand-in until the AIT contract exists (decision #29): the community's actuals of the same weekday
-/// one week earlier, from the data cache. Marked as source <c>SIMULATED</c> everywhere it shows up.
+/// Stand-in while AIT is not configured (decision #29) and fallback while AIT has no forecast
+/// (decision #44): the community's actuals of the same weekday one week earlier, from the data cache.
+/// Marked as source <c>SIMULATED</c> everywhere it shows up.
 /// </summary>
 public sealed class SimulatedForecastSource(DataCacheClient dataCache, IOptions<TraderOptions> options, [FromKeyedServices(TraderClock.Key)] TimeProvider clock) : IForecastSource
 {

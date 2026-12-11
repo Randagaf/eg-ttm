@@ -8,9 +8,11 @@ namespace EgDashboard.IntegrationTests;
 
 /// <summary>
 /// A local stand-in for OctoMesh (identity + GraphQL of tenant eg-ttm) built with WireMock.Net.
-/// Answers are shaped like the real ones (see docu/data-contract.md, section 5).
+/// Answers are shaped like the real ones (see docu/data-contract.md, section 5). The identity part
+/// also publishes a discovery document and signing keys and issues signed access tokens
+/// (FakeOctoMesh.Identity.cs).
 /// </summary>
-public sealed class FakeOctoMesh : IDisposable
+public sealed partial class FakeOctoMesh : IDisposable
 {
     public const string Token = "fake-access-token";
     public const string GraphQlPath = "/tenants/eg-ttm/GraphQL";
@@ -23,6 +25,7 @@ public sealed class FakeOctoMesh : IDisposable
         Server.Given(Request.Create().WithPath("/connect/token").UsingPost())
             .WithGuid(TokenMapping)
             .RespondWith(Json($$"""{"access_token":"{{Token}}","expires_in":3600,"token_type":"Bearer"}"""));
+        AnswerDiscovery();
         AnswerMasterData();
         AnswerDaySums(allocated: true);
         AnswerDayProfile();
@@ -89,7 +92,11 @@ public sealed class FakeOctoMesh : IDisposable
             .RespondWith(Response.Create().WithStatusCode(503));
     }
 
-    public void Dispose() => Server.Stop();
+    public void Dispose()
+    {
+        Server.Stop();
+        _signingKey.Dispose();
+    }
 
     private void AnswerMasterData()
     {

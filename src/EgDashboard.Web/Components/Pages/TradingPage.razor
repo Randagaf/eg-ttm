@@ -27,7 +27,14 @@ else
 @if (_days is not null)
 {
     <div class="@(_loading ? "is-loading" : null)">
-        @if (_days.Any(d => d.Forecast?.Source == "SIMULATED"))
+        @if (_days.FirstOrDefault(d => d.Forecast?.FallbackReason is not null) is { } fallback)
+        {
+            <div class="banner warning" role="status">
+                <strong>AIT forecast missing</strong>
+                <span>For @Fmt.Day(fallback.DeliveryDate) the simulated forecast stood in for AIT: @fallback.Forecast!.FallbackReason</span>
+            </div>
+        }
+        else if (_days.Any(d => d.Forecast?.Source == "SIMULATED"))
         {
             <div class="banner info" role="status">
                 <strong>Simulated forecast</strong>
@@ -80,7 +87,22 @@ else
                                     {
                                         <div>@Fmt.Kwh(f.ProductionKwh) production</div>
                                         <div>@Fmt.Kwh(f.ConsumptionKwh) consumption</div>
-                                        <div class="muted small">@f.Source@(f.BasedOn is { } b ? $", actuals of {Fmt.Iso(b)}" : "")</div>
+                                        @if (f.Ait is { } ait)
+                                        {
+                                            <div>@Fmt.Number(f.NetKwh ?? 0, 3) kWh net (AIT)</div>
+                                            <div class="muted small">AIT @f.Version, data until @(f.BasedOn is { } until ? Fmt.Iso(until) : "–")</div>
+                                            <div class="muted small">
+                                                @(ait.BacktestMaeNetKwh is { } mae ? $"backtest MAE {Fmt.Number(mae, 1)} kWh over {ait.BacktestDays} days" : "no backtest yet")@(ait.NetKwhLower is { } lo && ait.NetKwhUpper is { } hi && ait.UncertaintyLevel is { } level ? $", net {Fmt.Number(lo, 0)} to {Fmt.Number(hi, 0)} kWh ({Fmt.Percent(level)})" : "")
+                                            </div>
+                                            @if (ait.WeatherFallback)
+                                            {
+                                                <div class="muted small">substitute weather data</div>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <div class="muted small">@f.Source@(f.BasedOn is { } b ? $", actuals of {Fmt.Iso(b)}" : "")@(f.FallbackReason is null ? "" : ", instead of AIT")</div>
+                                        }
                                     }
                                     else
                                     {

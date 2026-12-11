@@ -45,10 +45,12 @@ public sealed class InternalApiOptions : IValidatableObject
 
 /// <summary>
 /// The data cache's internal API v1 (docu/data-contract.md § 5), hosted by today's web app until the
-/// data cache becomes its own service. Authentication: <c>X-Api-Key</c> per calling service; each
-/// endpoint lists its allowed callers. A missing or unknown key is 401, a known caller on a forbidden
-/// endpoint 403; both are logged with request ID, caller, endpoint and remote address (mandatory
-/// security test "foreign access is rejected and logged"). The OIDC login does not apply here.
+/// data cache becomes its own service. Authentication: <c>X-Api-Key</c> per calling service, or an
+/// OctoMesh access token (<c>Authorization: Bearer</c>) for the token callers (<see cref="OctoMeshTokens"/>,
+/// AIT); each endpoint lists its allowed callers. A missing or unknown key or token is 401, a known
+/// caller on a forbidden endpoint 403; both are logged with request ID, caller, reason, endpoint and
+/// remote address, never the key or token (mandatory security test "foreign access is rejected and
+/// logged"). The OIDC login of the dashboard does not apply here.
 /// </summary>
 public static class DataCacheApiEndpoints
 {
@@ -61,6 +63,7 @@ public static class DataCacheApiEndpoints
             .Bind(configuration.GetSection(InternalApiOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOctoMeshTokens(configuration);
         return services;
     }
 
@@ -78,6 +81,13 @@ public static class DataCacheApiEndpoints
         api.MapGet("/metering-points/{rtId}/values", MeteringPointValues).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
         api.MapGet("/status", Status).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
         api.MapPost("/cache/clear", ClearCache).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
+
+        // The interface for AIT: same authentication, its own path (the only one behind the AIT
+        // Ingress) and only the caller "ait". Its routes follow with the agreed format (roadmap WP-10).
+        var ait = app.MapGroup(DataCacheApi.AitBasePath)
+            .AllowAnonymous()
+            .DisableAntiforgery();
+        ait.AddEndpointFilter(Authenticate);
         return app;
     }
 
@@ -98,17 +108,43 @@ public static class DataCacheApiEndpoints
         var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("EgTtm.DataCache.Access");
 
         var key = context.Request.Headers[DataCacheApi.ApiKeyHeader].ToString();
-        var caller = key.Length == 0 ? null : options.Callers.FirstOrDefault(c => KeyEquals(c.Value, key)).Key;
+        var sentToken = context.Request.Headers.Authorization.Count > 0;
+        string? caller;
+        string reason;
+        if (key.Length > 0 && sentToken)
+        {
+            (caller, reason) = (null, "both an API key and an Authorization header");
+        }
+        else if (sentToken)
+        {
+            context.Response.Headers.WWWAuthenticate = "Bearer";
+            var tokens = context.RequestServices.GetRequiredService<IOptions<OctoMeshTokenOptions>>().Value;
+            var outcome = await OctoMeshTokens.AuthenticateAsync(context, tokens);
+            if (outcome.Unavailable)
+            {
+                logger.LogError("Internal API token check impossible, request {RequestId} endpoint {Method} {Path}: {Reason}",
+                    requestId, context.Request.Method, context.Request.Path.Value, outcome.Reason);
+                return Error(503, DataCacheApi.Errors.UpstreamError, "The token cannot be checked right now.", requestId, "Identity");
+            }
+
+            (caller, reason) = (outcome.Caller, outcome.Reason);
+        }
+        else
+        {
+            caller = key.Length == 0 ? null : options.Callers.FirstOrDefault(c => KeyEquals(c.Value, key)).Key;
+            reason = key.Length == 0 ? "no API key or token" : "API key";
+        }
+
         if (caller is null)
         {
-            Denied(logger, 401, requestId, "(unknown)", context);
-            return Error(401, DataCacheApi.Errors.Unauthorized, "API key is missing or unknown.", requestId);
+            Denied(logger, 401, requestId, "(unknown)", reason, context);
+            return Error(401, DataCacheApi.Errors.Unauthorized, "API key or token is missing or not accepted.", requestId);
         }
 
         var allowed = context.GetEndpoint()?.Metadata.GetMetadata<AllowedCallers>();
         if (allowed is null || !allowed.Names.Contains(caller))
         {
-            Denied(logger, 403, requestId, caller, context);
+            Denied(logger, 403, requestId, caller, reason, context);
             return Error(403, DataCacheApi.Errors.Forbidden, $"Caller {caller} may not use this endpoint.", requestId);
         }
 
@@ -120,10 +156,10 @@ public static class DataCacheApiEndpoints
         !string.IsNullOrEmpty(configured)
         && CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(configured)), SHA256.HashData(Encoding.UTF8.GetBytes(sent)));
 
-    private static void Denied(ILogger logger, int status, string requestId, string caller, HttpContext context) =>
+    private static void Denied(ILogger logger, int status, string requestId, string caller, string reason, HttpContext context) =>
         logger.LogWarning(
-            "Internal API access denied {Status} request {RequestId} caller {Caller} endpoint {Method} {Path} remote {Remote}",
-            status, requestId, caller, context.Request.Method, context.Request.Path.Value, context.Connection.RemoteIpAddress?.ToString() ?? "(unknown)");
+            "Internal API access denied {Status} request {RequestId} caller {Caller} ({Reason}) endpoint {Method} {Path} remote {Remote}",
+            status, requestId, caller, reason, context.Request.Method, context.Request.Path.Value, context.Connection.RemoteIpAddress?.ToString() ?? "(unknown)");
 
     private static string RequestId(HttpContext context)
     {

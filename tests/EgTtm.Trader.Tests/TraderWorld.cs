@@ -39,6 +39,7 @@ public sealed class TraderWorld : IDisposable
     public TraderWorld(IReadOnlyDictionary<string, string?>? traderSettings = null)
     {
         _simulator = new SimulatorApp(Clock);
+        Ait = new FakeAit(this);
         _trader = new TraderApp(this, traderSettings);
         // The simulator creates its markets when it starts: start it at "now", before a test moves the clock.
         _simulator.Services.GetRequiredService<TradingPlatformSimulator.Platform>();
@@ -47,6 +48,20 @@ public sealed class TraderWorld : IDisposable
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero));
 
     public FakeLogCollector TraderLogs { get; } = new();
+
+    /// <summary>The AIT forecast service the trader talks to with <see cref="AitSettings"/>.</summary>
+    public FakeAit Ait { get; }
+
+    /// <summary>Trader settings for the AIT forecast with the given fallback (fast polling).</summary>
+    public static Dictionary<string, string?> AitSettings(string fallback = "None") => new()
+    {
+        ["Trader:Forecast"] = "Ait",
+        ["Ait:BaseUrl"] = FakeAit.BaseUrl,
+        ["Ait:ApiKey"] = FakeAit.ApiKey,
+        ["Ait:PollInterval"] = "00:00:00.010",
+        ["Ait:PollTimeout"] = "00:00:00.150",
+        ["Ait:Fallback"] = fallback,
+    };
 
     /// <summary>Actuals the data cache stub answers per day (production, consumption); missing day = error.</summary>
     public Dictionary<DateOnly, (decimal Production, decimal Consumption)> Actuals { get; } = [];
@@ -156,6 +171,7 @@ public sealed class TraderWorld : IDisposable
                 services.AddHttpClient<ITradingPlatformClient, TradingPlatformClient>()
                     .ConfigurePrimaryHttpMessageHandler(() => new LosingHandler(world) { InnerHandler = world._simulator.Handler() });
                 services.AddHttpClient<DataCacheClient>().ConfigurePrimaryHttpMessageHandler(() => new DataCacheStub(world));
+                services.AddHttpClient<AitForecastClient>().ConfigurePrimaryHttpMessageHandler(world.Ait.Handler);
             });
         }
 
