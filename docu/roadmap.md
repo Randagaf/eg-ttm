@@ -44,8 +44,8 @@ Agreed 11.12.2026 (decision #41). **Top priority: the OIDC client for AIT** (`eg
 
 | Week | Goal |
 |---|---|
-| 14.–18.12. | steps 1–3 done (client, claims, questions to AIT and the course staff); step 4 and WP-33 started; WP-36 started |
-| 21.–23.12. | step 4 done; WP-33 against the fake done; WP-37 draft; step 5 started if AIT has answered |
+| 14.–18.12. | steps 1–3 done (client, claims, questions to AIT and the course staff); step 4, WP-33 and WP-36 done (11.12.) |
+| 21.–23.12. | WP-37 draft done (11.12.); WP-34 started; step 5 started if AIT has answered |
 | holidays | nothing that depends on others; no change in the Studio |
 | 04.–08.01. | steps 5–7; WP-34; login switched on (WP-18); decide on WP-27 / WP-13 (08.01.) |
 | 11.–14.01. | WP-35 measures; rerun the live tests (WP-15); docs and requirements matrix checked; demo of the six tasks for the lab on 15.01. |
@@ -95,10 +95,10 @@ The six tasks due on 15.01. ([lab-platform.md](lab-platform.md#tasks-until-15012
 
 | ID | Work package | Requirements | Depends on | Acceptance | Status | Who |
 |---|---|---|---|---|---|---|
-| WP-34 | **SbD project planning** (task 3): which measures are built by when and by whom: the "mitigate" controls of the STRIDE table that are still planned (T3, T15, T21, T25, T35), the open OWASP checklist items (AS-01 NetworkPolicy, MT-06 incident response, MT-07 audit retention), the role concept (WP-11) and the ASVS findings (WP-37) | R-SE-9 | WP-36, WP-37, WP-11 | plan in [security.md](security.md): every measure with owner, date and a work package or the reason it is accepted | next | |
-| WP-35 | **Integrate the SbD measures** (task 4) from WP-34, e.g. tenant claim and roles after login (T3), result validation (T21), authentication of the AIT interface (T25), NetworkPolicy once the infra allows it (AS-01), backup of the trader DB (T15, WP-28) | R-SE-10 | WP-34 | each measure built with a test or a documented check; status in security.md | planned | |
-| WP-36 | **Threat model: STRIDE overview per module** (task 5): data cache, dashboard, trader, trading client, simulator, CI/CD and the new AIT client, from the table T1–T35 (new flows of the AIT client and the OIDC login added), each with its derived measures | R-SE-11, R-SE-4 | WP-33 for the AIT flows | overview table in security.md; every threat with decision and measure, linked to WP-34 | next | |
-| WP-37 | **Plan of the ASVS Level 1 checks** (task 6): every OWASP ASVS Level 1 requirement, applicable or not per service (with reason), how it is checked (automated test, manual check, review), who and when | R-SE-12 | ASVS version agreed with the course staff | check plan in security.md, complete for every Level 1 requirement | next | |
+| WP-34 | **SbD project planning** (task 3): which measures are built by when and by whom: the planned measures listed in [security.md](security.md#planned-measures-for-the-sbd-plan-wp-34) (threats T3, T9, T10, T15, T21, T25, T35, T36–T49, T51), the open OWASP checklist items (AS-01 NetworkPolicy, MT-06 incident response, MT-07 audit retention), the role concept (WP-11) and the open and partly met ASVS items (WP-37) | R-SE-9 | WP-36, WP-37, WP-11 | plan in [security.md](security.md): every measure with owner, date and a work package or the reason it is accepted | next (inputs WP-36 and WP-37 done 11.12.) | |
+| WP-35 | **Integrate the SbD measures** (task 4) from WP-34, e.g. tenant claim and roles after login (T3), result validation (T21), authentication of the AIT interface (T25, token check built 11.12.), NetworkPolicy once the infra allows it (AS-01), backup of the trader DB (T15, WP-28), cookie hardening (`__Host-` prefix, `Secure`) and HSTS (ASVS V3.3.1, V3.4.1), server-side logout and antiforgery check on `/logout` (V7.4.1, V3.5.1), `nosniff` and `Content-Security-Policy` on API answers, HTTPS-only OctoMesh URLs, one access log line per request (T9, T40), actions pinned to commit SHAs (T34), a `.git` check in the smoke test (V13.4.1) | R-SE-10 | WP-34 | each measure built with a test or a documented check; status in security.md | planned | |
+| WP-36 | **Threat model: STRIDE overview per module** (task 5): data cache, dashboard, trader, trading client, simulator, CI/CD and the new AIT client, from the table T1–T35 (new flows of the AIT client and the OIDC login added), each with its derived measures | R-SE-11, R-SE-4 | WP-33 for the AIT flows | overview table in security.md; every threat with decision and measure, linked to WP-34 | done (11.12.: overview per module incl. AIT interface, AIT forecast client and OIDC clients, new rows T36–T56; revisit when WP-10 is built) | |
+| WP-37 | **Plan of the ASVS Level 1 checks** (task 6): every OWASP ASVS Level 1 requirement, applicable or not per service (with reason), how it is checked (automated test, manual check, review), who and when | R-SE-12 | ASVS version agreed with the course staff | check plan in security.md, complete for every Level 1 requirement | done (11.12.: check plan for all 70 Level 1 requirements of ASVS 5.0.0: 26 met, 18 partly, 7 open, 19 N/A); open: confirm the version with the course staff | |
 
 ### Until M4 (~22.01.)
 
