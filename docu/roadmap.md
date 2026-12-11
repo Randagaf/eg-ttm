@@ -14,6 +14,52 @@ Planning of the next steps as of 02.12.2026 (updated 11.12.2026 with the new cou
 | CI on GitHub Actions, images to `ghcr.io` (WP-32; the deploy waits for the CI ServiceAccount) | |
 | new on 11.12.: AIT forecast contract v1.0 (client: WP-33), own OIDC client allowed (login: WP-18), dash0 ready (WP-24) | **15.01.**: AIT integration, market connection, SbD planning and measures, STRIDE per module, ASVS Level 1 check plan (WP-33, WP-10, WP-27, WP-13, WP-34–37) |
 
+## Order of work until 15.01.2027
+
+Agreed 11.12.2026 (decision #41). **Top priority: the OIDC client for AIT** (`eg-ttm-ait`, WP-38). Without it AIT cannot read our data: the course asks for it since M2 (page 08: "Tagessummen/Tagesprofil for AIT, role-protected, with a client for AIT"), AIT gets data only through the communities' interfaces since M2 (page 09), and until then the AIT service answers our forecast requests with `404` "no master data received" (contract v1.0). The other tasks are ordered so that work waiting for others (AIT format, IMC contract, CI ServiceAccount) runs alongside work we can finish ourselves.
+
+### Main track: AIT reads our daily totals
+
+| Step | When | What | WP | Done when |
+|---|---|---|---|---|
+| 1 | 14.–16.12. | **Create the OIDC client `eg-ttm-ait`** in the Studio (Access › Clients; log out and in once first): grant type `client_credentials`, secret required, **no roles**, no `offline_access`, no auto-provision in child tenants. Fetch one token with it and note which claims it carries (`client_id`, tenant, `aud`, `scope`, lifetime), without logging or pasting the token. The client secret goes only into the password store of the person who created it, until the handover (step 7) | WP-38 | client exists; claims documented in [operations.md](operations.md); the course staff confirmed that a `client_credentials` client for AIT is fine under page 13 (page 08 asks for one, page 13 releases UserManagement "for clients") |
+| 2 | same Studio session | also create the dashboard client `eg-ttm-dashboard` (`authorization_code`, values in [operations.md](operations.md#switch-on-the-login)), so the tenant is changed once and by one person (T35) | WP-18 | client exists; switching on the login follows in step 8 |
+| 3 | from 14.12. | **Agree the daily-totals format with AIT** before building the endpoint: registers AIT needs, daily totals vs. 96-slot profile, period and its limit, time zone, missing and late values (data quality), error cases; tell them how they call us (host from step 6, `Authorization: Bearer` with a token of `eg-ttm-ait`, `acr_values=tenant:eg-ttm`) and agree how the client secret reaches them (in person in the lab, never by chat, ticket or repo, page 13) | WP-10 | format agreed in writing; contract in [data-contract.md](data-contract.md#2-analytics-interface-eg--ait) |
+| 4 | 14.–23.12. | **Token check in the data cache** (independent of the format, starts right away): OctoMesh tokens as a second way in next to `X-Api-Key`: issuer `https://connect.machasing.com/`, signature with the keys from discovery, lifetime, tenant `eg-ttm`, client `eg-ttm-ait` (configurable, claim names from step 1); the new caller `ait` is allowed only on the AIT routes, never on per-meter routes; 401/403 logged without the token. Tests with tokens signed by a key of `FakeOctoMesh`: valid, expired, foreign tenant, other client, wrong issuer, unsigned, AIT on a per-meter route | WP-38 | tests green; mandatory test "foreign data is rejected and logged" covered for the AIT interface (R-SE-1, T25) |
+| 5 | after step 3 | **Daily-totals endpoint** in the data cache per the agreed format: community totals only, data quality per day, versioned route; contract tests like `OpenApiContract` if AIT accepts an OpenAPI file | WP-10 | endpoint and contract tested on recorded real data |
+| 6 | after step 4 | **Ingress `eg-ttm-ait.machasing.com`** to the data cache with **only** the AIT path prefix (everything else of the data cache stays cluster-internal), `force-ssl-redirect`, as an optional kustomize component like `login`; the infra team confirms that an OctoMesh service token counts as the "login" of the AAA rule (R-IN-1) | WP-39 | from outside: AIT route with a valid token `200`, without token `401`, other paths `404` |
+| 7 | after steps 5, 6 and a deploy to cloud-lab (WP-01 or WP-32) | **Handover to AIT**: host, contract, client ID, client secret in person; AIT reads our totals; then `POST /v1/forecasts` for `eg-ttm` is no longer `404` | WP-10, WP-33 | AIT reads our data in the cluster; first real forecast in the trader |
+
+### Parallel tracks
+
+| Track | From | What | WP |
+|---|---|---|---|
+| Forecast client | 14.12. | AIT forecast client per contract v1.0 against a fake AIT (all statuses, problem types, outage → simulated fallback); live as soon as AIT gives us host and API key (asked in step 3) | WP-33 |
+| Security documents | 14.12. | STRIDE overview per module incl. the new flows (AIT → Ingress → data cache, the two OIDC clients), then the ASVS Level 1 check plan; in January the SbD plan from both, then its measures (T25 is built by steps 4–6) | WP-36, WP-37 → WP-34 → WP-35 |
+| Deployment | now | chase the infra team for the CI ServiceAccount (WP-32) or deploy by hand with a personal kubeconfig (WP-01): steps 6–8 need pods in cloud-lab | WP-01, WP-32 |
+| Login | after step 2 and the deploy | 8: switch on the dashboard login + Ingress | WP-18 |
+| Market connection | when IMC publishes contract v1.0 and a test market | switch to v1.0 (WP-27), position from the AIT forecast to the test market (WP-13); if nothing arrives by 08.01., document the state and the open questions for 15.01. | WP-27, WP-13 |
+
+### Weeks
+
+| Week | Goal |
+|---|---|
+| 14.–18.12. | steps 1–3 done (client, claims, questions to AIT and the course staff); step 4 and WP-33 started; WP-36 started |
+| 21.–23.12. | step 4 done; WP-33 against the fake done; WP-37 draft; step 5 started if AIT has answered |
+| holidays | nothing that depends on others; no change in the Studio |
+| 04.–08.01. | steps 5–7; WP-34; login switched on (WP-18); decide on WP-27 / WP-13 (08.01.) |
+| 11.–14.01. | WP-35 measures; rerun the live tests (WP-15); docs and requirements matrix checked; demo of the six tasks for the lab on 15.01. |
+
+### Risks
+
+| Risk | Effect | What we do |
+|---|---|---|
+| AIT answers late on the format | step 5 and the handover slip | steps 1, 4 and 6 don't need the format; ask again in the lab; offer the course example "Tagessummen" ([data-contract.md](data-contract.md#reference-the-course-example-tagessummen-not-a-contract)) as a starting point |
+| the token of a client without roles carries no usable client or tenant claim | step 4 cannot tell AIT apart | found out in step 1 already; then ask the course staff for a dedicated role for AIT clients |
+| the infra team does not count a service token as login on an Ingress | no Ingress for AIT | fall back to the cluster-internal Service `eg-ttm-data-cache.grp-eg-ttm.svc` (needs an allow rule once NetworkPolicies come on 15.01.) |
+| no pods in cloud-lab (no kubeconfig / ServiceAccount) | steps 6–8 cannot be shown | WP-01 by hand as soon as a personal kubeconfig works |
+| the client secret leaks | foreign callers read our community totals | rotate the secret in the Studio, hand it over again, report to the infra team (runbook WP-28) |
+
 ## Work packages
 
 Status: **next** (until the next lab), **planned**, **blocked** (dependency missing), **done**.
@@ -31,7 +77,9 @@ Status: **next** (until the next lab), **planned**, **blocked** (dependency miss
 | WP-07 | Trader service: simulated forecast, `PositionPlanner`, store, scheduler, `POST /api/v1/runs` | R-PO-1…4, R-TP-6, R-TP-9, R-FC-3 | WP-04, WP-05, WP-06 | the mandatory scenarios surplus, deficit, zero, correction before/after close, rejection, analytics outage pass against the simulator | done | |
 | WP-08 | Dashboard page "Trading" (forecast, position, status, allocation, price, errors) | R-DB-3, R-TP-14 | WP-07 | page test + screenshot; shows a full simulated market day | done | |
 | WP-09 | Lab 4b: own meters via the adapter (e.g. battery as two meters), valid and invalid reference readings | R-MP-3, R-RD-1, R-RD-7, scenarios "new / unknown metering point", "duplicate" | adapter access (lab 4b) | own meter visible in the D+1 allocation; invalid readings rejected with a traceable error (tests) | planned | |
-| WP-10 | M2 catch-up: daily-totals interface for AIT (contract, OctoMesh token check, client for AIT) | R-FC-1, R-SB-2, T25 | AIT contact, WP-06 | contract in data-contract.md; foreign tenant/role rejected and logged | blocked (format of the daily totals: the AIT forecast contract v1.0 covers only the forecast direction) | |
+| WP-10 | M2 catch-up: daily-totals interface for AIT in the data cache: format agreed with AIT **first**, then the endpoint (community totals only, data quality), contract in data-contract.md | R-FC-1, R-SB-2, T25 | AIT answer on the format, WP-38 | contract agreed and in data-contract.md; AIT reads our totals through the Ingress (WP-39) | next: agree the format (steps 3, 5, 7 of the order above) | |
+| WP-38 | **OIDC client `eg-ttm-ait` for AIT** (`client_credentials`, no roles) and the token check in the data cache: issuer, signature, lifetime, tenant `eg-ttm`, client `eg-ttm-ait`; caller `ait` only on the AIT routes | R-SE-1, R-IN-2, R-IN-13, T25 | UserManagement (since 11.12.) | client exists without roles; foreign tenant, other client, expired or unsigned token rejected and logged (tests) | next, **top priority** (steps 1 and 4) | |
+| WP-39 | Ingress `eg-ttm-ait.machasing.com` to the data cache with only the AIT path prefix, as an optional kustomize component | R-IN-1, R-IN-6 | WP-38, pods in cloud-lab (WP-01 / WP-32), infra OK that a service token counts as login | from outside: AIT route with token `200`, without `401`, other paths `404` | planned (step 6) | |
 | WP-11 | M1 catch-up: role concept (persons, services, clients) with the security board | R-SE-7, R-IN-2 | security board | documented in security.md | planned | |
 | WP-12 | M3: basic member billing from `G.03` / `G.01T − P.01T` (L1/L2 only) in the data cache | C08 M3, decision #30 | WP-06 | billing per member and day on real data, quality rule tested | planned | |
 | WP-13 | M3: position from the AIT forecast to a **test market** of a real platform | R-PO-6 | WP-33, platform host + API key, WP-07 | one position per day in the test market, result in the dashboard | blocked (AIT host + key, IMC host) | |
@@ -86,6 +134,9 @@ The six tasks due on 15.01. ([lab-platform.md](lab-platform.md#tasks-until-15012
 | OIDC client for the dashboard: no longer needed from others, we create it ourselves since 11.12. (course page 13); each of us logs out of the Studio and in again once | — | WP-18 | |
 | may we create our own `client_credentials` clients per service (one identity per service)? | course staff | WP-19 | |
 | per-service OctoMesh clients | infra team / course staff | WP-19 | |
+| a `client_credentials` client for AIT (`eg-ttm-ait`) is fine under the rules of page 13 | course staff | WP-38 | |
+| format of the daily totals; how AIT wants to receive the client secret; host and API key of the forecast service | AIT | WP-10, WP-33 | |
+| an OctoMesh service token counts as the login of the AAA rule on an Ingress (AIT route) | infra team | WP-39 | |
 | forecast API: contract received (v1.0 of 27.11.2026 `Infos/openapi-v1.0.yaml`); still needed: which of the three AIT services, its host, our API key (bound to `eg-ttm`), how AIT gets our history and master data (daily-totals format) | AIT | WP-10, WP-13, WP-33 | |
 | platform host, API key, test market, contract v1.0, example datasets `beispiele_v0.3/` | IMC groups | WP-13, WP-27 | |
 | answers to the open contract questions | IMC groups | WP-04, WP-07 ([data-contract.md](data-contract.md#open-questions-about-the-trade-contract)) | |

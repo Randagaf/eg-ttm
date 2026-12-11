@@ -95,7 +95,7 @@ To clarify with the IMC groups; until then the simulator and the trader follow t
 
 Two directions (course page 09 "Team Prognose"):
 
-- **AIT → EG, daily totals:** the EG provides **daily totals / daily profile of the community** ("Tagessummen/Tagesprofil"), role-protected, with a dedicated client for AIT. Due at **M2 (20.11.2026)**. After M2, AIT gets our data only through this interface (its read access to the reference tenants ended with M2). **Status: format not agreed with AIT yet** (see the reference below).
+- **AIT → EG, daily totals:** the EG provides **daily totals / daily profile of the community** ("Tagessummen/Tagesprofil"), role-protected, with a dedicated client for AIT. Due at **M2 (20.11.2026)**. After M2, AIT gets our data only through this interface (its read access to the reference tenants ended with M2). **Status: format not agreed with AIT yet** (see the reference below). Decided 11.12. (decision #41): AIT calls the data cache through its own Ingress with a token of our OIDC client `eg-ttm-ait` (`client_credentials`, no roles); the format is agreed with AIT before the endpoint is built (roadmap WP-10, WP-38, WP-39).
 - **EG → AIT, forecast:** the EG fetches the day-ahead forecast for delivery day D. **Status: contract v1.0 received** (below); not implemented yet, the trader still uses its simulated forecast (decision #29).
 
 ### Forecast API v1.0 (EG → AIT)
