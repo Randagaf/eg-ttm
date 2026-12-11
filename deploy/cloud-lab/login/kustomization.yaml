@@ -1,5 +1,5 @@
-# Optional component: OIDC login + public Ingress. NOT active yet; it needs an OIDC client from
-# the infra team (AAA rule "nothing public without a login", docu/decisions.md #26).
+# Optional component: OIDC login + public Ingress. NOT active yet; it needs our own OIDC client,
+# created in the Studio (course page 13; AAA rule "nothing public without a login", docu/decisions.md #26).
 # Switch it on by adding to deploy/cloud-lab/kustomization.yaml:
 #   components:
 #     - login

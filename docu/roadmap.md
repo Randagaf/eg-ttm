@@ -45,8 +45,8 @@ Status: **next** (until the lab of ~04.12.), **planned**, **blocked** (dependenc
 |---|---|---|---|---|---|---|
 | WP-16 | Data cache as its own service; dashboard reads only through the API | decision #24 | WP-06 | dashboard has no OctoMesh secret anymore | done (02.12., decision #34) | |
 | WP-17 | Kubernetes manifests for three services (limits, probes, PVCs, one Secret per service) | R-TE-3, R-IN-4 | WP-07, WP-16 | all three Ready in cloud-lab within the quota | partial: manifests done and rehearsed in kind (02.12., decision #35); deploy to cloud-lab by the team (WP-01) | |
-| WP-18 | Switch on the OIDC login + Ingress | R-IN-1, R-IN-6 | OIDC client from the infra team | checks in operations.md "Switch on the login" | blocked (OIDC client) | |
-| WP-19 | Service-to-service tokens from OctoMesh Identity instead of API keys | R-IN-2, decision #25 | per-service clients from the infra team | internal APIs accept only tokens of our tenant and role | blocked | |
+| WP-18 | Switch on the OIDC login + Ingress: create our OIDC client `eg-ttm-dashboard` in the Studio (course page 13), Secret, component `login` | R-IN-1, R-IN-6, R-IN-13 | UserManagement in our tenant (since 11.12.), WP-01 | checks in operations.md "Switch on the login" | next (unblocked 11.12.) | |
+| WP-19 | Service-to-service tokens from OctoMesh Identity instead of API keys | R-IN-2, decision #25 | per-service clients: since 11.12. we could create them ourselves, but page 13 says service calls use `eg-ttm-api` and releases UserManagement for web-app clients; ask the course staff first | internal APIs accept only tokens of our tenant and role | blocked (clarify with the course staff) | |
 | WP-20 | Market trades in member billing (revenue to producers, cost to consumers; rule documented) | C08 M4 | WP-12, WP-13 | billing with market values | planned | |
 | WP-21 | Deviation analysis position vs. actuals; corrected actuals versioned | R-PO-5, R-RD-5 | WP-07 | page or report per delivery day | planned | |
 | WP-22 | Edge cases: day without production, late values, `L3` data | C08 M4 | WP-12 | tests per case | planned | |
@@ -70,7 +70,8 @@ Status: **next** (until the lab of ~04.12.), **planned**, **blocked** (dependenc
 |---|---|---|---|
 | personal kubeconfig, namespace name confirmed | infra team | WP-01 | |
 | CI ServiceAccount for `grp-eg-ttm` (kubeconfig or token) and how GitHub runners reach the cluster API | infra team | WP-32 | |
-| OIDC client for the dashboard (code flow + PKCE, redirect URIs in operations.md) | infra team | WP-18 | |
+| OIDC client for the dashboard: no longer needed from others, we create it ourselves since 11.12. (course page 13); each of us logs out of the Studio and in again once | — | WP-18 | |
+| may we create our own `client_credentials` clients per service (one identity per service)? | course staff | WP-19 | |
 | per-service OctoMesh clients | infra team / course staff | WP-19 | |
 | forecast API: contract received (v1.0 of 27.11.2026 `Infos/openapi-v1.0.yaml`); still needed: which of the three AIT services, its host, our API key (bound to `eg-ttm`), how AIT gets our history and master data (daily-totals format) | AIT | WP-10, WP-13, WP-33 | |
 | platform host, API key, test market, contract v1.0, example datasets `beispiele_v0.3/` | IMC groups | WP-13, WP-27 | |

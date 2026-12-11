@@ -11,6 +11,7 @@ Sources:
 | API | trade contract `Infos/HandelsplatformAPI.yaml`, OpenAPI 3.1, draft **0.3.1** (section of the description) |
 | AIT | forecast contract `Infos/openapi-v1.0.yaml`, OpenAPI 3.1, version **1.0.0** (27.11.2026, frozen) |
 | INF | infra onboarding and service catalogue (26.11.2026), summarised in [lab-platform.md](lab-platform.md) |
+| C13 | course repo `docs/13-eigener-oidc-client.md` (11.12.2026, also `Infos/13-eigener-oidc-client.pdf`) and the matching change of `docs/02-zugang.md` |
 | LAB | tasks from the lab of 27.11.2026 ([lab-platform.md](lab-platform.md#tasks-from-the-lab-of-27112026-until-the-next-lab)) |
 
 ## 1. Scope and system boundary
@@ -116,9 +117,9 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 
 | ID | Requirement | Source | Status | Implementation / test or next step |
 |---|---|---|---|---|
-| R-IN-1 | Nothing public without a login: every Ingress needs a login via OctoMesh Identity (OIDC); only health checks exempt | INF (AAA) | partial | no Ingress yet (access via `kubectl port-forward`); OIDC login built and tested (`LoginTests`: only `/healthz`, `/readyz` anonymous), off until the infra team issues an OIDC client; Ingress only in the optional component `deploy/cloud-lab/login` |
+| R-IN-1 | Nothing public without a login: every Ingress needs a login via OctoMesh Identity (OIDC); only health checks exempt | INF (AAA) | partial | no Ingress yet (access via `kubectl port-forward`); OIDC login built and tested (`LoginTests`: only `/healthz`, `/readyz` anonymous), off until we create our OIDC client (possible since 11.12., R-IN-13); Ingress only in the optional component `deploy/cloud-lab/login` |
 | R-IN-2 | Service to service: tokens from OctoMesh Identity (`client_credentials`); every person and service has its own access | INF (AAA) | partial | OctoMesh access per `client_credentials`; internal APIs use one key per caller until per-service OIDC clients exist ([decisions.md](decisions.md)) |
-| R-IN-3 | Least privilege: Kubernetes rights only in our namespace; OctoMesh roles via the lab group, never User/Tenant/SecretManagement | INF (AAA) | done | no extra roles requested; no RoleBindings |
+| R-IN-3 | Least privilege: Kubernetes rights only in our namespace; OctoMesh roles via the lab group, never Tenant/SecretManagement; UserManagement (granted 11.12.) only for our own OIDC clients | INF (AAA); C13 | done | no extra roles requested; no RoleBindings; UserManagement used only as in R-IN-13 |
 | R-IN-4 | Every pod has `resources.limits`; quota 4 CPU / 8 GiB / 20 GiB / 30 pods | INF | done | `deploy/base/*-deployment.yaml` and the simulator sidecar; the kind namespace mirrors the quota; our total in [operations.md](operations.md#deploy-to-cloud-lab) (limits 1.75 CPU / 1.75 GiB, 3 GiB) |
 | R-IN-5 | PodSecurity `baseline` (enforced), `restricted` warned; no privileged, hostPath, hostNetwork | INF | done | non-root, read-only root fs, no capabilities, seccomp `RuntimeDefault` |
 | R-IN-6 | Ingress host `<gruppe>-<dienst>.machasing.com`, no `tls:` block | INF | partial | `deploy/cloud-lab/login/ingress.yaml`: `eg-ttm-dashboard.machasing.com`, class `nginx`, `force-ssl-redirect`, no `tls:`; applied together with the login |
@@ -127,6 +128,7 @@ Duties of **our EG as a client**. The complete contract (also the platform side)
 | R-IN-9 | Observability via dash0 (OTLP), token only as a Secret | INF | partial | OTLP switch exists; dash0 dataset from 11.12. |
 | R-IN-10 | Load test: 200 calls in 60 s, p95 ≤ 2 s | INF (15.01.) | open | roadmap |
 | R-IN-11 | Values for a day are accepted until D+1 06:00 Vienna (`DAY_FROZEN`) | C08; lab-platform | done (read side) | `CommunityCalendar` frozen rule; adapter writes in lab 4b |
+| R-IN-13 | Own OIDC client for the web app: client ID starts with the tenant, only our own clients changed (never `octo-…`, `energy-community-app`, `octo-pipeline-sa-…`, `eg-ttm-api`), no changes to users, groups or roles, only needed roles, client secret only in a Kubernetes Secret, unused clients deleted; the app sends `acr_values=tenant:<tenant>` | C13 | partial | the dashboard sends `acr_values=tenant:eg-ttm` (`Authentication:Tenant`, `LoginTests`); the secret comes only from the Secret `eg-ttm-dashboard-oidc`; field values in [operations.md](operations.md#switch-on-the-login); the client itself is not created yet (WP-18) |
 | R-IN-12 | CI/CD via the infra template: GitHub Actions, images on `ghcr.io`, deploy into our namespace with one ServiceAccount per group, its token as a secret in GitHub | INF (11.12.) | partial | `.github/workflows/ci.yml`: tests on every push, images to `ghcr.io/randagaf` and deploy of every `master` (decision #39); deploy skipped until the ServiceAccount kubeconfig is stored in environment `cloud-lab` ([operations.md](operations.md#continuous-deployment-to-cloud-lab)) |
 
 ## 9. Mandatory test scenarios (PDF slide 13)

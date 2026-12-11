@@ -71,11 +71,26 @@ The course staff upgrades the platform in a window around **11.12.**, followed b
 **AAA rules** (authentication, authorisation, accounting) for all groups:
 
 - **Nothing is public without a login.** Every Ingress is reachable from the internet, so every endpoint needs a login. Exceptions: health checks and similar technical endpoints without data (`/healthz`, `/ready`), and endpoints the infra team explicitly approves (e.g. webhooks). The rule is not enforced technically but checked by sampling.
-- **Our own services log users in via OctoMesh Identity (OIDC)**, no own user management. OIDC clients are presumably created by the infra team (groups have no rights for it). The infra team is checking whether the Ingress can do the login in front of the services (for the CI/CD template). If OctoMesh Identity is down, all group services are locked.
+- **Our own services log users in via OctoMesh Identity (OIDC)**, no own user management. **Since 11.12. we create the OIDC client of our web app ourselves** in the Studio (course page 13, see [below](#own-oidc-client-course-page-13-11122026)). The infra team is checking whether the Ingress can do the login in front of the services (for the CI/CD template). If OctoMesh Identity is down, all group services are locked.
 - **Service to service:** tokens from OctoMesh Identity (`client_credentials`), as our dashboard already does.
-- **Least privilege:** Kubernetes rights only in our namespace; OctoMesh roles only via the lab group (never UserManagement, TenantManagement, SecretManagement). No shared accounts: every person and every service has its own access.
+- **Least privilege:** Kubernetes rights only in our namespace; OctoMesh roles only via the lab group (never TenantManagement, SecretManagement; **UserManagement** in our own tenant since 11.12., released **only for our own OIDC clients**, course page 13). No shared accounts: every person and every service has its own access.
 - **Accounting:** every person has an own account; ingress access and group logs go to dash0. There is **no audit log of the Kubernetes API** (the API server belongs to FH IT).
 - Contact the infra team during lab hours for missing rights, a full quota, exceptions from the login rule, or leaked credentials.
+
+### Own OIDC client (course page 13, 11.12.2026)
+
+Groups hold the role **UserManagement** in their own tenant and create the OIDC client for their web app themselves: Studio → **Access › Clients** (`https://studio.machasing.com/eg-ttm/identity/clients`). Whoever logged in before 11.12. must log out and in once, otherwise the role is not in the token (no **Access** area, `403` on save).
+
+Rules of the course staff:
+
+- The client ID **starts with our tenant** (e.g. `eg-ttm-dashboard`).
+- **Change only our own clients.** Never touch the platform's clients: everything `octo-…`, `energy-community-app`, `octo-pipeline-sa-…` and `eg-ttm-api`; otherwise Studio, the EC app or pipelines stop working in our tenant.
+- **Don't change users, groups or roles**, although UserManagement could: it is released for clients only. New users and other rights still come from the course staff.
+- Give a client only the roles it really needs; roles we don't hold ourselves are refused (`role-not-held`). A web app whose users act with their own rights needs **no** roles.
+- A **client secret is like a password**: only in a Kubernetes Secret, never in the repo, a chat or a ticket.
+- Delete clients we no longer need.
+
+Service-to-service calls without a person keep using `eg-ttm-api` (`client_credentials`); page 13 says no new client is needed for that. The app must send **`acr_values=tenant:eg-ttm`**: without it, Identity shows a tenant selection where our client is unknown. Issuer `https://connect.machasing.com/`, user info at `https://connect.machasing.com/connect/userinfo`; with the scope `role` the token carries the person's roles. Field values for our dashboard: [operations.md](operations.md#switch-on-the-login).
 
 ## Course timeline (from the course repo, "~" = proposed)
 
@@ -88,6 +103,7 @@ The course staff upgrades the platform in a window around **11.12.**, followed b
 | 27.11. | **AIT forecast contract v1.0** frozen (`Infos/openapi-v1.0.yaml`, received 11.12.): asynchronous `POST`/`GET /v1/forecasts`, one API key per EG | [data-contract.md § 2](data-contract.md#forecast-api-v10-eg--ait); client: roadmap WP-33 |
 | ~04.12. | Lab 4b: own meters via the adapter (e.g. a battery as two meters) | adapter routes in data-contract.md § 3 |
 | ~11.12. | M3: billing on real data, position from the AIT forecast to a test market, access matrix test. Lab date; platform upgrade window, then freeze | |
+| **11.12.** | groups get **UserManagement** in their tenant and create their own OIDC clients (course page 13) | unblocks the dashboard login (roadmap WP-18) |
 | 15.01. | lab date (infra: NetworkPolicies, IMC platform infrastructure, load test) | |
 | ~22.01. | M4: market runs, trades in member billing, nine test scenarios, restore/failure proof | |
 | ~29.01. | M5: end-to-end demo, final presentation; submission of the teams | |

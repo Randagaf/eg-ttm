@@ -220,7 +220,7 @@ flowchart LR
 
 | ID | Part | Notes |
 |---|---|---|
-| P2.1 | authentication (`Hosting/DashboardAuthentication.cs`) | off until the infra team issues an OIDC client; then every endpoint except the probes needs a login (T1, T3); no Ingress without it |
+| P2.1 | authentication (`Hosting/DashboardAuthentication.cs`) | off until we create our OIDC client (possible since 11.12., course page 13); then every endpoint except the probes needs a login (T1, T3); no Ingress without it |
 | P2.2 | pages (`Components/Pages/`) | overview, day profile, quality, metering points (personal data), status, trading; HTML-encoded output, antiforgery (T4) |
 | P2.3 | data cache client (`Data/DashboardData.cs`) | key `dashboard`; also sends "clear cache" from the status page |
 | P2.4 | trader client (`Trading/TraderClient.cs`) | key `dashboard`; read only |
@@ -335,6 +335,7 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T31 | F21 / E9 logs (dash0) | I | secrets or personal data in logs | M | mitigate | secrets never logged (tests); logs contain IDs and totals, not per-meter values |
 | T32 | E6 | D | OctoMesh Identity down: no login, no service tokens | M | accept | infra rule; cached data stays visible to logged-in sessions; documented in operations |
 | T33 | E10 / F23 | E / I | a workflow changed on a feature branch (or a malicious pull request) reads the cluster credentials and deploys or reads Secrets | H | mitigate | the kubeconfig is an **environment** secret of `cloud-lab`, readable only by `master` runs (deployment branch rule); test jobs get no secret; `GITHUB_TOKEN` read-only except `packages: write` in the publish job; the CI ServiceAccount has rights in `grp-eg-ttm` only (infra); merges to `master` via pull request |
+| T35 | E5 / E6 | E / T | our team members hold **UserManagement** in the tenant (since 11.12., for OIDC clients only) and could change users, groups, roles or the platform's clients (`octo-…`, `energy-community-app`, `eg-ttm-api`), or give a client roles it does not need | H | mitigate | course rules (page 13) in [lab-platform.md](lab-platform.md#own-oidc-client-course-page-13-11122026): only clients `eg-ttm-*`, the dashboard client gets no roles and no `octo_api`, unused clients deleted; changes in the Studio by one person and noted in the team; Identity refuses roles we don't hold (`role-not-held`) |
 | T34 | E10 | T | a compromised third-party action or base image ends up in the deployed image | M | mitigate / accept | only actions of GitHub (`actions/*`) and Microsoft (`azure/setup-kubectl`), pinned to major versions; base images from `mcr.microsoft.com`; pinning to commit SHAs is possible later |
 
 **Mandatory security test** (assignment slide 11, R-SE-1): "access to another community's data is rejected and logged" is covered by T3 (login only for our tenant), T6/T7 (internal APIs: unknown caller 401, wrong caller 403, both logged), T13 (OctoMesh tenant isolation) and T25 (AIT interface). Test protocol: automated tests per internal endpoint plus the access matrix test for M3.
@@ -368,7 +369,7 @@ The checklist from the lab is in `Infos/27112026/OWASP-SbD-Review-Checklist.xlsx
 | RR-07 | quotas, rate limits at edges | namespace quota and limits; Ingress rate limiting is the infra team's; load test target 200 calls/60 s, p95 ≤ 2 s |
 | RR-08 | caching, back-pressure | SQLite + short-term cache; at most 4 parallel OctoMesh queries |
 | AC-01 | TLS/mTLS, verified service identity | TLS outside the cluster; inside: API keys per caller (no mesh, T8) |
-| AC-02 | central IdP, short-lived tokens | OctoMesh Identity for users (OIDC, prepared) and services (`client_credentials`) |
+| AC-02 | central IdP, short-lived tokens | OctoMesh Identity for users (OIDC, prepared; our own client since 11.12.) and services (`client_credentials`) |
 | AC-03 | RBAC/ABAC, least privilege | per-endpoint caller lists on internal APIs; OctoMesh roles via the lab group only |
 | AC-04 | central authorisation at gateway | not available in the lab (no mesh); authorisation in each service, tested |
 | AC-05 | secret manager, rotation, no secrets in code/logs | Kubernetes Secrets, user-secrets locally; no secrets in code or logs (tested); rotation by hand |

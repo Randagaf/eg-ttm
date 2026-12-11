@@ -276,9 +276,26 @@ Without the secret `CLOUD_LAB_KUBECONFIG` the deploy job ends green with the war
 
 ## Switch on the login
 
-The dashboard logs people in with **OctoMesh Identity (OIDC)**, as the infra AAA rule asks; it is **off** until the infra team issues an OIDC client for us (groups cannot create one). With the login on, every page, `/health` and `/metrics` need a logged-in user of tenant `eg-ttm`; only the probes `/healthz` and `/readyz` stay open. Only then may the dashboard get an Ingress.
+The dashboard logs people in with **OctoMesh Identity (OIDC)**, as the infra AAA rule asks; it is **off** until we have created our OIDC client. With the login on, every page, `/health` and `/metrics` need a logged-in user of tenant `eg-ttm`; only the probes `/healthz` and `/readyz` stay open. Only then may the dashboard get an Ingress.
 
-What we need from the infra team: a client ID and secret (authorisation code flow with PKCE, confidential client), redirect URI `https://eg-ttm-dashboard.machasing.com/signin-oidc`, post-logout redirect URI `https://eg-ttm-dashboard.machasing.com/signout-callback-oidc`, scopes `openid profile`, login bound to tenant `eg-ttm` (`acr_values=tenant:eg-ttm`).
+**Create the OIDC client** (since 11.12. we do it ourselves, course page 13; rules in [lab-platform.md](lab-platform.md#own-oidc-client-course-page-13-11122026)): log out of the Studio and in again once (the role UserManagement must be in the token), then Studio → **Access › Clients** (`https://studio.machasing.com/eg-ttm/identity/clients`) → new client. The dashboard is an app with a server (Blazor Server), so a **confidential** client:
+
+| Field | Value |
+|---|---|
+| Client ID | `eg-ttm-dashboard` (must start with `eg-ttm`) |
+| Client Name | `EG TTM Dashboard` (shown on the login page) |
+| Client URI | `https://eg-ttm-dashboard.machasing.com/` |
+| Allowed Grant Types | `authorization_code` (the app also uses PKCE) |
+| Require Client Secret | **on**, set a generated secret (`openssl rand -base64 32`); it goes only into the Secret below |
+| Redirect URIs | `https://eg-ttm-dashboard.machasing.com/signin-oidc` (character for character; for local tests also `http://localhost:8080/signin-oidc`) |
+| Post Logout Redirect URIs | `https://eg-ttm-dashboard.machasing.com/signout-callback-oidc` |
+| CORS Origins | none (the browser never fetches tokens itself) |
+| Scopes | `openid`, `profile` (add `role` once the dashboard checks roles; no `octo_api`: the dashboard never calls OctoMesh) |
+| Offline Access | off |
+| Auto-provision in child tenants | **off** |
+| Roles | none (people act with their own rights) |
+
+The app sends `acr_values=tenant:eg-ttm` (`Authentication:Tenant`) and uses the issuer `https://connect.machasing.com`. Common errors (course page 13): a tenant selection instead of our login page = `acr_values` missing; `The specified 'client_id' is invalid` = client searched in another tenant or a typo; `The specified 'redirect_uri' is not valid` = redirect URI differs (port, trailing `/`, `http`/`https`); no **Access** area or `403` on save = old token without UserManagement (log out and in).
 
 In cloud-lab:
 
@@ -430,7 +447,7 @@ The dashboard has no OctoMesh client and no OctoMesh secret: all data comes from
 | `Authentication:Enabled` | `false` | login via OctoMesh Identity (OIDC); read at start-up ([Switch on the login](#switch-on-the-login)) |
 | `Authentication:Authority` | `https://connect.machasing.com` | OIDC issuer (discovery document); HTTPS required |
 | `Authentication:Tenant` | `eg-ttm` | sent as `acr_values=tenant:<tenant>` |
-| `Authentication:ClientId` | — | OIDC client from the infra team; required when the login is on |
+| `Authentication:ClientId` | — | our OIDC client (e.g. `eg-ttm-dashboard`, created in the Studio: [Switch on the login](#switch-on-the-login)); required when the login is on |
 | `Authentication:ClientSecret` | — | **secret**: user-secrets locally, Kubernetes Secret `eg-ttm-dashboard-oidc`; required when the login is on |
 | `Authentication:Scopes` | `openid profile` | requested scopes |
 | `DataProtection:KeysPath` | — (in containers `/data/keys`) | folder for the keys of the login cookie and Blazor circuits; on the volume they survive pod restarts |
