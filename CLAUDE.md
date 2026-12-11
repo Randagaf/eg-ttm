@@ -73,7 +73,7 @@ Blazor/UI pitfalls: inside Razor code blocks `<text>` is a Razor keyword, so wra
 
 Docker pitfall: don't `dotnet publish --no-restore` after a restore that only saw the `.csproj` files. The SDK adds `Microsoft.AspNetCore.App.Internal.Assets` (which carries `blazor.web.js`) only when it sees `.razor` files; without it the published page renders but is not interactive. bUnit and HTTP tests don't notice this; the smoke test's asset check and the E2E browser tests do.
 
-Package pitfalls on .NET 11: use `Microsoft.*` packages in version 11.x, and don't reference packages the SDK already provides (`NU1510` fails the build because warnings are errors). `dotnet sln add` also adds referenced projects since SDK 10: use `--include-references false` when they are already in the solution.
+Package pitfalls on .NET 11: use `Microsoft.*` packages in version 11.x, and don't reference packages the SDK already provides (`NU1510` fails the build because warnings are errors). `dotnet sln add` also adds referenced projects since SDK 10: use `--include-references false` when they are already in the solution. NuGet audit warnings (`NU1901`–`NU1904`) are errors too, and a cached local restore skips the audit: check with `dotnet restore --force` (CI always restores fresh); fix a vulnerable transitive package with a `PackageVersion` under "Security pins" in `Directory.Packages.props` (transitive pinning is on).
 
 When projects are added or removed, update the table above in the same change.
 

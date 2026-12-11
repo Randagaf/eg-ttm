@@ -2,7 +2,14 @@
   <!-- Central package versions: projects reference packages without a version. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- A PackageVersion also pins the package where it only comes in transitively (see "Security pins"). -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
+  <ItemGroup Label="Security pins">
+    <!-- Transitive via Microsoft.IdentityModel.Tokens (OIDC login) in 10.0.2: CVE-2026-128145 /
+         GHSA-jhxf-6qff-p2jg (NU1903, fails the restore because warnings are errors). -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+  </ItemGroup>
   <ItemGroup Label="App">
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />

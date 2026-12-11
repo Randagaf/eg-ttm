@@ -204,6 +204,8 @@ The versions are managed centrally in [`Directory.Packages.props`](Directory.Pac
 
 `EgDashboard.Core` and the `*.Contracts` projects have no package dependencies.
 
+**Security pin** (transitive package raised to a patched version; transitive pinning is on): Microsoft.Bcl.Cryptography 11.0.1, comes with the OIDC login via Microsoft.IdentityModel.Tokens, whose 10.0.2 has CVE-2026-128145.
+
 **Tests**
 
 | Package | Version | Project | Purpose |
