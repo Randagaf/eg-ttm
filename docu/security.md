@@ -134,7 +134,7 @@ flowchart LR
         E10["E10 CI/CD<br/>GitHub Actions"]
     end
 
-    E5 -->|"F17 kubectl / k9s<br/>(personal kubeconfig)"| E7
+    E5 -->|"F17 kubectl / k9s, deploy script<br/>(personal kubeconfig, FH VPN)"| E7
     E7 -->|"F17 apply manifests,<br/>create / read Secrets"| DS3
     E7 -->|"F17 port-forward, logs,<br/>POST /api/v1/runs (key: operator)"| TB4
     DS3 -->|"F16 env vars at pod start<br/>(one Secret per service)"| P1
@@ -142,7 +142,6 @@ flowchart LR
     DS3 -->|"F16"| P3
     E8 -->|"F20 images (pull secret)"| TB4
     E10 -->|"F22 push images<br/>(GITHUB_TOKEN, master only)"| E8
-    E10 -->|"F23 kubectl apply<br/>(CI ServiceAccount, master only)"| E7
     TB4 -.->|"F21 logs, metrics, traces<br/>(stdout, injected OTel agent)"| E9
     OTHER -.->|"F18 unwanted: direct calls<br/>to our Services"| P1
     OTHER -.->|"F18"| P2
@@ -279,12 +278,12 @@ flowchart LR
 | E2 | OctoMesh tenant `eg-ttm` | source of master data and readings; target of own meters (adapter) |
 | E3 | trading platforms (IMC) | contract draft 0.3.1, API key per platform |
 | E4 | AIT forecasting | forecast contract v1.0 (`Infos/openapi-v1.0.yaml`): one API key per EG, bound to our `communityId`, HTTPS in the cluster; another community's job answers `404`; host and key not issued yet. Daily-totals format (F14) not agreed |
-| E5 | team member with kubeconfig | personal kubeconfig, rights in our namespace only; can read Secrets |
+| E5 | team member with kubeconfig | personal kubeconfig, rights in our namespace only; can read Secrets; the API is reachable from the FH VPN only. Deploys with `scripts/deploy-cloud-lab.*` (F17; decision #47) |
 | E6 | OctoMesh Identity | issues service tokens (`client_credentials`, F19) and user logins (OIDC, F3) |
 | E7 | Kubernetes API server | run by FH IT; checks kubeconfigs, tunnels port-forward |
 | E8 | image registry `ghcr.io` | private packages; read-only token (`read:packages`) as pull secret |
 | E9 | dash0 | external provider (infra guide 07.12.): logs from stdout/stderr, pod metrics, traces from the injected agent; one dataset per group, personal read-only accounts, retention 30 days, until 28.02.2027; DEBUG/TRACE logs and health-check traces are dropped |
-| E10 | GitHub Actions (`.github/workflows/ci.yml`) | tests every push without secrets; on `master` pushes the images (F22) and deploys them with the group's CI ServiceAccount (F23), whose kubeconfig is a secret of the environment `cloud-lab` (only `master` can read it) |
+| E10 | GitHub Actions (`.github/workflows/ci.yml`) | tests every push without secrets; on `master` pushes the images (F22). **No cluster access**: the API is reachable from the FH VPN only and there is no CI ServiceAccount, so the former flow F23 (CI deploy) is gone (decision #47) |
 | P0 | energy community EG-TTM | level 0 only: P1–P3 with their stores |
 | P1 | data cache | only OctoMesh reader; holds the OctoMesh client secret |
 | P2 | dashboard | the only service with users; holds the OIDC client secret |
@@ -331,10 +330,10 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T28 | P1–P3 | E | container breakout / privilege escalation | M | mitigate | non-root UID, read-only root filesystem, no capabilities, `allowPrivilegeEscalation: false`, seccomp `RuntimeDefault`, no service account token |
 | T29 | P1–P3 | D | a service uses too many resources (quota of the namespace) | L | mitigate | `requests`/`limits` on every pod; one replica each; quota checked in operations |
 | T30 | P3 / simulator | S / T | someone uses the simulator's dev accounts (fake keys in the repo) to place or settle positions | L | mitigate | the simulator runs only as the trader's sidecar on `127.0.0.1` (no Service, no Ingress), in kind by default and in cloud-lab only on purpose; it holds no real data and loses its state with the pod; the real trading API key is never used with it (decision #35) |
-| T30b | F20 / E8 images (`ghcr.io`) | T | tampered or unknown image deployed | M | mitigate | private packages, pull secret; CI builds and pushes only `master` commits that passed tests and smoke test, tagged with the commit hash (never `latest`) and labelled with the commit (decision #39) |
+| T30b | F20 / E8 images (`ghcr.io`) | T | tampered or unknown image deployed | M | mitigate | private packages, pull secret; CI builds and pushes only `master` commits that passed tests and smoke test, tagged with the commit hash (never `latest`) and labelled with the commit (decision #39); the deploy script takes the tag of the latest `master` unless given another, stops if the overlay does not carry it, and shows the running and the new images before it applies (decision #47) |
 | T31 | F21 / E9 logs (dash0) | I | secrets or personal data in logs, which then sit at an external provider | M | mitigate | secrets never logged (tests); logs contain IDs and totals, not per-meter values; check `kubectl logs` before a rollout (infra rule); a leaked credential is reported to the infra team and rotated |
 | T32 | E6 | D | OctoMesh Identity down: no login, no service tokens | M | accept | infra rule; cached data stays visible to logged-in sessions; documented in operations |
-| T33 | E10 / F23 | E / I | a workflow changed on a feature branch (or a malicious pull request) reads the cluster credentials and deploys or reads Secrets | H | mitigate | the kubeconfig is an **environment** secret of `cloud-lab`, readable only by `master` runs (deployment branch rule); test jobs get no secret; `GITHUB_TOKEN` read-only except `packages: write` in the publish job; the CI ServiceAccount has rights in `grp-eg-ttm` only (infra); merges to `master` via pull request |
+| T33 | E10 / F23 (removed) | E / I | a workflow changed on a feature branch (or a malicious pull request) reads the cluster credentials and deploys or reads Secrets | — | avoided | **no longer applies** (decision #47): GitHub holds no cluster credentials and cannot reach the API; deploys run from a team member's machine with the personal kubeconfig (F17, T26, T27). Still: test jobs get no secret, `GITHUB_TOKEN` read-only except `packages: write` in the publish job, merges to `master` via pull request |
 | T34 | E10 | T | a compromised third-party action or base image ends up in the deployed image | M | mitigate / accept | only actions of GitHub (`actions/*`) and Microsoft (`azure/setup-kubectl`), pinned to major versions; base images from `mcr.microsoft.com`; pinning to commit SHAs is possible later |
 | T35 | E5 / E6 | E / T | our team members hold **UserManagement** in the tenant (since 11.12., for OIDC clients only) and could change users, groups, roles or the platform's clients (`octo-…`, `energy-community-app`, `eg-ttm-api`), or give a client roles it does not need | H | mitigate | course rules (page 13) in [lab-platform.md](lab-platform.md#own-oidc-client-course-page-13-11122026): only clients `eg-ttm-*`, the dashboard client gets no roles and no `octo_api`, unused clients deleted; changes in the Studio by one person and noted in the team; Identity refuses roles we don't hold (`role-not-held`) |
 | T36 | F14 / client `eg-ttm-ait` | S / I | the client secret of `eg-ttm-ait` leaks at AIT or during the handover, so anyone can fetch tokens and read our community totals | M (community aggregates only) | mitigate / transfer | handover only in person (course page 13), never by chat, ticket or repo; the client has no roles, so its tokens read nothing in OctoMesh (T47); a token only opens the AIT routes (community totals, T38); on a leak: new secret in the Studio, handed over again, infra team informed (runbook WP-28); keeping the secret safe at AIT is AIT's job (transfer). Planned: client WP-38, handover WP-10 |
@@ -354,10 +353,10 @@ Method from the lab: for every element and flow, go through **S**poofing, **T**a
 | T50 | DS5 | I / T | the Data Protection keys on the dashboard's PVC are copied and used to forge login cookies or antiforgery tokens | M | accept (lab) | only the dashboard pod mounts the PVC; `local-path` storage without encryption at rest is the platform's offer (as T14); the framework rolls keys over (default lifetime 90 days); a copy needs namespace rights (T26) |
 | T51 | P1 / P3 `/health`, `/metrics` (F18) | I | the operational endpoints of data cache and trader answer every pod in the cluster without a key | L | accept | they show status and counters, no secrets and no per-meter values; no Ingress forwards them (the AIT Ingress forwards `/ait/` only, the dashboard's need a login); closed by the NetworkPolicy once the infra allows it (AS-01, WP-35) |
 | T52 | E10 / E8 images | I | course credential files, user-secrets or `.git` end up in an image or package | H | mitigate | `.dockerignore` keeps `Infos/`, `.git/`, `.claude/`, tests, docs and local databases out of the build context; user-secrets live outside the repo; the smoke test runs the images with dummy secrets and fails when one appears in the logs (built); packages private |
-| T53 | E10 / F22, F23 | R | it is unclear which commit runs in cloud-lab | L | mitigate | image tag = short commit hash and a commit label, never `latest`; the Actions run and its job summary name the tag (built, decision #39) |
+| T53 | E10 / F22, E5 / F17 | R | it is unclear which commit runs in cloud-lab | L | mitigate | image tag = short commit hash and a commit label, never `latest`; the Actions run and its job summary name the tag (built, decision #39); the deploy script prints the running and the new tag (built, decision #47); `kubectl get deploy -o wide` shows it |
 | T54 | simulator / P3 | T | positions settled by the simulator are taken for real trades (sidecar left on in cloud-lab) | L | mitigate | the component is not part of the cloud-lab overlay and is added only on purpose; the trader logs its platform URL at start (`TraderHost`); the simulator keeps no state beyond the pod |
 | T55 | F10 / E3 | S | a wrong or fake platform host receives the trading API key or sends fake results | H | mitigate | the client refuses a base URL that is not HTTPS (HTTP only on loopback, for the simulator) or carries a query (built, `TradingPlatformOptionsTests`); certificate validation stays on |
-| T56 | E10 / E8 | D | GitHub Actions or `ghcr.io` are down, or the CI ServiceAccount is missing: no deploy | L | accept | running pods are not affected; without the kubeconfig the deploy job is skipped with a warning (built); manual deploy with a personal kubeconfig (WP-01) |
+| T56 | E10 / E8, F17 | D | GitHub Actions or `ghcr.io` are down, or no team member with VPN and a valid kubeconfig is available: no new version | L | accept | running pods are not affected; images can be pushed by hand (operations.md, step 1); every team member has a personal kubeconfig and the deploy script (WP-01) |
 
 **Mandatory security test** (assignment slide 11, R-SE-1): "access to another community's data is rejected and logged" is covered by T3 (login only for our tenant), T6/T7 (internal APIs: unknown caller 401, wrong caller 403, both logged), T13 (OctoMesh tenant isolation) and T25, T38 (AIT interface: tokens of other tenants or clients 401, the caller `ait` 403 outside `/ait/v1`, both logged). Test protocol: automated tests per internal endpoint plus the access matrix test for M3.
 
@@ -374,7 +373,7 @@ Task 5 of 15.01.2027 (WP-36): the threats of the table above, grouped by module,
 | [AIT forecast client](#ait-forecast-client-p33-f12-f13) | P3.3, F12, F13, E4 | T23, T24, T41–T46 |
 | [Trading client library](#trading-client-library-p35) | P3.5, F10, F11 | T17–T22, T55 |
 | [Trading platform simulator](#trading-platform-simulator) | `tools/TradingPlatformSimulator`, sidecar of P3 in kind | T30, T54 |
-| [CI/CD](#cicd-github-actions-ghcrio-cloud-lab-deploy) | E8, E10, F20, F22, F23 | T26, T27, T30b, T33, T34, T52, T53, T56 |
+| [CI/CD](#cicd-github-actions-ghcrio-deploy-script) | E5, E8, E10, F17, F20, F22 | T26, T27, T30b, T34, T52, T53, T56 (T33 avoided) |
 | [OIDC clients in our tenant](#oidc-clients-in-our-tenant) | E6, clients `eg-ttm-ait`, `eg-ttm-dashboard`, UserManagement | T32, T35, T36, T47, T48 |
 
 Threats of the whole namespace (T26 Secrets readable with namespace rights, T27 no Kubernetes audit log, T31 logs at dash0) apply to every module and are listed once, under CI/CD and the data cache.
@@ -460,16 +459,16 @@ A test tool (`tools/TradingPlatformSimulator`): fake dev accounts, in-memory sta
 | D | sidecar takes the trader's resources | mitigate | own `resources.limits` in the component | built |
 | E | container breakout | mitigate | `allowPrivilegeEscalation: false`, read-only root filesystem (as T28) | built |
 
-### CI/CD (GitHub Actions, ghcr.io, cloud-lab deploy)
+### CI/CD (GitHub Actions, ghcr.io, deploy script)
 
 | STRIDE | Threats | Decision | Derived measure | Status |
 |---|---|---|---|---|
-| S | T33 a branch workflow poses as the deploy | mitigate | kubeconfig only as a secret of environment `cloud-lab`, deployment branch `master` only; merges via pull request | built (`.github/workflows/ci.yml`, decision #39); environment rule set by the repository owner |
+| S | T33 a branch workflow poses as the deploy | avoid | CI does not deploy and holds no cluster credentials; only team members with a personal kubeconfig, from the FH VPN | built (decision #47) |
 | T | T30b tampered image deployed; T34 compromised action or base image | mitigate; accept major-version pinning for now | private packages, images only from tested `master` commits, tag = commit hash; actions only from GitHub and Microsoft; NuGet audit as error | built; SHA pinning of actions planned (WP-35) |
 | R | T27 no Kubernetes audit log; T53 which commit runs | transfer T27; mitigate T53 | manifests in Git, tag and label = commit, run log and job summary | built |
-| I | T26 Secrets readable with namespace rights; T33 cluster credentials read by a branch; T52 credential files in an image | accept/transfer T26; mitigate T33, T52 | one Secret per service, no screenshots of Secrets; test jobs get no secret; `.dockerignore` keeps `Infos/` and `.git/` out; smoke test checks logs for secrets | built |
-| D | T56 GitHub or `ghcr.io` down, no ServiceAccount | accept | deploy skipped with a warning; manual deploy | built; manual deploy (WP-01) |
-| E | T33 CI ServiceAccount used beyond our namespace; `GITHUB_TOKEN` too broad | mitigate | ServiceAccount rights in `grp-eg-ttm` only (infra); `GITHUB_TOKEN` read-only except `packages: write` in the publish job | built (workflow); ServiceAccount blocked (WP-32) |
+| I | T26 Secrets readable with namespace rights; T52 credential files in an image | accept/transfer T26; mitigate T52 | one Secret per service, no screenshots of Secrets; test jobs get no secret; `.dockerignore` keeps `Infos/` and `.git/` out; smoke test checks logs for secrets | built |
+| D | T56 GitHub or `ghcr.io` down, nobody with VPN and kubeconfig | accept | manual image push; every team member can deploy with the script | built (decision #47) |
+| E | `GITHUB_TOKEN` too broad | mitigate | `GITHUB_TOKEN` read-only except `packages: write` in the publish job; no cluster credentials in GitHub (T33 avoided) | built (workflow, decision #47) |
 
 ### OIDC clients in our tenant
 
@@ -538,7 +537,7 @@ The checklist from the lab is in `Infos/27112026/OWASP-SbD-Review-Checklist.xlsx
 | AC-04 | central authorisation at gateway | not available in the lab (no mesh); authorisation in each service, tested |
 | AC-05 | secret manager, rotation, no secrets in code/logs | Kubernetes Secrets, user-secrets locally; no secrets in code or logs (tested); rotation by hand |
 | AC-06 | regulatory controls (privacy) | 15-minute load profiles are personal data (GDPR): minimisation towards AIT/IMC, login, no per-meter export |
-| AC-07 | least privilege in CI/CD and tools | registry pull token read-only (`read:packages` only); CI/CD template (11.12.) with a ServiceAccount per group |
+| AC-07 | least privilege in CI/CD and tools | registry pull token read-only (`read:packages` only); CI pushes images only and holds no cluster credentials, deploys run with personal kubeconfigs (namespace rights only) from the FH VPN (decision #47) |
 | MT-01 | structured logs with correlation IDs | JSON logs on stdout, `X-Request-Id` through all internal and trading calls |
 | MT-02 | metrics, SLOs, alerts | `/metrics`; dash0 (pod metrics, traces, dashboard "Gruppen-Übersicht"), alerts by infra (15.01.) |
 | MT-03 | security and negative tests from the threat model | tests for T6/T7 (401/403), secrets not logged, trade contract errors |

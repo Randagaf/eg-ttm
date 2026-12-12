@@ -11,12 +11,12 @@ Planning of the next steps as of 02.12.2026 (updated 11.12.2026 with the new cou
 | application design (three services), DFD + STRIDE threat model, requirements matrix | |
 | cloud-lab overlay (port-forward), OIDC login prepared | |
 | data cache as its own service (WP-16); all three services deployable together, trader with the simulator as sidecar in kind (WP-17) | **M3** (~11.12.): position from the AIT forecast to a test market (WP-13), member billing (WP-12), access matrix test (WP-14) |
-| CI on GitHub Actions, images to `ghcr.io` (WP-32; the deploy waits for the CI ServiceAccount) | |
+| CI on GitHub Actions, images to `ghcr.io`; deploy by hand with `scripts/deploy-cloud-lab.*` from the FH VPN (WP-32, decision #47: no CI deploy) | |
 | new on 11.12.: AIT forecast contract v1.0 (client: WP-33), own OIDC client allowed (login: WP-18), dash0 ready (WP-24) | **15.01.**: AIT integration, market connection, SbD planning and measures, STRIDE per module, ASVS Level 1 check plan (WP-33, WP-10, WP-27, WP-13, WP-34–37) |
 
 ## Order of work until 15.01.2027
 
-Agreed 11.12.2026 (decision #41). **Top priority: the OIDC client for AIT** (`eg-ttm-ait`, WP-38). Without it AIT cannot read our data: the course asks for it since M2 (page 08: "Tagessummen/Tagesprofil for AIT, role-protected, with a client for AIT"), AIT gets data only through the communities' interfaces since M2 (page 09), and until then the AIT service answers our forecast requests with `404` "no master data received" (contract v1.0). The other tasks are ordered so that work waiting for others (AIT format, IMC contract, CI ServiceAccount) runs alongside work we can finish ourselves.
+Agreed 11.12.2026 (decision #41). **Top priority: the OIDC client for AIT** (`eg-ttm-ait`, WP-38). Without it AIT cannot read our data: the course asks for it since M2 (page 08: "Tagessummen/Tagesprofil for AIT, role-protected, with a client for AIT"), AIT gets data only through the communities' interfaces since M2 (page 09), and until then the AIT service answers our forecast requests with `404` "no master data received" (contract v1.0). The other tasks are ordered so that work waiting for others (AIT format, IMC contract) runs alongside work we can finish ourselves.
 
 ### Main track: AIT reads our daily totals
 
@@ -36,7 +36,7 @@ Agreed 11.12.2026 (decision #41). **Top priority: the OIDC client for AIT** (`eg
 |---|---|---|---|
 | Forecast client | 14.12. | AIT forecast client per contract v1.0 against a fake AIT (all statuses, problem types, outage → simulated fallback); live as soon as AIT gives us host and API key (asked in step 3) | WP-33 |
 | Security documents | 14.12. | STRIDE overview per module incl. the new flows (AIT → Ingress → data cache, the two OIDC clients), then the ASVS Level 1 check plan; in January the SbD plan from both, then its measures (T25 is built by steps 4–6) | WP-36, WP-37 → WP-34 → WP-35 |
-| Deployment | now | chase the infra team for the CI ServiceAccount (WP-32) or deploy by hand with a personal kubeconfig (WP-01): steps 6–8 need pods in cloud-lab | WP-01, WP-32 |
+| Deployment | now | deploy with `scripts/deploy-cloud-lab.sh` (or `.ps1`) and a personal kubeconfig from the FH VPN (WP-01, WP-32): steps 6–8 need pods in cloud-lab | WP-01, WP-32 |
 | Login | after step 2 and the deploy | 8: switch on the dashboard login + Ingress | WP-18 |
 | Market connection | when IMC publishes contract v1.0 and a test market | switch to v1.0 (WP-27), position from the AIT forecast to the test market (WP-13); if nothing arrives by 08.01., document the state and the open questions for 15.01. | WP-27, WP-13 |
 
@@ -57,7 +57,7 @@ Agreed 11.12.2026 (decision #41). **Top priority: the OIDC client for AIT** (`eg
 | AIT answers late on the format | step 5 and the handover slip | steps 1, 4 and 6 don't need the format; ask again in the lab; offer the course example "Tagessummen" ([data-contract.md](data-contract.md#reference-the-course-example-tagessummen-not-a-contract)) as a starting point |
 | the token of a client without roles carries no usable client or tenant claim | step 4 cannot tell AIT apart | found out in step 1 already; then ask the course staff for a dedicated role for AIT clients |
 | the infra team does not count a service token as login on an Ingress | no Ingress for AIT | fall back to the cluster-internal Service `eg-ttm-data-cache.grp-eg-ttm.svc` (needs an allow rule once NetworkPolicies come on 15.01.) |
-| no pods in cloud-lab (no kubeconfig / ServiceAccount) | steps 6–8 cannot be shown | WP-01 by hand as soon as a personal kubeconfig works |
+| no pods in cloud-lab (no kubeconfig, no VPN) | steps 6–8 cannot be shown | WP-01 with the deploy script as soon as a personal kubeconfig works |
 | the client secret leaks | foreign callers read our community totals | rotate the secret in the Studio, hand it over again, report to the infra team (runbook WP-28) |
 
 ## Work packages
@@ -87,7 +87,7 @@ Status: **next** (until the next lab), **planned**, **blocked** (dependency miss
 | WP-14 | M3: access matrix test (a foreign token is rejected) | R-SE-1 | WP-06, WP-10 | test protocol for every interface | planned | |
 | WP-31 | Consistency check of the D+1 allocation per day: Σ `G.03` = Σ (`G.01T` − `P.01T`) (tolerance for rounding down to 0.001 kWh per quarter hour and anchor), shown on `/quality` with day, register and anchor, plus a text to report it to the course staff | R-RD-8 | — | Core tests with consistent, inconsistent and rounded data; page test | done | |
 | WP-15 | Rerun the live tests after the platform upgrade (~11.12.) | — | upgrade window | `EG_LIVE_TESTS=1` green | planned | |
-| WP-32 | CI/CD on GitHub Actions: tests and smoke test on every push, images to `ghcr.io` and deploy to cloud-lab on every `master` | R-TE-7, R-IN-12 | CI ServiceAccount kubeconfig from the infra team (secret `CLOUD_LAB_KUBECONFIG`), cluster API reachable from the runner | push to `master` → three pods with the new tag Ready in `grp-eg-ttm` ([operations.md](operations.md#continuous-deployment-to-cloud-lab)) | CI done (11.12.); deploy blocked (ServiceAccount) | |
+| WP-32 | CI/CD: tests and smoke test on every push, images to `ghcr.io` on every `master` (GitHub Actions); deploy to cloud-lab by hand with `scripts/deploy-cloud-lab.sh` / `.ps1` (no CI deploy: the API is reachable from the FH VPN only, decision #47) | R-TE-7, R-IN-12 | personal kubeconfig, FH VPN | push to `master`, green CI, deploy script → three pods with the new tag Ready in `grp-eg-ttm` ([operations.md](operations.md#deploy-to-cloud-lab)) | CI and scripts done (12.12.); first deploy with the script open (WP-01) | |
 
 ### Until 15.01.2027 (tasks of 11.12.)
 
@@ -130,7 +130,6 @@ The six tasks due on 15.01. ([lab-platform.md](lab-platform.md#tasks-until-15012
 | What | From | Needed for | Asked |
 |---|---|---|---|
 | personal kubeconfig, namespace name confirmed | infra team | WP-01 | |
-| CI ServiceAccount for `grp-eg-ttm` (kubeconfig or token) and how GitHub runners reach the cluster API | infra team | WP-32 | |
 | OIDC client for the dashboard: no longer needed from others, we create it ourselves since 11.12. (course page 13); each of us logs out of the Studio and in again once | — | WP-18 | |
 | may we create our own `client_credentials` clients per service (one identity per service)? | course staff | WP-19 | |
 | per-service OctoMesh clients | infra team / course staff | WP-19 | |
