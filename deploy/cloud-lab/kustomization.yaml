@@ -1,10 +1,11 @@
-# Data cache, dashboard and trader in the FH cluster "cloud-lab":  kubectl apply -k deploy/cloud-lab
+# Data cache, dashboard and trader in the FH cluster "cloud-lab":  scripts/deploy-cloud-lab.sh (or .ps1)
 # Steps (image push, Secrets, port-forward): docu/operations.md#deploy-to-cloud-lab
 # - The namespace exists already (created by the infra team), so it is not part of this overlay.
 # - No Ingress: the dashboard is reached with kubectl port-forward until the OIDC login is
 #   switched on (AAA rule "nothing public without a login", docu/decisions.md #26).
 # - Secrets "eg-ttm-data-cache", "eg-ttm-dashboard", "eg-ttm-trader" and "registry-pull" (image
-#   pull token) are created by hand, never stored in Git; CI only applies these manifests.
+#   pull token) are created by hand, never stored in Git; the deploy scripts only apply these
+#   manifests.
 # - No trading platform yet: the trader plans nothing until TradingPlatform__* is set
 #   (deploy/base/trader-configmap.yaml). A rehearsal with the simulator sidecar: add
 #     components:
@@ -17,9 +18,10 @@ resources:
   - ../base
 images:
   # Pushed by CI on every master commit as private packages of the repository's owner, tagged with
-  # the short commit hash (.github/workflows/ci.yml, docu/decisions.md #39). The CI deploy replaces
-  # newTag with its own commit's tag; for a manual apply set newTag to a pushed tag first (the
-  # packages are listed on github.com/Randagaf/eg-ttm under "Packages").
+  # the short commit hash (.github/workflows/ci.yml, docu/decisions.md #39). Deploy with
+  # scripts/deploy-cloud-lab.sh or .ps1 from inside the FH network (decision #47): they replace the
+  # placeholder newTag with the tag of the latest master (or the one given) and stop if a tag is
+  # not replaced. The packages are listed on github.com/Randagaf/eg-ttm under "Packages".
   - name: eg-ttm-dashboard
     newName: ghcr.io/randagaf/eg-ttm-dashboard
     newTag: "set-a-pushed-tag"

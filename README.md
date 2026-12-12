@@ -163,8 +163,8 @@ Only Git and the .NET 11 SDK are needed to build, test and run the dashboard. Ev
 | [JetBrains Rider](https://www.jetbrains.com/rider/) (current version) | IDE (optional; everything also works with the CLI) | JetBrains Toolbox | opens `EG-TTM.slnx` |
 | Microsoft Edge | browser tests (`Category=E2E`) only | preinstalled on Windows | — |
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) | container images, smoke test, kind | `winget install Docker.DockerDesktop` | `docker version` |
-| Git Bash | `scripts/container-smoke-test.sh` | comes with Git | `bash --version` |
-| [kind](https://kind.sigs.k8s.io/) and kubectl | local Kubernetes only | `winget install Kubernetes.kind`; kubectl comes with Docker Desktop | `kind version`, `kubectl version --client` |
+| Git Bash | `scripts/container-smoke-test.sh`, `scripts/deploy-cloud-lab.sh` (or its PowerShell twin `.ps1`) | comes with Git | `bash --version` |
+| [kind](https://kind.sigs.k8s.io/) and kubectl | local Kubernetes (kind); kubectl also for the cloud-lab deploy (with FH VPN and your own kubeconfig) | `winget install Kubernetes.kind`; kubectl comes with Docker Desktop | `kind version`, `kubectl version --client` |
 | Node.js | optional, only to re-validate the chart palette | `winget install OpenJS.NodeJS.LTS` | `node --version` |
 
 Clone with the course repository (submodule `Infos/ExampleProject`, read-only reference material):

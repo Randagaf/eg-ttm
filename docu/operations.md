@@ -153,7 +153,7 @@ docker push "$REGISTRY/eg-ttm-trader:$TAG"
 echo $TAG
 ```
 
-The first push creates the three packages (github.com → your profile → **Packages**); they are **private** and stay so. Use a new tag per version (the short commit hash as above, or e.g. `0.2.0`), never `latest`. Then set `newName` (replace `github-user`) and `newTag` (the printed tag) of the three images under `images:` in `deploy/cloud-lab/kustomization.yaml` and commit that change. A teammate who pushes later uses the same image names: the owner adds them on each package under **Package settings → Manage access** with the role `Write`.
+The first push creates the three packages (github.com → your profile → **Packages**); they are **private** and stay so. Use a new tag per version (the short commit hash as above, or e.g. `0.2.0`), never `latest`. The deploy script (step 4) takes images from `ghcr.io/randagaf` only, so push there (`<github-user>` = `randagaf`, or a teammate the owner added on each package under **Package settings → Manage access** with the role `Write`) and deploy the printed tag with `bash scripts/deploy-cloud-lab.sh <tag>`. Leave `newTag` in `deploy/cloud-lab/kustomization.yaml` at its placeholder: the script replaces it.
 
 **2 Connect to the cluster:**
 
@@ -199,17 +199,31 @@ A pull secret `ghcr-pull` from an earlier version of this page is no longer used
 
 Upgrading from the single-service deployment: the old Secret `eg-ttm-dashboard` still holds `OctoMesh__ClientSecret`, and `kubectl apply` keeps keys it does not mention. Run `kubectl -n grp-eg-ttm delete secret eg-ttm-dashboard` before creating it again, so the dashboard no longer has the OctoMesh secret.
 
-**4 Deploy and open:**
+**4 Deploy and open** with the deploy script (FH VPN or eduroam on; [decisions.md](decisions.md) #47). Both scripts do the same; run them from the repo root:
 
 ```
-kubectl apply -k deploy/cloud-lab
-kubectl -n grp-eg-ttm rollout status deploy/eg-ttm-data-cache
-kubectl -n grp-eg-ttm rollout status deploy/eg-ttm-dashboard
-kubectl -n grp-eg-ttm rollout status deploy/eg-ttm-trader
+# Git Bash (also macOS / Linux)
+bash scripts/deploy-cloud-lab.sh                   # latest master
+bash scripts/deploy-cloud-lab.sh 1a2b3c4           # another pushed tag, e.g. a rollback
+bash scripts/deploy-cloud-lab.sh --dry-run         # only print the manifests, no cluster access
+
+# PowerShell (Windows PowerShell 5.1 or pwsh)
+powershell -ExecutionPolicy Bypass -File scripts\deploy-cloud-lab.ps1
+powershell -ExecutionPolicy Bypass -File scripts\deploy-cloud-lab.ps1 -Tag 1a2b3c4
+powershell -ExecutionPolicy Bypass -File scripts\deploy-cloud-lab.ps1 -DryRun
+
 kubectl -n grp-eg-ttm port-forward svc/eg-ttm-dashboard 8080:80     # http://localhost:8080
 ```
 
-`kubectl kustomize deploy/cloud-lab` shows what will be applied. Watch it with `k9s --readonly` (pods, events, logs; don't open `:secrets` on a shared screen). **Check:** three pods `1/1 Running`, `curl http://localhost:8080/readyz` gives 200 through the port-forward, the overview page shows data, the status page says the last OctoMesh call succeeded, the trading page shows no error about the trader (without a platform it lists no delivery days), `kubectl -n grp-eg-ttm get pvc` shows three PVCs `Bound`, and the trader logs `No trading platform configured` once.
+The script:
+
+1. Takes the tag: without one it fetches `master` from the GitHub remote `hub` and uses its first 7 hash characters, the tag CI pushed for it (another remote name: environment variable `DEPLOY_REMOTE`). Deploy a commit only after CI's "Publish images" job for it is green; until then its images don't exist.
+2. Renders `deploy/cloud-lab` with that tag in place of the placeholder `set-a-pushed-tag` and stops if any of the three images doesn't carry it. With `--dry-run` / `-DryRun` it prints these manifests and stops.
+3. Uses `KUBECONFIG`, or `~/.kube/cloud-lab` when it is not set (the PowerShell script restores your `KUBECONFIG` afterwards). Stops if the cluster can't be reached (VPN), if your account may not create Deployments in `grp-eg-ttm`, or if one of the four Secrets of step 3 is missing (it checks only their names).
+4. Shows the context, the images running now and the new ones, and asks before applying (`--yes` / `-Yes` skips the question).
+5. Runs `kubectl apply`, waits up to 5 minutes per Deployment for `rollout status`, and on failure prints the pods and the last 30 events.
+
+It never creates, changes or shows a Secret. Watch it with `k9s --readonly` (pods, events, logs; don't open `:secrets` on a shared screen). **Check:** three pods `1/1 Running`, `curl http://localhost:8080/readyz` gives 200 through the port-forward, the overview page shows data, the status page says the last OctoMesh call succeeded, the trading page shows no error about the trader (without a platform it lists no delivery days), `kubectl -n grp-eg-ttm get pvc` shows three PVCs `Bound`, and the trader logs `No trading platform configured` once.
 
 **Quota check** (namespace quota 4 CPU, 8 GiB RAM, 20 GiB storage, 30 pods): `kubectl -n grp-eg-ttm describe resourcequota` shows what the group uses. Ours:
 
@@ -219,11 +233,17 @@ kubectl -n grp-eg-ttm port-forward svc/eg-ttm-dashboard 8080:80     # http://loc
 | + simulator sidecar (optional) | +50m / +250m | +128 / +256 MiB | — | — |
 | **total with simulator** | 350m / 1.75 | 896 MiB / 1.75 GiB | 3 GiB | 3 |
 
-**Update:** done by CI on every push to `master`. By hand: push new tags, change `newTag`, `kubectl apply -k deploy/cloud-lab` (strategy `Recreate`: short downtime). **Remove:** `kubectl delete -k deploy/cloud-lab` (also deletes the PVCs: the cache fills again from OctoMesh, but the **trader's history is lost**). The Secrets stay until deleted by hand.
+**Update:** after a merge into `master` and a green CI run, run the deploy script again (strategy `Recreate`: short downtime). **Roll back:** run it with an older tag (the tags are on the packages under github.com/Randagaf → **Packages**). **Remove:** `kubectl delete -k deploy/cloud-lab` (also deletes the PVCs: the cache fills again from OctoMesh, but the **trader's history is lost**). The Secrets stay until deleted by hand.
 
 | Symptom | Cause / fix |
 |---|---|
-| `Unable to connect to the server` | VPN / eduroam missing, or `KUBECONFIG` not set in this shell |
+| `Unable to connect to the server` / script: `cannot reach the cluster` | VPN / eduroam missing (the cluster API is reachable from the FH network only), or `KUBECONFIG` points at another cluster |
+| script: `no kubeconfig` | save your personal kubeconfig as `~/.kube/cloud-lab` or set `KUBECONFIG` |
+| script: `cannot fetch master from remote 'hub'` | your GitHub remote has another name: `DEPLOY_REMOTE=<name>` (PowerShell: `$env:DEPLOY_REMOTE = "<name>"`), or give the tag |
+| script: `Secrets missing in grp-eg-ttm` | create them once (step 3) |
+| script: `deploy/cloud-lab does not use ghcr.io/randagaf/…` | `newName` was changed or `newTag` is no longer the placeholder `set-a-pushed-tag` in `deploy/cloud-lab/kustomization.yaml` |
+| PowerShell: `running scripts is disabled on this system` | start it with `powershell -ExecutionPolicy Bypass -File …` as in step 4 |
+| pods in `ImagePullBackOff`, event `not found` / `manifest unknown` | no image with that tag: CI has not pushed this commit yet (wait for the green "Publish images" job) or the tag is mistyped; roll back by running the script with the previous tag |
 | `forbidden … in the namespace` | wrong namespace name, see step 2 |
 | `docker push` says `denied` / `unauthorized` | token is fine-grained or lacks `write:packages`; a teammate pushing to the owner's packages needs `Write` under **Manage access** |
 | `ErrImagePull` / `ImagePullBackOff`, `unauthorized` / `denied` | `registry-pull` missing, wrong user/token, the token lacks `read:packages`, or its account has no access to the packages; `newName` must match the pushed image exactly (lower case) |
