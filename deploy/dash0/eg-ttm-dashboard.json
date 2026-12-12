@@ -16,13 +16,12 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "About this dashboard",
-            "description": ""
+            "name": "About this dashboard"
           },
           "plugin": {
             "kind": "Markdown",
             "spec": {
-              "text": "**EG TTM: data cache, trader and dashboard in `grp-eg-ttm`.** Request panels come from the OpenTelemetry metrics of our services (`http.server.request.duration`, `http.client.request.duration`, runtime, `eg_ttm.data_cache.*`), without the probe and scrape paths (`/healthz`, `/readyz`, `/health`, `/metrics`). Error panels use Dash0's `dash0.spans` and `dash0.logs`. Thresholds: p95 above **2 s** fails the course load test (200 calls in 60 s, p95 ≤ 2 s); any 5xx, error log or OctoMesh failure is worth a look. Logs: filter on the category (e.g. `EgTtm.Trader.TraderService`, `EgTtm.DataCache.Access`). Runbook: `docu/operations.md`."
+              "text": "**EG TTM** in `grp-eg-ttm`: request panels from the OpenTelemetry metrics of our services, without probes and `/metrics`; error panels from `dash0.spans` and `dash0.logs`. The tiles count the selected time range. Red: p95 above **2 s** (course load test), any 5xx, error log or failed OctoMesh call. Runbook: `docu/operations.md`."
             }
           },
           "queries": []
@@ -32,8 +31,7 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "API requests",
-            "description": "Requests to all three services in the selected time range, without probes and /metrics."
+            "name": "Requests"
           },
           "plugin": {
             "kind": "StatChart",
@@ -52,7 +50,8 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
-                    "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__range])))) or vector(0)"
+                    "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__range])))) or vector(0)",
+                    "seriesNameFormat": "API requests in range"
                   }
                 }
               }
@@ -64,8 +63,7 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Server errors (5xx)",
-            "description": "Responses with HTTP 5xx in the selected time range."
+            "name": "5xx"
           },
           "plugin": {
             "kind": "StatChart",
@@ -94,7 +92,8 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
-                    "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_response_status_code=~\"^5..$\"}[$__range])))) or vector(0)"
+                    "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_response_status_code=~\"^5..$\"}[$__range])))) or vector(0)",
+                    "seriesNameFormat": "server errors in range"
                   }
                 }
               }
@@ -106,8 +105,7 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "p95 response time",
-            "description": "95th percentile over all API requests in the selected time range. Course load test: p95 ≤ 2 s."
+            "name": "p95"
           },
           "plugin": {
             "kind": "StatChart",
@@ -140,7 +138,8 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
-                    "query": "histogram_quantile(0.95, sum (rate({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__range])))"
+                    "query": "histogram_quantile(0.95, sum (rate({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__range])))",
+                    "seriesNameFormat": "response time (limit 2 s)"
                   }
                 }
               }
@@ -152,8 +151,7 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Refused calls (401/403)",
-            "description": "Calls refused for a missing or wrong key or token, or for another caller's data. Each one is logged under *.Access."
+            "name": "401/403"
           },
           "plugin": {
             "kind": "StatChart",
@@ -182,7 +180,8 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
-                    "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_response_status_code=~\"^40[13]$\"}[$__range])))) or vector(0)"
+                    "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_response_status_code=~\"^40[13]$\"}[$__range])))) or vector(0)",
+                    "seriesNameFormat": "refused calls in range"
                   }
                 }
               }
@@ -194,8 +193,7 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Error logs",
-            "description": "Log lines of level ERROR or FATAL from our namespace in the selected time range."
+            "name": "Error logs"
           },
           "plugin": {
             "kind": "StatChart",
@@ -224,7 +222,8 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
-                    "query": "(sum(increase({otel_metric_name=\"dash0.logs\", k8s_namespace_name=\"grp-eg-ttm\", otel_log_severity_range=~\"^(ERROR|FATAL)$\"}[$__range]))) or vector(0)"
+                    "query": "(sum(increase({otel_metric_name=\"dash0.logs\", k8s_namespace_name=\"grp-eg-ttm\", otel_log_severity_range=~\"^(ERROR|FATAL)$\"}[$__range]))) or vector(0)",
+                    "seriesNameFormat": "ERROR + FATAL in range"
                   }
                 }
               }
@@ -236,8 +235,7 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Failed OctoMesh calls",
-            "description": "Data requests of the data cache to OctoMesh that failed (identity or GraphQL) in the selected time range."
+            "name": "OctoMesh"
           },
           "plugin": {
             "kind": "StatChart",
@@ -266,7 +264,8 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
-                    "query": "(sum(increase({otel_metric_name=\"eg_ttm.data_cache.octomesh.calls\", outcome=\"error\"}[$__range]))) or vector(0)"
+                    "query": "(sum(increase({otel_metric_name=\"eg_ttm.data_cache.octomesh.calls\", outcome=\"error\"}[$__range]))) or vector(0)",
+                    "seriesNameFormat": "failed calls in range"
                   }
                 }
               }
@@ -1151,14 +1150,14 @@
               "x": 0,
               "y": 0,
               "width": 24,
-              "height": 3,
+              "height": 4,
               "content": {
                 "$ref": "#/spec/panels/note"
               }
             },
             {
               "x": 0,
-              "y": 3,
+              "y": 4,
               "width": 4,
               "height": 4,
               "content": {
@@ -1167,7 +1166,7 @@
             },
             {
               "x": 4,
-              "y": 3,
+              "y": 4,
               "width": 4,
               "height": 4,
               "content": {
@@ -1176,7 +1175,7 @@
             },
             {
               "x": 8,
-              "y": 3,
+              "y": 4,
               "width": 4,
               "height": 4,
               "content": {
@@ -1185,7 +1184,7 @@
             },
             {
               "x": 12,
-              "y": 3,
+              "y": 4,
               "width": 4,
               "height": 4,
               "content": {
@@ -1194,7 +1193,7 @@
             },
             {
               "x": 16,
-              "y": 3,
+              "y": 4,
               "width": 4,
               "height": 4,
               "content": {
@@ -1203,7 +1202,7 @@
             },
             {
               "x": 20,
-              "y": 3,
+              "y": 4,
               "width": 4,
               "height": 4,
               "content": {
