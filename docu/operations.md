@@ -310,19 +310,18 @@ Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --pro
 
 ## Publish the AIT interface
 
-AIT reads our community totals from the data cache under `/ait/v1/…` ([data-contract.md § 2](data-contract.md#2-analytics-interface-eg--ait), decision #41) with an OctoMesh token of our client `eg-ttm-ait` (the data cache's check: `InternalApi:Tokens:*` in [Configuration](#data-cache-srcegttmdatacache), decision #42). The optional component `deploy/cloud-lab/ait` adds the Ingress `eg-ttm-ait.machasing.com` that forwards **only** the path prefix `/ait/` to the data cache (class `nginx`, `force-ssl-redirect`, at most 5 requests/s and 10 connections per client IP, request bodies up to 16 KB, no `tls:` block). `/api/v1`, `/health`, `/metrics` and the probes stay cluster-internal. **Off** until (roadmap WP-39):
+AIT reads the community's 15-minute values from the data cache with `GET /ait/v1/community/profile?from=&to=` (provisional, decision #45; [data-contract.md § 2](data-contract.md#2-analytics-interface-eg--ait), decision #41) with an OctoMesh token of our client `eg-ttm-ait` (the data cache's check: `InternalApi:Tokens:*` in [Configuration](#data-cache-srcegttmdatacache), decision #42). The optional component `deploy/cloud-lab/ait` adds the Ingress `eg-ttm-ait.machasing.com` that forwards **only** the path prefix `/ait/` to the data cache (class `nginx`, `force-ssl-redirect`, at most 5 requests/s and 10 connections per client IP, request bodies up to 16 KB, no `tls:` block). `/api/v1`, `/health`, `/metrics` and the probes stay cluster-internal. **Off** until (roadmap WP-39):
 
 - the OIDC client `eg-ttm-ait` exists in the Studio (`client_credentials`, secret, no roles; roadmap step 1) and the claim names of its token are confirmed,
-- the daily-totals route is built (WP-10; until then every `/ait/v1/…` request is `404`),
 - the infra team has confirmed that an OctoMesh service token counts as the login of the AAA rule ([lab-platform.md](lab-platform.md#infra-services-and-aaa-rules-service-catalogue-26112026)).
 
 Then add `components: [ait]` to `deploy/cloud-lab/kustomization.yaml` and `kubectl apply -k deploy/cloud-lab`. Check from outside the FH VPN:
 
-1. `https://eg-ttm-ait.machasing.com/ait/v1/…` with a token of `eg-ttm-ait` (`client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`): `200`; without a token `401`, with a token of `eg-ttm-api` `401` (and an entry in `EgTtm.DataCache.Access`).
+1. `https://eg-ttm-ait.machasing.com/ait/v1/community/profile?from=<yesterday>&to=<yesterday>` with a token of `eg-ttm-ait` (`client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`): `200`; without a token `401`, with a token of `eg-ttm-api` `401` (and an entry in `EgTtm.DataCache.Access`).
 2. `https://eg-ttm-ait.machasing.com/api/v1/status`, `/health` and `/metrics`: `404` from the Ingress (not forwarded).
 3. `http://eg-ttm-ait.machasing.com/ait/v1/…` redirects to `https://`.
 
-The data cache logs the Ingress controller as remote address, not AIT's address.
+Every answered AIT request leaves one line in the log category `EgTtm.DataCache.Access`: `AIT read /ait/v1/community/profile <from>..<to> request <id> caller ait: <n> days, <m> not readable`. The data cache logs the Ingress controller as remote address, not AIT's address.
 
 ## Trader
 

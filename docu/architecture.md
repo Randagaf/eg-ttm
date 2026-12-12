@@ -75,7 +75,7 @@ All under `/api/v1`, JSON, `X-Request-Id` passed through and logged. **Data cach
 | Data cache | `GET /api/v1/community/quality?from=&to=` | dashboard | quality per day (L1/L2/L3, gaps) |
 | Data cache | `GET /api/v1/metering-points`, `GET /api/v1/metering-points/{id}/values?date=` | **dashboard only** | master data and per-meter values (personal data) |
 | Data cache | `GET /api/v1/status`, `POST /api/v1/cache/clear` | **dashboard only** | the data cache's state for the status page (OctoMesh last success/failure, settings without the secret, cache statistics, calendar); clear the day cache |
-| Data cache | daily totals for AIT (M2) | AIT (OctoMesh token with role, planned) | community totals only; format not agreed with AIT yet (the AIT forecast contract v1.0 covers only the other direction; [data-contract.md](data-contract.md#2-analytics-interface-eg--ait)) |
+| Data cache | `GET /ait/v1/community/profile?from=&to=` (AIT path, M2) | **AIT only** (OctoMesh token of `eg-ttm-ait`) | the community's 15-minute values per register for at most 31 days, community totals only; provisional until the format is agreed with AIT (decision #45; the AIT forecast contract v1.0 covers only the other direction; [data-contract.md](data-contract.md#ait-profile-route-v1-provisional-ait--eg)) |
 | Trader | `GET /api/v1/positions?from=&to=`, `GET /api/v1/positions/{deliveryDate}` | dashboard | position per delivery day: forecast (source, version), `E_net`, type, kWh, status, platform IDs, allocation, trades, price, rejection/error reason, timestamps |
 | Trader | `POST /api/v1/runs` (`deliveryDate` optional) | operator | run the daily job now (demo, recovery) |
 
