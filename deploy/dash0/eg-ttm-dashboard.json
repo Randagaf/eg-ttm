@@ -21,7 +21,7 @@
           "plugin": {
             "kind": "Markdown",
             "spec": {
-              "text": "**EG TTM** in `grp-eg-ttm`: request panels from the OpenTelemetry metrics of our services, without probes and `/metrics`; error panels from `dash0.spans` and `dash0.logs`. The tiles count the selected time range. Red: p95 above **2 s** (course load test), any 5xx, error log or failed OctoMesh call. Runbook: `docu/operations.md`."
+              "text": "Data cache, trader and dashboard of EG TTM in namespace grp-eg-ttm. Request panels come from the OpenTelemetry metrics of our services, without probes and /metrics; error panels from dash0.spans and dash0.logs. The tiles count the selected time range. Red means: p95 above 2 s (limit of the course load test), or any 5xx, error log or failed OctoMesh call. Runbook: docu/operations.md in the repo."
             }
           },
           "queries": []
@@ -51,7 +51,7 @@
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
                     "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__range])))) or vector(0)",
-                    "seriesNameFormat": "API requests in range"
+                    "seriesNameFormat": "in range"
                   }
                 }
               }
@@ -93,7 +93,7 @@
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
                     "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_response_status_code=~\"^5..$\"}[$__range])))) or vector(0)",
-                    "seriesNameFormat": "server errors in range"
+                    "seriesNameFormat": "in range"
                   }
                 }
               }
@@ -139,7 +139,7 @@
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
                     "query": "histogram_quantile(0.95, sum (rate({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__range])))",
-                    "seriesNameFormat": "response time (limit 2 s)"
+                    "seriesNameFormat": "limit 2 s"
                   }
                 }
               }
@@ -181,7 +181,7 @@
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
                     "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_response_status_code=~\"^40[13]$\"}[$__range])))) or vector(0)",
-                    "seriesNameFormat": "refused calls in range"
+                    "seriesNameFormat": "in range"
                   }
                 }
               }
@@ -223,7 +223,7 @@
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
                     "query": "(sum(increase({otel_metric_name=\"dash0.logs\", k8s_namespace_name=\"grp-eg-ttm\", otel_log_severity_range=~\"^(ERROR|FATAL)$\"}[$__range]))) or vector(0)",
-                    "seriesNameFormat": "ERROR + FATAL in range"
+                    "seriesNameFormat": "in range"
                   }
                 }
               }
@@ -265,7 +265,7 @@
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
                     "query": "(sum(increase({otel_metric_name=\"eg_ttm.data_cache.octomesh.calls\", outcome=\"error\"}[$__range]))) or vector(0)",
-                    "seriesNameFormat": "failed calls in range"
+                    "seriesNameFormat": "failed, in range"
                   }
                 }
               }
