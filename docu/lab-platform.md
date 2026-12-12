@@ -44,7 +44,7 @@ Optional (course page 04, 23.11.): extra plants whose values the simulation comp
 
 From the infra team's onboarding (v1, 27.10.2026), its service catalogue (v1, 26.11.2026, `Infos/service-katalog.pdf`) and the course pages:
 
-- Access with a **personal kubeconfig** (valid 180 days, handed out as a one-time secret by the infra team during lab hours), stored as `~/.kube/cloud-lab` with permissions 600. The API is only reachable via **FH VPN or eduroam**. Never share or commit it.
+- Access with a **personal kubeconfig** (valid 180 days, handed out as a one-time secret by the infra team during lab hours), stored as `~/.kube/cloud-lab` with permissions 600. The API is only reachable via **FH VPN or eduroam**, also for CI: GitHub's runners can't reach it and there is no CI ServiceAccount (infra team, 12.12.2026, correcting the service catalogue), so we deploy by hand with `scripts/deploy-cloud-lab.*` (decision #47). Never share or commit it.
 - One namespace per group: `grp-<gruppe>` (example from the onboarding: `grp-eg-mmm`; ours is presumably `grp-eg-ttm`, not confirmed yet).
 - Allowed: Pods, Deployments, StatefulSets, Jobs, CronJobs, Services, Ingresses, ConfigMaps, Secrets, PVCs, ServiceAccounts, HPAs, logs/exec/port-forward. Not allowed: anything outside the namespace, RoleBindings, DaemonSets, privileged containers, hostPath, hostNetwork.
 - **Quota:** 4 CPU, 8 GiB RAM (requests and limits), 20 GiB PVC storage, 30 pods, 1 LoadBalancer. Every pod needs `resources.limits`; without explicit values a container gets requests 100m/128Mi and limits 500m/512Mi.
@@ -67,7 +67,7 @@ Planned infra services, with the lab date by which they should be ready:
 
 | Ready by | Service |
 |---|---|
-| 11.12. | dash0 (logs, metrics, traces, one dataset per group; ready, guide of 07.12. above); **CI/CD template** (GitHub Actions: build, image on `ghcr.io`, deploy into our namespace with a ServiceAccount per group); database template; example service with trace and dashboard |
+| 11.12. | dash0 (logs, metrics, traces, one dataset per group; ready, guide of 07.12. above); **CI/CD template** (GitHub Actions: build, image on `ghcr.io`; the catalogue's "deploy into our namespace with a ServiceAccount per group" does not exist: the cluster is reachable from the FH VPN only, deploys are done locally with the kubeconfig, infra team 12.12.2026; we use our own workflow and deploy script, decision #47); database template; example service with trace and dashboard |
 | 15.01. | alerts (quota full, `OOMKilled`, crash loops) in dash0; NetworkPolicies; namespaces, Ingress and Secrets of the three IMC trading platforms; **load test: 200 calls in 60 s, p95 ≤ 2 s** |
 | 29.01. | backup and restore, failure drills, runbook; optional central DB operator with backups |
 
