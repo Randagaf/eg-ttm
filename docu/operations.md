@@ -297,7 +297,7 @@ In cloud-lab:
 
 1. Put the client ID into `deploy/cloud-lab/login/kustomization.yaml` (`Authentication__ClientId`; not a secret).
 2. Create the Secret with the client secret (hidden prompt as in [Deploy to cloud-lab](#deploy-to-cloud-lab)): `kubectl -n grp-eg-ttm create secret generic eg-ttm-dashboard-oidc --from-literal=Authentication__ClientSecret="$env:OIDC_SECRET" --dry-run=client -o yaml | kubectl apply -f -` (Git Bash: `"$OIDC_SECRET"`).
-3. Add `components: [login]` to `deploy/cloud-lab/kustomization.yaml` and `kubectl apply -k deploy/cloud-lab`. The component switches the login on and adds the Ingress `eg-ttm-dashboard.machasing.com` (class `nginx`, `force-ssl-redirect`, no `tls:` block).
+3. Add `- login` under `components:` in `deploy/cloud-lab/kustomization.yaml` (next to `- ait`), commit it, and after merge and green CI deploy with the script ([Deploy to cloud-lab](#deploy-to-cloud-lab), step 4; a plain `kubectl apply -k deploy/cloud-lab` would roll out the placeholder tag `set-a-pushed-tag`). The component switches the login on and adds the Ingress `eg-ttm-dashboard.machasing.com` (class `nginx`, `force-ssl-redirect`, no `tls:` block).
 4. Check from outside the FH VPN: `https://eg-ttm-dashboard.machasing.com/` redirects to `connect.machasing.com`, `http://…` redirects to `https://…`, `/healthz` answers without login, `/metrics` does not.
 
 Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --project src/EgDashboard.Web`, then run with `Authentication__Enabled=true` and `Authentication__ClientId=<id>` (only if the client also allows `http://localhost:8080/signin-oidc`).
