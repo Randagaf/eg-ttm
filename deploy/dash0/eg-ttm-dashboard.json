@@ -1,0 +1,1448 @@
+{
+  "apiVersion": "perses.dev/v1alpha1",
+  "kind": "PersesDashboard",
+  "metadata": {
+    "name": "eg-ttm-services"
+  },
+  "spec": {
+    "display": {
+      "name": "EG TTM: services",
+      "description": "Data cache, trader and dashboard of the energy community eg-ttm (namespace grp-eg-ttm)."
+    },
+    "duration": "24h",
+    "refreshInterval": "1m",
+    "panels": {
+      "note": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "About this dashboard"
+          },
+          "plugin": {
+            "kind": "Markdown",
+            "spec": {
+              "text": "Data cache, trader and dashboard of EG TTM in namespace grp-eg-ttm. Request panels come from the OpenTelemetry metrics of our services, without probes and /metrics; error panels from dash0.spans and dash0.logs. The tiles count the selected time range. Red means: p95 above 2 s (limit of the course load test), or any 5xx, error log or failed OctoMesh call. Runbook: docu/operations.md in the repo."
+            }
+          },
+          "queries": []
+        }
+      },
+      "stat_requests": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Requests"
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__range])))) or vector(0)",
+                    "seriesNameFormat": "in range"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "stat_5xx": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "5xx"
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "defaultColor": "#0aac23",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#dc3c3d"
+                  }
+                ]
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_response_status_code=~\"^5..$\"}[$__range])))) or vector(0)",
+                    "seriesNameFormat": "in range"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "stat_p95": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "p95"
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "seconds",
+                "decimalPlaces": 2
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "defaultColor": "#0aac23",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#fbb315"
+                  },
+                  {
+                    "value": 2,
+                    "color": "#dc3c3d"
+                  }
+                ]
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "histogram_quantile(0.95, sum (rate({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__range])))",
+                    "seriesNameFormat": "limit 2 s"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "stat_refused": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "401/403"
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "defaultColor": "#0aac23",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#fbb315"
+                  }
+                ]
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "(sum(histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_response_status_code=~\"^40[13]$\"}[$__range])))) or vector(0)",
+                    "seriesNameFormat": "in range"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "stat_errlogs": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Error logs"
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "defaultColor": "#0aac23",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#dc3c3d"
+                  }
+                ]
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "(sum(increase({otel_metric_name=\"dash0.logs\", k8s_namespace_name=\"grp-eg-ttm\", otel_log_severity_range=~\"^(ERROR|FATAL)$\"}[$__range]))) or vector(0)",
+                    "seriesNameFormat": "in range"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "stat_octomesh": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "OctoMesh"
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "defaultColor": "#0aac23",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#dc3c3d"
+                  }
+                ]
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "(sum(increase({otel_metric_name=\"eg_ttm.data_cache.octomesh.calls\", outcome=\"error\"}[$__range]))) or vector(0)",
+                    "seriesNameFormat": "failed, in range"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "req_by_service": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Requests per service",
+            "description": "Requests per chart interval, without probes and /metrics."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (service_name) (histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__interval])))",
+                    "seriesNameFormat": "{{service_name}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "p95_by_service": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "p95 response time per service",
+            "description": "95th percentile per chart interval. Line at 2 s = limit of the course load test."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "line",
+                "lineWidth": 2,
+                "areaOpacity": 0.1,
+                "palette": {
+                  "mode": "auto"
+                }
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                },
+                "min": 0
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "defaultColor": "#0aac23",
+                "steps": [
+                  {
+                    "value": 2,
+                    "color": "#dc3c3d"
+                  }
+                ]
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "histogram_quantile(0.95, sum by (service_name) (rate({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__interval])))",
+                    "seriesNameFormat": "{{service_name}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "status_by_service": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Responses by status code",
+            "description": "Responses per service and HTTP status code, per chart interval."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (service_name, http_response_status_code) (histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__interval])))",
+                    "seriesNameFormat": "{{service_name}} {{http_response_status_code}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "refused_by_route": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Refused calls (401/403) by route",
+            "description": "Rejected callers per service and route: wrong or missing API key, foreign or expired token, or another caller's data. The reason is in the *.Access log. Mandatory security test."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (service_name, http_route, http_response_status_code) (histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_response_status_code=~\"^40[13]$\"}[$__interval])))",
+                    "seriesNameFormat": "{{service_name}} {{http_route}} {{http_response_status_code}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "p95_by_route": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "p95 response time by route",
+            "description": "Slowest endpoints first to check before the load test."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "line",
+                "lineWidth": 2,
+                "areaOpacity": 0.1,
+                "palette": {
+                  "mode": "auto"
+                }
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                },
+                "min": 0
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "defaultColor": "#0aac23",
+                "steps": [
+                  {
+                    "value": 2,
+                    "color": "#dc3c3d"
+                  }
+                ]
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "histogram_quantile(0.95, sum by (service_name, http_route) (rate({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\"}[$__interval])))",
+                    "seriesNameFormat": "{{service_name}} {{http_route}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "ait_requests": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "AIT profile requests by status",
+            "description": "Calls of AIT to /ait/v1/community/profile through the Ingress eg-ttm-ait.machasing.com. 401 until the client eg-ttm-ait exists."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (http_response_status_code) (histogram_count(increase({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_route=~\"^/ait/.*\"}[$__interval])))",
+                    "seriesNameFormat": "HTTP {{http_response_status_code}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "ait_p95": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "AIT profile p95 response time",
+            "description": "95th percentile of the AIT route per chart interval."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "line",
+                "lineWidth": 2,
+                "areaOpacity": 0.1,
+                "palette": {
+                  "mode": "auto"
+                }
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                },
+                "min": 0
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "defaultColor": "#0aac23",
+                "steps": [
+                  {
+                    "value": 2,
+                    "color": "#dc3c3d"
+                  }
+                ]
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "histogram_quantile(0.95, sum (rate({otel_metric_name=\"http.server.request.duration\", service_name=~\"^eg-ttm-.*\", http_route!~\"^/(healthz|readyz|health|metrics)$\", http_route=~\"^/ait/.*\"}[$__interval])))",
+                    "seriesNameFormat": "p95"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "client_by_target": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Outgoing calls per target",
+            "description": "HTTP calls our services make, per calling service and target host, per chart interval."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (service_name, server_address) (histogram_count(increase({otel_metric_name=\"http.client.request.duration\", service_name=~\"^eg-ttm-.*\"}[$__interval])))",
+                    "seriesNameFormat": "{{service_name}} → {{server_address}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "client_p95": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "p95 duration of outgoing calls",
+            "description": "95th percentile per calling service and target host. Slow AIT or platform answers show here first."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "line",
+                "lineWidth": 2,
+                "areaOpacity": 0.1,
+                "palette": {
+                  "mode": "auto"
+                }
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "histogram_quantile(0.95, sum by (service_name, server_address) (rate({otel_metric_name=\"http.client.request.duration\", service_name=~\"^eg-ttm-.*\"}[$__interval])))",
+                    "seriesNameFormat": "{{service_name}} → {{server_address}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "client_errors": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Failed outgoing calls",
+            "description": "HTTP 4xx/5xx answers, and calls without an answer (timeout, connection refused, DNS), per calling service and target."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (service_name, server_address, http_response_status_code) (histogram_count(increase({otel_metric_name=\"http.client.request.duration\", service_name=~\"^eg-ttm-.*\", http_response_status_code=~\"^[45]..$\"}[$__interval])))",
+                    "seriesNameFormat": "{{service_name}} → {{server_address}} HTTP {{http_response_status_code}}"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (service_name, server_address, error_type) (histogram_count(increase({otel_metric_name=\"http.client.request.duration\", service_name=~\"^eg-ttm-.*\", error_type=~\".+\", http_response_status_code=\"\"}[$__interval])))",
+                    "seriesNameFormat": "{{service_name}} → {{server_address}} {{error_type}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "octomesh_calls": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "OctoMesh calls by kind and outcome",
+            "description": "Data requests of the data cache to OctoMesh per chart interval (counter eg_ttm.data_cache.octomesh.calls)."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (kind, outcome) (increase({otel_metric_name=\"eg_ttm.data_cache.octomesh.calls\"}[$__interval]))",
+                    "seriesNameFormat": "{{kind}} {{outcome}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "cache": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "SQLite day cache: hits and misses",
+            "description": "Days served from the SQLite cache (hit) or not cached yet (miss) per chart interval. Days still open (D+1 allocation missing) are never cached."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (kind) (increase({otel_metric_name=\"eg_ttm.data_cache.cache.hits\"}[$__interval]))",
+                    "seriesNameFormat": "hit {{kind}}"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (kind) (increase({otel_metric_name=\"eg_ttm.data_cache.cache.misses\"}[$__interval]))",
+                    "seriesNameFormat": "miss {{kind}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "logs": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Warnings and errors per deployment",
+            "description": "Log lines of level WARN, ERROR or FATAL per chart interval. DEBUG and TRACE never reach Dash0."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (k8s_deployment_name, otel_log_severity_range) (increase({otel_metric_name=\"dash0.logs\", k8s_namespace_name=\"grp-eg-ttm\", otel_log_severity_range=~\"^(WARN|ERROR|FATAL)$\"}[$__interval]))",
+                    "seriesNameFormat": "{{k8s_deployment_name}} {{otel_log_severity_range}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "span_errors": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Failed spans per service",
+            "description": "Spans with status ERROR (exceptions, 5xx answers, failed outgoing calls) per chart interval. Open the trace from the Tracing view."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (service_name) (increase({otel_metric_name=\"dash0.spans\", service_name=~\"^eg-ttm-.*\", otel_span_status_code=\"ERROR\"}[$__interval]))",
+                    "seriesNameFormat": "{{service_name}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "exceptions": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Exceptions per service and type",
+            "description": ".NET exceptions thrown (handled or not) per chart interval (dotnet.exceptions)."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "bar",
+                "lineWidth": 2,
+                "areaOpacity": 0,
+                "palette": {
+                  "mode": "auto"
+                },
+                "stack": "all"
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (service_name, error_type) (increase({otel_metric_name=\"dotnet.exceptions\", service_name=~\"^eg-ttm-.*\"}[$__interval]))",
+                    "seriesNameFormat": "{{service_name}} {{error_type}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "memory": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Working set per service",
+            "description": "Memory of each service process. Limit of every pod: 512 MiB (line); above it the pod is OOMKilled."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "line",
+                "lineWidth": 2,
+                "areaOpacity": 0.1,
+                "palette": {
+                  "mode": "auto"
+                }
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "bytes"
+                },
+                "min": 0
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "defaultColor": "#0aac23",
+                "steps": [
+                  {
+                    "value": 402653184,
+                    "color": "#fbb315"
+                  },
+                  {
+                    "value": 536870912,
+                    "color": "#dc3c3d"
+                  }
+                ]
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (service_name) ({otel_metric_name=\"dotnet.process.memory.working_set\", service_name=~\"^eg-ttm-.*\"})",
+                    "seriesNameFormat": "{{service_name}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "cpu": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "CPU per service (cores)",
+            "description": "CPU time per second of each service process; 1 = one full core. Limits are in the Deployments."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "line",
+                "lineWidth": 2,
+                "areaOpacity": 0.1,
+                "palette": {
+                  "mode": "auto"
+                }
+              },
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                },
+                "min": 0
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (service_name) (rate({otel_metric_name=\"dotnet.process.cpu.time\", service_name=~\"^eg-ttm-.*\"}[$__interval]))",
+                    "seriesNameFormat": "{{service_name}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "At a glance",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/note"
+              }
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "width": 4,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/stat_requests"
+              }
+            },
+            {
+              "x": 4,
+              "y": 4,
+              "width": 4,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/stat_5xx"
+              }
+            },
+            {
+              "x": 8,
+              "y": 4,
+              "width": 4,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/stat_p95"
+              }
+            },
+            {
+              "x": 12,
+              "y": 4,
+              "width": 4,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/stat_refused"
+              }
+            },
+            {
+              "x": 16,
+              "y": 4,
+              "width": 4,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/stat_errlogs"
+              }
+            },
+            {
+              "x": 20,
+              "y": 4,
+              "width": 4,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/stat_octomesh"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "HTTP API (incoming)",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/req_by_service"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/p95_by_service"
+              }
+            },
+            {
+              "x": 0,
+              "y": 8,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/status_by_service"
+              }
+            },
+            {
+              "x": 12,
+              "y": 8,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/refused_by_route"
+              }
+            },
+            {
+              "x": 0,
+              "y": 16,
+              "width": 24,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/p95_by_route"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "AIT interface (data cache /ait/v1)",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/ait_requests"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/ait_p95"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Outgoing calls (OctoMesh, AIT, trading platform, between our services)",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/client_by_target"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/client_p95"
+              }
+            },
+            {
+              "x": 0,
+              "y": 8,
+              "width": 24,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/client_errors"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Data cache and OctoMesh",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/octomesh_calls"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/cache"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Errors and logs",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/logs"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/span_errors"
+              }
+            },
+            {
+              "x": 0,
+              "y": 8,
+              "width": 24,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/exceptions"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": ".NET runtime",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/memory"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/cpu"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
