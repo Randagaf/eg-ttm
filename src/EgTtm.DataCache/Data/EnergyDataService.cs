@@ -81,6 +81,9 @@ public sealed partial class EnergyDataService
         GetDayAsync(ProfileKind, day, ct => _source.GetDayProfileAsync(day, ct),
             p => p.Slots.Any(s => ObisCodes.Allocation.Any(s.KwhByRegister.ContainsKey)), cancellationToken);
 
+    public Task<IReadOnlyList<DayResult<DayProfile>>> GetDayProfilesAsync(DateOnly first, DateOnly last, CancellationToken cancellationToken) =>
+        ForRangeAsync(first, last, GetDayProfileAsync, cancellationToken);
+
     /// <summary>Data quality of a day: received values (cached like other days) against the current master data.</summary>
     public async Task<Sourced<DayQuality>> GetDayQualityAsync(DateOnly day, CancellationToken cancellationToken)
     {

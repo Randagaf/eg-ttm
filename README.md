@@ -326,7 +326,7 @@ If the data cache crashes with `The ClientSecret field is required`, its secret 
 
 ### Run in the FH cluster (cloud-lab)
 
-Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): the three services with images from `ghcr.io` (private packages, pushed by CI), **deployed automatically on every push to `master`** once the tests pass ([docu/operations.md](docu/operations.md#continuous-deployment-to-cloud-lab)), Secrets created by hand, no Ingress (reached with `kubectl port-forward` until the login is switched on), no trading platform yet (the trader plans nothing until an IMC host and key exist). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
+Overlay [`deploy/cloud-lab`](deploy/cloud-lab/): the three services with images from `ghcr.io` (private packages, pushed by CI), **deployed automatically on every push to `master`** once the tests pass ([docu/operations.md](docu/operations.md#continuous-deployment-to-cloud-lab)), Secrets created by hand, reached with `kubectl port-forward` until the login is switched on; the only Ingress is `eg-ttm-ait.machasing.com` for AIT's path `/ait/` of the data cache (OctoMesh token required), no trading platform yet (the trader plans nothing until an IMC host and key exist). Steps: [docu/operations.md](docu/operations.md#deploy-to-cloud-lab).
 
 ## Documentation
 

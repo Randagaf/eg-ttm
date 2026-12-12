@@ -17,8 +17,9 @@ namespace EgDashboard.IntegrationTests;
 /// <summary>
 /// OctoMesh access tokens on the data cache's API v1 (roadmap WP-38, decision #41): only a token of
 /// our tenant from our client <c>eg-ttm-ait</c>, signed by the issuer, makes the caller <c>ait</c>;
-/// everything else is 401 and logged with the reason, never with the token (T25, R-SE-1). Until the
-/// daily-totals route exists (WP-10), <c>ait</c> may use no endpoint, so an accepted token gets 403.
+/// everything else is 401 and logged with the reason, never with the token (T25, R-SE-1). <c>ait</c>
+/// may use no endpoint of <c>/api/v1</c>, so an accepted token gets 403 there; its own route is
+/// tested in <see cref="AitProfileTests"/>.
 /// </summary>
 public sealed class DataCacheTokenTests : IDisposable
 {
