@@ -141,7 +141,7 @@ How the fields map to the assignment (PDF slide 8, R-FC-2): consumption, product
 
 Built 12.12.2026 (decision #45) so that AIT can read our data before the format is agreed: it follows our proposals below where they are settled on our side, and changes to the agreed format as long as AIT does not use it yet, afterwards only additively.
 
-`GET /ait/v1/community/profile?from=YYYY-MM-DD&to=YYYY-MM-DD` on the data cache; from outside `https://eg-ttm-ait.machasing.com/ait/v1/community/profile` once the Ingress is on (WP-39).
+`GET /ait/v1/community/profile?from=YYYY-MM-DD&to=YYYY-MM-DD` on the data cache; from outside `https://eg-ttm-ait.machasing.com/ait/v1/community/profile` (Ingress on since 12.12., live with the next deploy of `master`; decision #46).
 
 - **Authentication:** `Authorization: Bearer <OctoMesh access token>` of our client `eg-ttm-ait` (token from `https://connect.machasing.com/connect/token`, `client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`), checked as in § 5. Only the caller `ait`; our own services' keys get `403`.
 - **Period:** Vienna days `from` to `to` inclusive, at most **31 days** per request (`DataCacheApi.AitMaxProfileDays`).
