@@ -540,6 +540,26 @@ In cloud-lab the logs, pod metrics and traces of all three services go to **dash
 
 The cluster injects an OpenTelemetry agent into new or changed pods and sets `OTEL_EXPORTER_OTLP_ENDPOINT`; never set that variable ourselves (it would switch the agent off). Because our services also switch on their own OTLP export when the variable is set (`AddServiceTelemetry`), check after the first deploy (roadmap WP-24) that dash0 shows each request **once** and that the agent works with the chiseled image and its read-only root filesystem; if traces arrive twice, either our own export or the agent (label `dash0.com/enable: "false"` on the Deployment) has to go.
 
+#### Our dash0 dashboard
+
+[`deploy/dash0/eg-ttm-dashboard.json`](../deploy/dash0/eg-ttm-dashboard.json) is our own dashboard "EG TTM: services" in the Perses format that dash0 uses (decision #48). It is not part of any kustomize overlay and is not applied to the cluster. Our accounts are read-only, so someone with write access to the dataset (the infra team, or we once we get it) imports it: in dash0 **Dashboards → Create → New dashboard → Edit as JSON**, choose the file, **Apply**, **Save**, with dataset `grp-eg-ttm` selected. After a change made in the dash0 UI, export it again (**More actions → Download as JSON**) and commit it to this file, so the file stays the source.
+
+Default time range 24 h, refresh every minute. The sections:
+
+| Section | Panels | Source |
+|---|---|---|
+| At a glance | API requests, 5xx, p95 response time (warning 1 s, red above **2 s** = course load test R-IN-10), refused calls 401/403, error logs, failed OctoMesh calls | `http.server.request.duration`, `dash0.logs`, `eg_ttm.data_cache.octomesh.calls` |
+| HTTP API (incoming) | requests and p95 per service, responses by status code, refused calls (401/403) by route (mandatory security test: the reason is in the `*.Access` log), p95 by route | `http.server.request.duration` |
+| AIT interface | requests to `/ait/v1/…` by status (`401` until the client `eg-ttm-ait` exists), p95 | `http.server.request.duration`, `http_route` `/ait/…` |
+| Outgoing calls | calls and p95 per calling service and target host (OctoMesh, AIT, trading platform, our own services), failed calls (4xx/5xx, or no answer with its `error.type`) | `http.client.request.duration` |
+| Data cache and OctoMesh | OctoMesh calls by kind and outcome, SQLite cache hits and misses | `eg_ttm.data_cache.*` (see [Metrics](#metrics)) |
+| Errors and logs | WARN/ERROR/FATAL log lines per Deployment, spans with status ERROR per service, .NET exceptions by type | `dash0.logs`, `dash0.spans`, `dotnet.exceptions` |
+| .NET runtime | working set per service (lines at 384 MiB and at the 512 MiB pod limit), CPU cores per service | `dotnet.process.memory.working_set`, `dotnet.process.cpu.time` |
+
+All request panels leave out `/healthz`, `/readyz`, `/health` and `/metrics` (the kubelet's probes would drown the real traffic). CPU, memory per pod, quota and restarts are in the infra team's dashboard "Gruppen-Übersicht" and are not repeated here.
+
+The queries follow dash0's PromQL conventions: an OTel metric is selected by `otel_metric_name` with its dotted name, attributes are labels with `_` instead of `.` (`service_name`, `http_route`, `http_response_status_code`), histograms are used with `histogram_count` and `histogram_quantile`, and every regex is written so it means the same whether dash0 anchors it or not. Check after the import (roadmap WP-24): if a panel stays empty although its service has traffic, open it with **Edit** and look up the metric and label names in dash0's metric explorer (they depend on how the injected agent and our own export arrive). If the request counts are **twice** what they should be, both the agent and our own OTLP export send the same metrics (see above).
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |
