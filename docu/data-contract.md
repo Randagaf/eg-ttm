@@ -95,7 +95,7 @@ To clarify with the IMC groups; until then the simulator and the trader follow t
 
 Two directions (course page 09 "Team Prognose"):
 
-- **AIT → EG, daily totals:** the EG provides **daily totals / daily profile of the community** ("Tagessummen/Tagesprofil"), role-protected, with a dedicated client for AIT. Due at **M2 (20.11.2026)**. After M2, AIT gets our data only through this interface (its read access to the reference tenants ended with M2). **Status: format not agreed with AIT yet** (see the reference below). Decided 11.12. (decision #41): AIT calls the data cache under **`/ait/v1/…`** (its own version, separate from our internal API `/api/v1`) through its own Ingress `https://eg-ttm-ait.machasing.com` (only `/ait/` is forwarded) with a token of our OIDC client `eg-ttm-ait` (`client_credentials`, no roles; checked as in § 5); the format is agreed with AIT before the endpoint is built (roadmap WP-10, WP-38, WP-39).
+- **AIT → EG, daily totals:** the EG provides **daily totals / daily profile of the community** ("Tagessummen/Tagesprofil"), role-protected, with a dedicated client for AIT. Due at **M2 (20.11.2026)**. After M2, AIT gets our data only through this interface (its read access to the reference tenants ended with M2). **Status: format not agreed with AIT yet** (see the reference below). Decided 11.12. (decision #41): AIT calls the data cache under **`/ait/v1/…`** (its own version, separate from our internal API `/api/v1`) through its own Ingress `https://eg-ttm-ait.machasing.com` (only `/ait/` is forwarded) with a token of our OIDC client `eg-ttm-ait` (`client_credentials`, no roles; checked as in § 5). **Built 12.12. (decision #45): a provisional route with the community's 15-minute values** ([below](#ait-profile-route-v1-provisional-ait--eg)), until the format is agreed with AIT (roadmap WP-10, WP-38, WP-39).
 - **EG → AIT, forecast:** the EG fetches the day-ahead forecast for delivery day D. **Status: client built** (11.12., `src/EgTtm.Trader/AitForecast.cs`, tested against a contract-checked fake; decision #44), switched on with `Trader:Forecast=Ait` once AIT gives us a host and our API key; until then the trader uses its simulated forecast (decision #29). The position uses AIT's `netKwh`.
 
 ### Forecast API v1.0 (EG → AIT)
@@ -134,12 +134,48 @@ How the fields map to the assignment (PDF slide 8, R-FC-2): consumption, product
 |---|---|
 | Which of the three AIT services do we use, under which host, and who issues our API key? | none configured; the trader keeps the simulated forecast |
 | `netKwh` = `P.01T` − (consumption − `G.03`) = `G.01T` − consumption (contributed production) differs from the assignment's `E_net = E_prod − E_cons` (slide 6) and from our `PositionPlanner`, which uses measured production `G.01`. Which one is the position? | **decided 11.12. (decision #44): the position uses AIT's `netKwh`**; consumption and production are stored and shown too. The simulated forecast keeps production − consumption. The difference is the rounding of the allocation plus any participation factor below 1 |
-| How does AIT get our history and master data (`404` "no master data received")? Through our daily-totals interface (course page 09), a push from us, or something else? | open; part of WP-10 |
+| How does AIT get our history and master data (`404` "no master data received")? Through our daily-totals interface (course page 09), a push from us, or something else? | our proposal: AIT reads our provisional profile route (below); master data beyond the community ID we do not hand over (data minimisation). Open with AIT; part of WP-10 |
 | `communityId` for us: the tenant name `eg-ttm` (the contract's example uses `eg-lehrende`)? | `eg-ttm` |
+
+### AIT profile route v1 (provisional, AIT → EG)
+
+Built 12.12.2026 (decision #45) so that AIT can read our data before the format is agreed: it follows our proposals below where they are settled on our side, and changes to the agreed format as long as AIT does not use it yet, afterwards only additively.
+
+`GET /ait/v1/community/profile?from=YYYY-MM-DD&to=YYYY-MM-DD` on the data cache; from outside `https://eg-ttm-ait.machasing.com/ait/v1/community/profile` (Ingress on since 12.12., live with the next deploy of `master`; decision #46).
+
+- **Authentication:** `Authorization: Bearer <OctoMesh access token>` of our client `eg-ttm-ait` (token from `https://connect.machasing.com/connect/token`, `client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`), checked as in § 5. Only the caller `ait`; our own services' keys get `403`.
+- **Period:** Vienna days `from` to `to` inclusive, at most **31 days** per request (`DataCacheApi.AitMaxProfileDays`).
+- **Content:** community totals only: per quarter hour and register the sum over all metering points. No metering point, no master data. Registers: consumption `1-1:1.9.0 G.01`, production `1-1:2.9.0 G.01`, `1-1:2.9.0 G.03`, `1-1:2.9.0 G.01T`, `1-1:2.9.0 P.01T` (AIT's `netKwh` = `P.01T` − (consumption − `G.03`)). Daily totals are the sum of a day's intervals.
+- **Source:** the same read-through as the dashboard: frozen and complete days from the day cache, the others live from OctoMesh.
+
+```json
+{ "communityId": "eg-ttm", "from": "2026-11-02", "to": "2026-11-02", "timeZone": "Europe/Vienna",
+  "unit": "kWh", "intervalMinutes": 15,
+  "registers": ["1-1:1.9.0 G.01", "1-1:2.9.0 G.01", "1-1:2.9.0 G.03", "1-1:2.9.0 G.01T", "1-1:2.9.0 P.01T"],
+  "days": [ { "day": "2026-11-02", "final": true, "slots": 96,
+              "valueCounts": { "1-1:1.9.0 G.01": 96, "1-1:2.9.0 G.01": 96, "1-1:2.9.0 G.03": 96, "1-1:2.9.0 G.01T": 96, "1-1:2.9.0 P.01T": 96 },
+              "intervals": [ { "start": "2026-11-02T00:00:00+01:00", "end": "2026-11-02T00:15:00+01:00",
+                               "kwh": { "1-1:1.9.0 G.01": 4.21, "1-1:2.9.0 G.01": 0, "1-1:2.9.0 G.03": 0, "1-1:2.9.0 G.01T": 0, "1-1:2.9.0 P.01T": 0 } },
+                             "… 95 more" ],
+              "error": null } ] }
+```
+
+| Field | Meaning |
+|---|---|
+| `communityId` | our community (the tenant), the `communityId` of the forecast contract |
+| `registers` | the keys of every `kwh` object, in this order |
+| `days[]` | every day of the period once, in order |
+| `final` | the reporting deadline (06:00 Vienna on the next day) has passed; values arriving later are late corrections. Before that the day may still change |
+| `slots` | quarter hours of the day: 96, 92 when summer time starts, 100 when it ends |
+| `valueCounts` | per register the quarter hours that have a value; fewer than `slots` = gaps (e.g. the D+1 allocation G.03/G.01T/P.01T missing) |
+| `intervals[]` | every quarter hour [`start`, `end`) in Vienna time with offset (ISO 8601, like the forecast contract's `intervals`); `kwh` per register, `null` = no value |
+| `error` | set when this day could not be read (fixed text, no internal details); then `intervals` and `valueCounts` are `null` and the other days are still answered |
+
+Errors: `400 VALIDATION_FAILED` (missing or invalid day, `from` after `to`, more than 31 days), `401 UNAUTHORIZED` with `WWW-Authenticate: Bearer`, `403 FORBIDDEN` (not the caller `ait`), `503 UPSTREAM_ERROR` (signing keys unreachable); body `{ code, message, requestId }` as in § 5 (not Problem Details yet: question 5 below). Every answered request leaves one line in the log category `EgTtm.DataCache.Access` (path, period, request ID, caller, days, unreadable days; T40).
 
 ### Questions to agree with AIT on the daily totals (roadmap step 3)
 
-To settle before the route `/ait/v1/…` is built (decision #41: format first). The right column is our proposal; it follows the course example below and what the data cache already computes.
+To settle with AIT; the provisional route above (decision #45) is changed to the answers. The right column is our proposal; it follows the course example below and what the data cache already computes.
 
 | # | Question | Our proposal |
 |---|---|---|
@@ -213,7 +249,7 @@ The queries the dashboard sends are in `src/EgDashboard.OctoMesh/Queries.cs`.
 
 Between our own services ([architecture.md](architecture.md#internal-apis-version-1)); implemented by the data cache service (`src/EgTtm.DataCache/Api/`), shapes and routes in `src/EgTtm.DataCache.Contracts` (shared by the callers). Base path `/api/v1`, JSON (camelCase), days are Vienna days (`YYYY-MM-DD`), times UTC (RFC 3339), energy in kWh.
 
-**Authentication:** header `X-Api-Key` with the key of the calling service (`InternalApi:Callers:<caller>`, one key per service, at least 24 characters, from a Kubernetes Secret). **AIT** (caller `ait`) instead sends `Authorization: Bearer <OctoMesh access token>` of our client `eg-ttm-ait` (`client_credentials`, `acr_values=tenant:eg-ttm`; decision #41): the data cache checks signature (RS256, keys from the issuer's discovery), issuer, lifetime, optionally audience, then `tenant_id` = `eg-ttm` and the client ID (decision #42). A request with both headers is refused. Missing, unknown or invalid key or token: `401 UNAUTHORIZED` (with `WWW-Authenticate: Bearer` for tokens); a known caller on an endpoint it may not use: `403 FORBIDDEN`; signing keys not reachable: `503 UPSTREAM_ERROR` with `upstreamKind` `Identity`. Rejections are logged (category `EgTtm.DataCache.Access`: status, request ID, caller, reason, endpoint, remote address; never the key or token). Until the daily-totals route exists (roadmap WP-10), `ait` may use none of the endpoints below. The data cache has no user login; the service is only reachable inside the cluster (ClusterIP, no Ingress). `X-Request-Id` (1–128 characters) is taken over or created and returned in the header and in every error body `{ code, message, requestId }`; the dashboard sends its own, so one ID connects both logs.
+**Authentication:** header `X-Api-Key` with the key of the calling service (`InternalApi:Callers:<caller>`, one key per service, at least 24 characters, from a Kubernetes Secret). **AIT** (caller `ait`) instead sends `Authorization: Bearer <OctoMesh access token>` of our client `eg-ttm-ait` (`client_credentials`, `acr_values=tenant:eg-ttm`; decision #41): the data cache checks signature (RS256, keys from the issuer's discovery), issuer, lifetime, optionally audience, then `tenant_id` = `eg-ttm` and the client ID (decision #42). A request with both headers is refused. Missing, unknown or invalid key or token: `401 UNAUTHORIZED` (with `WWW-Authenticate: Bearer` for tokens); a known caller on an endpoint it may not use: `403 FORBIDDEN`; signing keys not reachable: `503 UPSTREAM_ERROR` with `upstreamKind` `Identity`. Rejections are logged (category `EgTtm.DataCache.Access`: status, request ID, caller, reason, endpoint, remote address; never the key or token). `ait` may use none of the endpoints below; its own route is in [§ 2](#ait-profile-route-v1-provisional-ait--eg). The data cache has no user login; the service is only reachable inside the cluster (ClusterIP, no Ingress). `X-Request-Id` (1–128 characters) is taken over or created and returned in the header and in every error body `{ code, message, requestId }`; the dashboard sends its own, so one ID connects both logs.
 
 | Endpoint | Callers | Answer |
 |---|---|---|

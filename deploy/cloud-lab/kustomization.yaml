@@ -1,8 +1,11 @@
 # Data cache, dashboard and trader in the FH cluster "cloud-lab":  scripts/deploy-cloud-lab.sh (or .ps1)
 # Steps (image push, Secrets, port-forward): docu/operations.md#deploy-to-cloud-lab
 # - The namespace exists already (created by the infra team), so it is not part of this overlay.
-# - No Ingress: the dashboard is reached with kubectl port-forward until the OIDC login is
+# - No Ingress for the dashboard: it is reached with kubectl port-forward until the OIDC login is
 #   switched on (AAA rule "nothing public without a login", docu/decisions.md #26).
+# - Component ait: the public Ingress eg-ttm-ait.machasing.com for the data cache's AIT path only
+#   (/ait/, OctoMesh token of eg-ttm-ait checked by the data cache; infra OK 12.12.2026,
+#   docu/decisions.md #46). Until the client eg-ttm-ait exists every request there is 401.
 # - Secrets "eg-ttm-data-cache", "eg-ttm-dashboard", "eg-ttm-trader" and "registry-pull" (image
 #   pull token) are created by hand, never stored in Git; the deploy scripts only apply these
 #   manifests.
@@ -16,6 +19,8 @@ kind: Kustomization
 namespace: grp-eg-ttm
 resources:
   - ../base
+components:
+  - ait
 images:
   # Pushed by CI on every master commit as private packages of the repository's owner, tagged with
   # the short commit hash (.github/workflows/ci.yml, docu/decisions.md #39). Deploy with

@@ -16,10 +16,19 @@ public static class DataCacheApi
 
     /// <summary>
     /// Base path of the interface for AIT (decision #41), versioned on its own and the only path the
-    /// AIT Ingress forwards (<c>deploy/cloud-lab/ait</c>). Only caller <see cref="Callers.Ait"/>; its
-    /// routes follow once the format is agreed with AIT (roadmap WP-10).
+    /// AIT Ingress forwards (<c>deploy/cloud-lab/ait</c>). Only caller <see cref="Callers.Ait"/>.
     /// </summary>
     public const string AitBasePath = "/ait/v1";
+
+    /// <summary>
+    /// GET ?from=YYYY-MM-DD&amp;to=YYYY-MM-DD (Vienna days, at most <see cref="AitMaxProfileDays"/>) →
+    /// <see cref="AitProfileDto"/>: the community's 15-minute values per register, never per metering
+    /// point. Provisional format until agreed with AIT (decision #45).
+    /// </summary>
+    public const string AitProfile = AitBasePath + "/community/profile";
+
+    /// <summary>Largest period of one <see cref="AitProfile"/> request, in days.</summary>
+    public const int AitMaxProfileDays = 31;
 
     /// <summary>GET ?from=YYYY-MM-DD&amp;to=YYYY-MM-DD (Vienna days) → <see cref="DayRangeDto{T}"/> of <see cref="DailyBalanceDto"/>.</summary>
     public const string DailyBalances = BasePath + "/community/daily-balances";
@@ -146,3 +155,37 @@ public sealed record DataCacheStatusDto(
     DateOnly LatestFrozenDay);
 
 public sealed record CacheClearedDto(int Removed);
+
+/// <summary>
+/// The community's 15-minute values for AIT (<see cref="DataCacheApi.AitProfile"/>). Community totals
+/// only, in kWh; every day of the period appears once, in order.
+/// </summary>
+/// <param name="CommunityId">Our community (the tenant, <c>eg-ttm</c>): the <c>communityId</c> of the forecast contract.</param>
+/// <param name="Registers">The OBIS registers delivered, the keys of <see cref="AitIntervalDto.Kwh"/>.</param>
+public sealed record AitProfileDto(
+    string CommunityId,
+    DateOnly From,
+    DateOnly To,
+    string TimeZone,
+    string Unit,
+    int IntervalMinutes,
+    IReadOnlyList<string> Registers,
+    IReadOnlyList<AitProfileDayDto> Days);
+
+/// <summary>
+/// One Vienna day. <see cref="Final"/>: the reporting deadline (06:00 Vienna on the next day) has
+/// passed, so values arriving later are late corrections. <see cref="Intervals"/> has one entry per
+/// quarter hour of the day (92/96/100); <see cref="ValueCounts"/> counts the quarter hours that have a
+/// value per register (fewer than <see cref="Slots"/> = gaps). On a read error for this day
+/// <see cref="Intervals"/> and <see cref="ValueCounts"/> are null and <see cref="Error"/> says so.
+/// </summary>
+public sealed record AitProfileDayDto(
+    DateOnly Day,
+    bool Final,
+    int Slots,
+    IReadOnlyDictionary<string, int>? ValueCounts,
+    IReadOnlyList<AitIntervalDto>? Intervals,
+    string? Error);
+
+/// <summary>A quarter hour [<see cref="Start"/>, <see cref="End"/>) in Vienna time with offset; kWh per register, null = no value.</summary>
+public sealed record AitIntervalDto(DateTimeOffset Start, DateTimeOffset End, IReadOnlyDictionary<string, decimal?> Kwh);

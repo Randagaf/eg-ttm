@@ -83,13 +83,20 @@ public static class DataCacheApiEndpoints
         api.MapPost("/cache/clear", ClearCache).WithMetadata(Allow(DataCacheApi.Callers.Dashboard));
 
         // The interface for AIT: same authentication, its own path (the only one behind the AIT
-        // Ingress) and only the caller "ait". Its routes follow with the agreed format (roadmap WP-10).
+        // Ingress) and only the caller "ait". Community totals only, never per-meter data.
         var ait = app.MapGroup(DataCacheApi.AitBasePath)
             .AllowAnonymous()
             .DisableAntiforgery();
         ait.AddEndpointFilter(Authenticate);
+        ait.MapGet("/community/profile", AitProfile).WithMetadata(Allow(DataCacheApi.Callers.Ait));
         return app;
     }
+
+    /// <summary>The registers AIT gets: measured consumption and production and the allocation (its <c>netKwh</c> needs P.01T and G.03).</summary>
+    private static readonly IReadOnlyList<string> AitRegisters =
+    [
+        ObisCodes.ConsumptionMeasured, ObisCodes.ProductionMeasured, ObisCodes.Covered, ObisCodes.ProductionContributed, ObisCodes.Surplus,
+    ];
 
     /// <summary>Callers allowed on an endpoint.</summary>
     public sealed record AllowedCallers(IReadOnlySet<string> Names);
@@ -306,6 +313,46 @@ public static class DataCacheApiEndpoints
         loggers.CreateLogger("EgTtm.DataCache.Access").LogInformation("Cache cleared by {Caller} (request {RequestId}): {Removed} entries",
             context.Items[CallerItem], RequestId(context), removed);
         return Results.Json(new CacheClearedDto(removed));
+    }
+
+    /// <summary>
+    /// The community's 15-minute values for AIT (decision #45). A day that cannot be read gets a fixed
+    /// error text, never the OctoMesh message (internal details stay inside). Every answered request
+    /// leaves one access log line (T40: what AIT read and when).
+    /// </summary>
+    private static async Task<IResult> AitProfile(HttpContext context, EnergyDataService data, IOptions<OctoMeshOptions> octoOptions, ILoggerFactory loggers, string? from, string? to, CancellationToken ct)
+    {
+        if (ParseRange(from, to, context) is not { } range)
+        {
+            return Invalid(context, "from and to must be days in the format YYYY-MM-DD.");
+        }
+
+        var days = range.Last.DayNumber - range.First.DayNumber + 1;
+        if (days < 1 || days > DataCacheApi.AitMaxProfileDays)
+        {
+            return Invalid(context, $"from must not be after to, and the period has at most {DataCacheApi.AitMaxProfileDays} days.");
+        }
+
+        var profiles = await data.GetDayProfilesAsync(range.First, range.Last, ct);
+        var zone = data.Calendar.TimeZone;
+        var result = profiles.Select(d => d.Data is not { } profile
+            ? new AitProfileDayDto(d.Day, data.IsFrozen(d.Day), data.Calendar.Day(d.Day).Slots, null, null, "The data of this day cannot be read right now.")
+            : new AitProfileDayDto(
+                d.Day,
+                data.IsFrozen(d.Day),
+                profile.Value.Slots.Count,
+                AitRegisters.ToDictionary(r => r, r => profile.Value.Slots.Count(s => s.KwhByRegister.ContainsKey(r))),
+                profile.Value.Slots.Select(s => new AitIntervalDto(
+                    TimeZoneInfo.ConvertTime(s.StartUtc, zone),
+                    TimeZoneInfo.ConvertTime(s.StartUtc + UtcRange.SlotLength, zone),
+                    AitRegisters.ToDictionary(r => r, r => s.KwhByRegister.TryGetValue(r, out var kwh) ? kwh : (decimal?)null))).ToList(),
+                null)).ToList();
+
+        loggers.CreateLogger("EgTtm.DataCache.Access").LogInformation(
+            "AIT read {Path} {From}..{To} request {RequestId} caller {Caller}: {Days} days, {Failed} not readable",
+            context.Request.Path.Value, range.First.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), range.Last.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), RequestId(context), context.Items[CallerItem], result.Count, result.Count(d => d.Error is not null));
+
+        return Results.Json(new AitProfileDto(octoOptions.Value.Tenant, range.First, range.Last, zone.Id, "kWh", (int)UtcRange.SlotLength.TotalMinutes, AitRegisters, result));
     }
 
     private static OctoMeshCallDto? Call(OctoMeshCallInfo? call) =>

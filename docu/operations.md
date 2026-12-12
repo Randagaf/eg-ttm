@@ -1,6 +1,6 @@
 # Operations: data cache, dashboard and trader
 
-How to run, configure and observe our services: locally, as containers, in a local kind cluster and in the FH cluster `cloud-lab` (reached with `kubectl port-forward`, no Ingress while the login is off; [decisions.md](decisions.md) #26). Design: [architecture.md](architecture.md#target-design-three-services). Tests: [testing.md](testing.md).
+How to run, configure and observe our services: locally, as containers, in a local kind cluster and in the FH cluster `cloud-lab` (reached with `kubectl port-forward`, no Ingress for the dashboard while the login is off, [decisions.md](decisions.md) #26; in cloud-lab only AIT's path `/ait/` is public, [Publish the AIT interface](#publish-the-ait-interface)). Design: [architecture.md](architecture.md#target-design-three-services). Tests: [testing.md](testing.md).
 
 | Service | Project | Local port | Reads | Kubernetes |
 |---|---|---|---|---|
@@ -125,7 +125,7 @@ All three Deployments: image set by the overlay (`IfNotPresent`), UID 1654, read
 
 ## Deploy to cloud-lab
 
-The FH cluster `cloud-lab` (rules: [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab)). Overlay `deploy/cloud-lab`: `deploy/base` (data cache, dashboard, trader) into namespace `grp-eg-ttm`, images from `ghcr.io` (private packages of a GitHub account) with the pull secret `registry-pull` (patched into every Deployment), no trading platform and no simulator (the trader runs but plans nothing until an IMC host and key exist; [Trader in Kubernetes](#trader-in-kubernetes)), **no Ingress** (the dashboard has no active login yet, so it is reached with `kubectl port-forward` only; AAA rule, [decisions.md](decisions.md) #26). Done by a team member with their own kubeconfig; nothing here needs or stores a secret in the repo.
+The FH cluster `cloud-lab` (rules: [lab-platform.md](lab-platform.md#kubernetes-cluster-cloud-lab)). Overlay `deploy/cloud-lab`: `deploy/base` (data cache, dashboard, trader) into namespace `grp-eg-ttm`, images from `ghcr.io` (private packages of a GitHub account) with the pull secret `registry-pull` (patched into every Deployment), no trading platform and no simulator (the trader runs but plans nothing until an IMC host and key exist; [Trader in Kubernetes](#trader-in-kubernetes)), **no Ingress for the dashboard** (no active login yet, so it is reached with `kubectl port-forward` only; AAA rule, [decisions.md](decisions.md) #26); the component `ait` publishes only AIT's path `/ait/` of the data cache ([Publish the AIT interface](#publish-the-ait-interface)). Done by a team member with their own kubeconfig; nothing here needs or stores a secret in the repo.
 
 CI pushes the images of every new `master` to `ghcr.io/randagaf/eg-ttm-*` (private packages; [Images from CI](#images-from-ci)) but does **not** deploy: the cluster API is reachable only from the FH network (VPN or eduroam), not from GitHub (infra team, 12.12.2026; [decisions.md](decisions.md) #47). A team member deploys with the script of step 4. Steps 2 and 3 are the one-time setup, step 1 is only needed when CI can't push. You need: the personal kubeconfig from the infra team saved as `~/.kube/cloud-lab` (never commit or share it), FH VPN or eduroam, kubectl, and for step 1 Docker and a **GitHub account**.
 
@@ -306,19 +306,15 @@ Locally: `dotnet user-secrets set "Authentication:ClientSecret" "<secret>" --pro
 
 ## Publish the AIT interface
 
-AIT reads our community totals from the data cache under `/ait/v1/…` ([data-contract.md § 2](data-contract.md#2-analytics-interface-eg--ait), decision #41) with an OctoMesh token of our client `eg-ttm-ait` (the data cache's check: `InternalApi:Tokens:*` in [Configuration](#data-cache-srcegttmdatacache), decision #42). The optional component `deploy/cloud-lab/ait` adds the Ingress `eg-ttm-ait.machasing.com` that forwards **only** the path prefix `/ait/` to the data cache (class `nginx`, `force-ssl-redirect`, at most 5 requests/s and 10 connections per client IP, request bodies up to 16 KB, no `tls:` block). `/api/v1`, `/health`, `/metrics` and the probes stay cluster-internal. **Off** until (roadmap WP-39):
+AIT reads the community's 15-minute values from the data cache with `GET /ait/v1/community/profile?from=&to=` (provisional, decision #45; [data-contract.md § 2](data-contract.md#2-analytics-interface-eg--ait), decision #41) with an OctoMesh token of our client `eg-ttm-ait` (the data cache's check: `InternalApi:Tokens:*` in [Configuration](#data-cache-srcegttmdatacache), decision #42). The component `deploy/cloud-lab/ait` adds the Ingress `eg-ttm-ait.machasing.com` that forwards **only** the path prefix `/ait/` to the data cache (class `nginx`, `force-ssl-redirect`, at most 5 requests/s and 10 connections per client IP, request bodies up to 16 KB, no `tls:` block). `/api/v1`, `/health`, `/metrics` and the probes stay cluster-internal. **On** in `deploy/cloud-lab` since 12.12.2026 (`components: [ait]`): the infra team has confirmed that an OctoMesh service token counts as the login of the AAA rule ([lab-platform.md](lab-platform.md#infra-services-and-aaa-rules-service-catalogue-26112026), decision #46). It goes live with the next deploy of `master`. Until the OIDC client `eg-ttm-ait` exists in the Studio (`client_credentials`, secret, no roles; roadmap step 1) every request there is `401`; once it exists, confirm the claim names of its token. To take the route offline again, remove the component and delete the Ingress (`kubectl -n grp-eg-ttm delete ingress eg-ttm-data-cache-ait`; `kubectl apply` does not delete it).
 
-- the OIDC client `eg-ttm-ait` exists in the Studio (`client_credentials`, secret, no roles; roadmap step 1) and the claim names of its token are confirmed,
-- the daily-totals route is built (WP-10; until then every `/ait/v1/…` request is `404`),
-- the infra team has confirmed that an OctoMesh service token counts as the login of the AAA rule ([lab-platform.md](lab-platform.md#infra-services-and-aaa-rules-service-catalogue-26112026)).
+Check from outside the FH VPN after the deploy:
 
-Then add `components: [ait]` to `deploy/cloud-lab/kustomization.yaml` and `kubectl apply -k deploy/cloud-lab`. Check from outside the FH VPN:
-
-1. `https://eg-ttm-ait.machasing.com/ait/v1/…` with a token of `eg-ttm-ait` (`client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`): `200`; without a token `401`, with a token of `eg-ttm-api` `401` (and an entry in `EgTtm.DataCache.Access`).
+1. `https://eg-ttm-ait.machasing.com/ait/v1/community/profile?from=<yesterday>&to=<yesterday>` with a token of `eg-ttm-ait` (`client_credentials`, `scope=octo_api`, `acr_values=tenant:eg-ttm`): `200`; without a token `401`, with a token of `eg-ttm-api` `401` (and an entry in `EgTtm.DataCache.Access`).
 2. `https://eg-ttm-ait.machasing.com/api/v1/status`, `/health` and `/metrics`: `404` from the Ingress (not forwarded).
 3. `http://eg-ttm-ait.machasing.com/ait/v1/…` redirects to `https://`.
 
-The data cache logs the Ingress controller as remote address, not AIT's address.
+Every answered AIT request leaves one line in the log category `EgTtm.DataCache.Access`: `AIT read /ait/v1/community/profile <from>..<to> request <id> caller ait: <n> days, <m> not readable`. The data cache logs the Ingress controller as remote address, not AIT's address.
 
 ## Trader
 
